@@ -1,109 +1,258 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { AVATARS, sanitizeAvatar } from '../constants';
 import styles from './MenuScreen.module.css';
 
-const AVATARS = [
-  { id: 'fox', emoji: '🦊', color: '#FF7A00' },
-  { id: 'panda', emoji: '🐼', color: '#4E5D6C' },
-  { id: 'unicorn', emoji: '🦄', color: '#E040FB' },
-  { id: 'frog', emoji: '🐸', color: '#4CAF50' },
-  { id: 'lion', emoji: '🦁', color: '#FFB800' },
-  { id: 'octopus', emoji: '🐙', color: '#FF5252' },
-  { id: 'dino', emoji: '🦖', color: '#8BC34A' },
-  { id: 'penguin', emoji: '🐧', color: '#00BCD4' }
-];
+function extractRoomCode(raw) {
+  const str = String(raw || '').trim();
+  const urlMatch = str.match(/[?&]room=([A-Za-z0-9]{6})/i);
+  if (urlMatch) return urlMatch[1].toUpperCase();
+  return str.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 6);
+}
 
-export default function MenuScreen({ myName, onCreateRoom, onJoinRoom, joinError }) {
-  const [name, setName]     = useState(myName || '');
-  const [joinId, setJoinId] = useState('');
-  const [tab, setTab]       = useState('create');
-  const [selectedAvatar, setSelectedAvatar] = useState(AVATARS[0]);
+export default function MenuScreen({
+  myName,
+  myAvatar,
+  inviteRoomId,
+  pendingAction,
+  joinError,
+  onCreateRoom,
+  onJoinRoom,
+  onClearError,
+  onDismissInvite,
+}) {
+  const [name, setName] = useState(() => myName || '');
+  const [selectedAvatar, setSelectedAvatar] = useState(() => sanitizeAvatar(myAvatar));
+  const [tab, setTab] = useState(() => (inviteRoomId ? 'join' : 'create'));
+  const [roomInput, setRoomInput] = useState(() => inviteRoomId || '');
+  const [localError, setLocalError] = useState('');
+  const nameInputRef = useRef(null);
 
-  // Auto-fill room ID from URL ?room=XXXXXX
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const roomParam = params.get('room');
-    if (roomParam && /^[A-Z0-9]{6}$/i.test(roomParam)) {
-      setJoinId(roomParam.toUpperCase());
+    if (inviteRoomId) {
       setTab('join');
+      setRoomInput(inviteRoomId);
+      if (!name) {
+        setTimeout(() => nameInputRef.current?.focus(), 60);
+      }
     }
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inviteRoomId]);
 
-  const nameOk = name.trim().length > 0;
-  const canJoin = nameOk && joinId.length === 6;
+  const errorText = localError || joinError;
+  const isBusy = Boolean(pendingAction);
+
+  const handleSwitchTab = (nextTab) => {
+    setTab(nextTab);
+    setLocalError('');
+    onClearError?.();
+  };
+
+  const handleCreate = () => {
+    const clean = name.trim();
+    if (!clean) {
+      setLocalError('Vui lòng nhập tên hiển thị của bạn!');
+      return;
+    }
+    setLocalError('');
+    onCreateRoom(clean, selectedAvatar);
+  };
+
+  const handleJoin = () => {
+    const clean = name.trim();
+    if (!clean) {
+      setLocalError('Vui lòng nhập tên hiển thị trước khi vào phòng!');
+      return;
+    }
+    const rid = extractRoomCode(roomInput);
+    if (rid.length !== 6) {
+      setLocalError('Mã phòng phải gồm đúng 6 ký tự (VD: AB12CD).');
+      return;
+    }
+    setLocalError('');
+    onJoinRoom(clean, rid, selectedAvatar);
+  };
+
+  const handlePrimarySubmit = (e) => {
+    e.preventDefault();
+    if (isBusy) return;
+    if (tab === 'create') handleCreate();
+    else handleJoin();
+  };
 
   return (
-    <div className={styles.page}>
+    <div className={styles.screen}>
       <div className={styles.card}>
-        <div className={styles.logo}>
-          <span className={styles.x}>✕</span>
-          <span className={styles.logoTitle}>MINI ONLINE GAMES</span>
-          <span className={styles.o}>○</span>
-        </div>
-        <p className={styles.sub} style={{ fontSize: '0.8rem', opacity: 0.85, letterSpacing: '0.5px' }}>
-          WEB NÀY ĐƯỢC TẠO RA BẰNG MỘT CÁCH KHÔNG THỂ NGỜ TỚI
-        </p>
+        <header className={styles.hero}>
+          <h1 className={styles.title}>Đấu Trường Mini</h1>
+        </header>
 
-        <div className={styles.field}>
-          <label>Tên của bạn</label>
-          <input
-            value={name}
-            onChange={e => setName(e.target.value)}
-            placeholder="Nhập tên..."
-            maxLength={20}
-            autoFocus
-          />
-        </div>
-
-        <div className={styles.avatarSection}>
-          <label className={styles.avatarLabel}>Chọn Avatar của bạn</label>
-          <div className={styles.avatarGrid}>
-            {AVATARS.map((av) => (
-              <button
-                key={av.id}
-                type="button"
-                className={`${styles.avatarBtn} ${selectedAvatar.id === av.id ? styles.avatarBtnActive : ''}`}
-                style={{ '--avatar-bg': av.color }}
-                onClick={() => setSelectedAvatar(av)}
-              >
-                <span className={styles.avatarEmoji}>{av.emoji}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className={styles.tabs}>
-          <button className={tab === 'create' ? styles.tabActive : styles.tab} onClick={() => setTab('create')}>🏠 Tạo phòng</button>
-          <button className={tab === 'join'   ? styles.tabActive : styles.tab} onClick={() => setTab('join')}>🔗 Vào phòng</button>
-        </div>
-
-        {tab === 'create' && (
-          <div className={styles.section}>
-            <p className={styles.hint}>Tạo phòng mới và chia sẻ Room ID cho bạn bè.</p>
-            <button className={styles.btnPrimary} disabled={!nameOk} onClick={() => onCreateRoom(name.trim(), selectedAvatar)}>
-              Tạo phòng ngay ✨
+        {/* Streamlined Invite Banner */}
+        {inviteRoomId && (
+          <div className={styles.inviteBanner} role="status">
+            <div className={styles.inviteInfo}>
+              <span className={styles.inviteTag}>Lời mời vào phòng</span>
+              <span className={`${styles.inviteCode} tabular-nums`}>{inviteRoomId}</span>
+            </div>
+            <button
+              type="button"
+              className={styles.inviteDismiss}
+              onClick={() => {
+                onDismissInvite?.();
+                setRoomInput('');
+              }}
+              aria-label="Bỏ lời mời"
+            >
+              ×
             </button>
           </div>
         )}
 
-        {tab === 'join' && (
-          <div className={styles.section}>
-            <div className={styles.field}>
-              <label>Room ID (6 ký tự)</label>
+        <form className={styles.form} onSubmit={handlePrimarySubmit} noValidate>
+          {/* Display Name */}
+          <div className={styles.field}>
+            <label htmlFor="player-name-input" className={styles.label}>
+              Tên hiển thị
+            </label>
+            <div className={styles.nameInputWrap}>
               <input
-                value={joinId}
-                onChange={e => setJoinId(e.target.value.toUpperCase())}
-                placeholder="VD: AB3C7X"
-                maxLength={6}
-                style={{ letterSpacing: '5px', fontSize: '22px', textAlign: 'center', textTransform: 'uppercase' }}
-                onKeyDown={e => e.key === 'Enter' && canJoin && onJoinRoom(name.trim(), joinId, selectedAvatar)}
+                ref={nameInputRef}
+                id="player-name-input"
+                type="text"
+                className={styles.nameInput}
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (localError || joinError) {
+                    setLocalError('');
+                    onClearError?.();
+                  }
+                }}
+                placeholder={inviteRoomId ? 'Nhập tên của bạn để vào phòng...' : 'Nhập tên của bạn...'}
+                maxLength={20}
+                autoComplete="off"
+                data-form-type="other"
+              />
+              {name.length > 0 && (
+                <button
+                  type="button"
+                  className={styles.clearNameBtn}
+                  onClick={() => {
+                    setName('');
+                    setLocalError('');
+                    onClearError?.();
+                    nameInputRef.current?.focus();
+                  }}
+                  aria-label="Xóa tên hiện tại"
+                  title="Xóa tên"
+                >
+                  ×
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Avatar Selector */}
+          <div className={styles.field}>
+            <span className={styles.label} id="avatar-picker-label">
+              Chọn nhân vật
+            </span>
+            <div className={styles.avatarGrid} role="radiogroup" aria-labelledby="avatar-picker-label">
+              {AVATARS.map((av) => {
+                const active = selectedAvatar.id === av.id;
+                return (
+                  <button
+                    key={av.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    aria-label={`Chọn nhân vật ${av.id}`}
+                    className={`${styles.avatarBtn} ${active ? styles.avatarActive : ''}`}
+                    style={{ '--av-color': av.color }}
+                    onClick={() => setSelectedAvatar(av)}
+                  >
+                    <span aria-hidden="true">{av.emoji}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Mode Tabs */}
+          <div className={styles.tabs} role="tablist" aria-label="Chế độ phòng">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'create'}
+              className={`${styles.tabBtn} ${tab === 'create' ? styles.tabActive : ''}`}
+              onClick={() => handleSwitchTab('create')}
+            >
+              Tạo phòng mới
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'join'}
+              className={`${styles.tabBtn} ${tab === 'join' ? styles.tabActive : ''}`}
+              onClick={() => handleSwitchTab('join')}
+            >
+              Vào phòng
+            </button>
+          </div>
+
+          {/* Room Code Input (Join Tab) */}
+          {tab === 'join' && (
+            <div className={styles.field}>
+              <label htmlFor="room-code-input" className={styles.label}>
+                Mã phòng (6 ký tự hoặc dán link mời)
+              </label>
+              <input
+                id="room-code-input"
+                type="text"
+                className={`${styles.roomCodeInput} tabular-nums`}
+                value={roomInput}
+                onChange={(e) => {
+                  setRoomInput(extractRoomCode(e.target.value));
+                  if (localError || joinError) {
+                    setLocalError('');
+                    onClearError?.();
+                  }
+                }}
+                onPaste={(e) => {
+                  const pasted = e.clipboardData.getData('text');
+                  if (pasted) {
+                    e.preventDefault();
+                    setRoomInput(extractRoomCode(pasted));
+                  }
+                }}
+                placeholder="VD: AB12CD"
+                autoCapitalize="characters"
+                spellCheck={false}
               />
             </div>
-            {joinError && <p className={styles.error}>⚠️ {joinError}</p>}
-            <button className={styles.btnPrimary} disabled={!canJoin} onClick={() => onJoinRoom(name.trim(), joinId, selectedAvatar)}>
-              Vào phòng →
-            </button>
-          </div>
-        )}
+          )}
+
+          {/* Error Feedback (visible on BOTH tabs!) */}
+          {errorText && (
+            <div className={styles.errorBox} role="alert">
+              <span>{errorText}</span>
+            </div>
+          )}
+
+          {/* Primary Action */}
+          <button
+            type="submit"
+            className={`${styles.primaryBtn} ${tab === 'join' ? styles.joinBtn : ''}`}
+            disabled={isBusy}
+          >
+            {pendingAction === 'create'
+              ? 'Đang tạo phòng...'
+              : pendingAction === 'join'
+                ? 'Đang vào phòng...'
+                : tab === 'create'
+                  ? 'Tạo phòng & lấy mã mời'
+                  : `Vào phòng${roomInput.length === 6 ? ` #${roomInput}` : ''}`}
+          </button>
+        </form>
       </div>
     </div>
   );

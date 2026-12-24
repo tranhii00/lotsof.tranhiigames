@@ -1,86 +1,329 @@
+/* Authentic Valorant MATCH FOUND Intro — GPU-composited transforms & opacity only */
+
 .overlay {
   position: fixed;
+  inset: 0;
+  z-index: 880;
+  background: radial-gradient(circle at 50% 42%, #182736 0%, #0f1923 58%, #091017 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  overflow: hidden;
+  animation: overlayIn 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.gridBackdrop {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(236, 232, 225, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(236, 232, 225, 0.03) 1px, transparent 1px),
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 70, 85, 0.018) 0px,
+      rgba(255, 70, 85, 0.018) 1px,
+      transparent 1px,
+      transparent 4px
+    );
+  background-size: 48px 48px, 48px 48px, 100% 4px;
+  pointer-events: none;
+}
+
+.flashLayer {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at center, rgba(255, 70, 85, 0.28), transparent 64%);
+  opacity: 0;
+  pointer-events: none;
+  animation: impactFlash 360ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.bannerWrap {
+  position: relative;
+  width: 100%;
+  max-width: 780px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.topRule,
+.bottomRule {
+  height: 2px;
+  width: 100%;
+  background: linear-gradient(90deg, transparent 0%, #ff4655 18%, #ff4655 82%, transparent 100%);
+  transform-origin: center;
+  animation: lineExpand 320ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.frame {
+  position: relative;
+  background: rgba(15, 25, 35, 0.92);
+  border: 1px solid rgba(236, 232, 225, 0.16);
+  clip-path: polygon(
+    0 0,
+    calc(100% - 20px) 0,
+    100% 20px,
+    100% 100%,
+    20px 100%,
+    0 calc(100% - 20px)
+  );
+  padding: 36px 28px 30px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.65);
+  animation: frameSnap 280ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.cornerTL {
+  position: absolute;
   top: 0;
   left: 0;
-  width: 100vw;
-  height: 100vh;
-  background: rgba(8, 10, 15, 0.92);
-  backdrop-filter: blur(8px);
-  z-index: 10000; /* Higher than match found overlay */
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  font-family: 'Be Vietnam Pro', sans-serif;
+  width: 16px;
+  height: 16px;
+  border-top: 3px solid #ff4655;
+  border-left: 3px solid #ff4655;
 }
 
-.container {
-  position: relative;
-  text-align: center;
-  width: 100%;
-  max-width: 400px;
-}
-
-/* Pulsating number styling */
-.number {
-  font-size: 8rem;
-  font-weight: 900;
-  line-height: 1;
-  color: #ff4655; /* Valorant Red */
-  text-shadow: 
-    0 0 20px rgba(255, 70, 85, 0.6),
-    0 0 60px rgba(255, 70, 85, 0.9);
-  animation: numPulse 1s cubic-bezier(0.075, 0.82, 0.165, 1) infinite;
-  display: inline-block;
-  margin: 0;
-}
-
-/* Specific styling for START text */
-.number.goText {
-  font-size: 5rem;
-  color: #12ffb2; /* Neon active green */
-  text-shadow: 
-    0 0 20px rgba(18, 255, 178, 0.6),
-    0 0 60px rgba(18, 255, 178, 0.9);
-  letter-spacing: 2px;
-  animation: numPulse 0.8s ease-in-out infinite;
-}
-
-@keyframes numPulse {
-  0% { transform: scale(0.65); opacity: 0.2; }
-  10% { transform: scale(1.1); opacity: 1; }
-  90% { transform: scale(1); opacity: 1; }
-  100% { transform: scale(0.9); opacity: 0.3; }
-}
-
-.subtext {
-  margin-top: 30px;
-  font-size: 0.95rem;
-  color: rgba(255, 255, 255, 0.6);
-  font-weight: 600;
-  letter-spacing: 4px;
-  text-transform: uppercase;
-}
-
-/* Hexagon warning stripes at bottom/top */
-.stripes {
+.cornerBR {
   position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 16px;
+  height: 16px;
+  border-bottom: 3px solid #ece8e1;
+  border-right: 3px solid #ece8e1;
+}
+
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: #ff4655;
+}
+
+.headline {
+  font-size: clamp(2.25rem, 8.5vw, 4.5rem);
+  font-weight: 900;
+  line-height: 0.98;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #ece8e1;
+  text-shadow: 0 4px 28px rgba(255, 70, 85, 0.28);
+  animation: headlineSlam 340ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.accentBar {
+  width: 160px;
+  height: 3px;
+  background: #ff4655;
+  transform-origin: center;
+  animation: lineExpand 380ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.modeName {
+  font-size: 0.96rem;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #9bb0c1;
+}
+
+.matchupRow {
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.multiRoster {
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  max-width: 560px;
+}
+
+.playerTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 14px;
+  background: rgba(236, 232, 225, 0.05);
+  border: 1px solid rgba(236, 232, 225, 0.12);
+}
+
+.playerMe {
+  border-left: 3px solid var(--cyan);
+}
+
+.playerOpp {
+  border-right: 3px solid #ff4655;
+}
+
+.pAvatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.95rem;
+}
+
+.pName {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #ece8e1;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vsBadge {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #ff4655;
+}
+
+.progressWrap {
+  margin-top: 12px;
   width: 100%;
-  height: 6px;
-  left: 0;
-  background: repeating-linear-gradient(
-    -45deg,
-    #ff4655,
-    #ff4655 10px,
-    #141a23 10px,
-    #141a23 20px
-  );
-  opacity: 0.7;
+  max-width: 360px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
 }
 
-.stripesTop {
-  top: -40px;
+.progressTrack {
+  width: 100%;
+  height: 3px;
+  background: rgba(236, 232, 225, 0.14);
+  overflow: hidden;
 }
 
-.stripesBottom {
-  bottom: -40px;
+.progressFill {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, #ff4655 0%, #ece8e1 100%);
+  transform-origin: left;
+  animation: timerDrain var(--val-dur, 2400ms) linear forwards;
+}
+
+.progressCaption {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: rgba(236, 232, 225, 0.56);
+}
+
+@keyframes overlayIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes impactFlash {
+  0% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes frameSnap {
+  0% {
+    opacity: 0;
+    transform: scaleY(0.84) scaleX(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: scaleY(1) scaleX(1);
+  }
+}
+
+@keyframes headlineSlam {
+  0% {
+    opacity: 0;
+    transform: scale(1.16);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes lineExpand {
+  0% {
+    opacity: 0;
+    transform: scaleX(0.2);
+  }
+  100% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes timerDrain {
+  0% {
+    transform: scaleX(1);
+  }
+  100% {
+    transform: scaleX(0);
+  }
+}
+
+@media (max-width: 520px) {
+  .frame {
+    padding: 26px 16px 22px;
+  }
+
+  .eyebrow {
+    font-size: 0.68rem;
+    letter-spacing: 0.16em;
+  }
+
+  .headline {
+    letter-spacing: 0.08em;
+  }
+
+  .modeName {
+    font-size: 0.84rem;
+    letter-spacing: 0.12em;
+  }
+
+  .playerTag {
+    padding: 5px 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay,
+  .flashLayer,
+  .topRule,
+  .bottomRule,
+  .frame,
+  .headline,
+  .accentBar {
+    animation: none !important;
+  }
 }

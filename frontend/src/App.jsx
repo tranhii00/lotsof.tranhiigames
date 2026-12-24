@@ -1,167 +1,295 @@
+import { Suspense, lazy, useEffect } from 'react';
+import { GAME_TYPES } from './constants';
 import { useGameSocket } from './hooks/useGameSocket';
 import ConnectionBanner from './components/ConnectionBanner';
+import AudioControl from './components/AudioControl';
 import MenuScreen from './components/MenuScreen';
 import WaitingScreen from './components/WaitingScreen';
-import GameScreen from './components/GameScreen';
 import LobbyScreen from './components/LobbyScreen';
+import RulesReadyScreen from './components/RulesReadyScreen';
+import GameScreen from './components/GameScreen';
+import OthelloScreen from './components/OthelloScreen';
 import SentenceScrambleScreen from './components/SentenceScrambleScreen';
 import WordChainScreen from './components/WordChainScreen';
 import EnglishWordBuilderScreen from './components/EnglishWordBuilderScreen';
-import Modal from './components/Modal';
-import MusicPlayer from './components/MusicPlayer';
-import MatchFoundOverlay from './components/MatchFoundOverlay';
+import RicochetTanksScreen from './components/RicochetTanksScreen';
 import CountdownOverlay from './components/CountdownOverlay';
-import MatchmakingCountdownOverlay from './components/MatchmakingCountdownOverlay';
-import RulesReadyScreen from './components/RulesReadyScreen';
+import Modal from './components/Modal';
 import styles from './App.module.css';
+
+// Three.js only downloads for people who actually open the 3D game
+const loadSumoArena = () => import('./components/SumoArenaScreen');
+const SumoArenaScreen = lazy(loadSumoArena);
 
 export default function App() {
   const {
-    connStatus, screen, myName, myAvatar, setMyAvatar,
-    myRole, roomId, opponentName, lobbyInfo, socketId,
-    board, currentTurn, timerInfo, turnDuration,
-    ssState, wcState, ewbState,
-    chatMsgs, modal, joinError,
-    lastMove, winningLine, rematchStatus, lobbyStatus,
-    showMatchFound, rulesGameType, readyStatus, countdownNumber, showCountdown, matchmakingCountdown,
+    connStatus,
+    screen,
+    myName,
+    myAvatar,
+    inviteRoomId,
+    roomId,
+    players,
+    playersList,
+    mePlayer,
+    oppPlayer,
+    socketId,
+    settings,
+    pendingAction,
+    joinError,
+    rulesGameType,
+    readyStatus,
+    showCountdown,
+    countdownInfo,
+    timerInfo,
+    caro,
+    othello,
+    ss,
+    wc,
+    ewb,
+    tank,
+    sumo,
+    chatMsgs,
+    modal,
+    reviewingBoard,
+    rematchStatus,
+    lobbyStatus,
+    reconnectingPlayers,
     actions,
   } = useGameSocket();
 
+  // AudioControl lives in GameShell header on Lobby/Rules/Games, and floats cleanly top-right on Menu/Waiting
+  const showFloatingAudio = screen === 'menu' || screen === 'waiting';
+
+  // Fetch the 3D bundle while players read the rules so round 1 starts instantly
+  useEffect(() => {
+    if (rulesGameType === GAME_TYPES.SUMO_ARENA) loadSumoArena().catch(() => {});
+  }, [rulesGameType]);
+
   return (
     <div className={styles.appContainer}>
-      <ConnectionBanner status={connStatus} />
+      <ConnectionBanner status={connStatus} reconnectingPlayers={reconnectingPlayers} />
 
-      {/* Render BGM Player permanently in the root — NEVER unmounts, plays continuously through menu/waiting/game screens */}
-      <div className={styles.musicOverlay}>
-        <MusicPlayer />
-      </div>
-
-      {matchmakingCountdown && (
-        <MatchmakingCountdownOverlay number={matchmakingCountdown} />
-      )}
-
-      {showMatchFound && (
-        <MatchFoundOverlay opponentName={opponentName} />
+      {showFloatingAudio && (
+        <div className={styles.floatingAudioSlot}>
+          <AudioControl />
+        </div>
       )}
 
       {showCountdown && (
-        <CountdownOverlay number={countdownNumber} />
+        <CountdownOverlay
+          gameType={countdownInfo?.gameType || rulesGameType || screen}
+          durationMs={countdownInfo?.durationMs || 2400}
+          isRematch={countdownInfo?.isRematch}
+          playersList={playersList}
+          mePlayer={mePlayer}
+          oppPlayer={oppPlayer}
+        />
       )}
 
       {screen === 'menu' && (
         <MenuScreen
           myName={myName}
-          onCreateRoom={(name, av) => {
-            setMyAvatar(av);
-            actions.createRoom(name, av);
-          }}
-          onJoinRoom={(name, rid, av) => {
-            setMyAvatar(av);
-            actions.joinRoom(name, rid, av);
-          }}
+          myAvatar={myAvatar}
+          inviteRoomId={inviteRoomId}
+          pendingAction={pendingAction}
           joinError={joinError}
+          onCreateRoom={actions.createRoom}
+          onJoinRoom={actions.joinRoom}
+          onClearError={actions.clearJoinError}
+          onDismissInvite={actions.dismissInvite}
         />
       )}
 
       {screen === 'waiting' && (
         <WaitingScreen
-          myName={myName}
-          myAvatar={myAvatar}
+          myName={mePlayer?.name || myName}
+          myAvatar={mePlayer?.avatar || myAvatar}
           roomId={roomId}
           onCancel={actions.cancelWait}
         />
       )}
 
-      {screen === 'lobby' && lobbyInfo && (
+      {screen === 'lobby' && (
         <LobbyScreen
           roomId={roomId}
-          lobbyInfo={lobbyInfo}
-          myRole={myRole}
+          playersList={playersList}
+          mePlayer={mePlayer}
+          oppPlayer={oppPlayer}
+          socketId={socketId}
+          settings={settings}
+          chatMsgs={chatMsgs}
           onSelectGame={actions.selectGame}
+          onChat={actions.sendChat}
+          onLeave={actions.leaveRoom}
+        />
+      )}
+
+      {screen === 'rules_ready' && rulesGameType && (
+        <RulesReadyScreen
+          roomId={roomId}
+          gameType={rulesGameType}
+          readyStatus={readyStatus}
+          settings={settings}
+          players={players}
+          playersList={playersList}
+          mePlayer={mePlayer}
+          oppPlayer={oppPlayer}
+          socketId={socketId}
+          chatMsgs={chatMsgs}
+          onToggleReady={actions.toggleReady}
+          onUpdateSettings={actions.updateSettings}
+          onBackToLobby={actions.cancelGameSelect}
+          onChat={actions.sendChat}
           onLeave={actions.leaveRoom}
         />
       )}
 
       {screen === 'caro' && (
         <GameScreen
-          myRole={myRole}
-          myName={myName}
-          opponentName={opponentName}
-          lobbyInfo={lobbyInfo}
-          board={board}
-          currentTurn={currentTurn}
+          roomId={roomId}
+          caro={caro}
+          players={players}
+          mePlayer={mePlayer}
+          oppPlayer={oppPlayer}
+          socketId={socketId}
           timerInfo={timerInfo}
-          turnDuration={turnDuration}
           chatMsgs={chatMsgs}
-          lastMove={lastMove}
-          winningLine={winningLine}
+          settings={settings}
           onMove={actions.makeMove}
           onChat={actions.sendChat}
+          onForfeit={actions.forfeitGame}
+          onLeave={actions.leaveRoom}
+        />
+      )}
+
+      {screen === 'othello' && (
+        <OthelloScreen
+          roomId={roomId}
+          othello={othello}
+          players={players}
+          mePlayer={mePlayer}
+          oppPlayer={oppPlayer}
+          socketId={socketId}
+          timerInfo={timerInfo}
+          chatMsgs={chatMsgs}
+          settings={settings}
+          onMove={actions.makeOthelloMove}
+          onClearPass={actions.clearOthelloPass}
+          onChat={actions.sendChat}
+          onForfeit={actions.forfeitGame}
           onLeave={actions.leaveRoom}
         />
       )}
 
       {screen === 'sentence_scramble' && (
         <SentenceScrambleScreen
-          ssState={ssState}
-          lobbyInfo={lobbyInfo}
-          myRole={myRole}
-          onSubmit={actions.submitSentence}
-          onLeave={actions.leaveRoom}
-          onChat={actions.sendChat}
+          roomId={roomId}
+          ss={ss}
+          mePlayer={mePlayer}
+          oppPlayer={oppPlayer}
+          socketId={socketId}
           chatMsgs={chatMsgs}
+          onSubmit={actions.submitSentence}
+          onSkip={actions.skipSentence}
+          onClearFeedback={actions.clearSentenceFeedback}
+          onChat={actions.sendChat}
+          onForfeit={actions.forfeitGame}
+          onLeave={actions.leaveRoom}
         />
       )}
 
       {screen === 'word_chain' && (
         <WordChainScreen
-          wcState={wcState}
-          lobbyInfo={lobbyInfo}
-          myRole={myRole}
-          onSubmit={actions.submitWord}
-          onLeave={actions.leaveRoom}
-          onChat={actions.sendChat}
-          chatMsgs={chatMsgs}
+          roomId={roomId}
+          wc={wc}
+          mePlayer={mePlayer}
+          oppPlayer={oppPlayer}
+          socketId={socketId}
           timerInfo={timerInfo}
+          chatMsgs={chatMsgs}
+          onSubmit={actions.submitWord}
+          onChat={actions.sendChat}
+          onForfeit={actions.forfeitGame}
+          onLeave={actions.leaveRoom}
         />
       )}
 
       {screen === 'english_word_builder' && (
         <EnglishWordBuilderScreen
-          ewbState={ewbState}
-          lobbyInfo={lobbyInfo}
-          myRole={myRole}
+          roomId={roomId}
+          ewb={ewb}
+          mePlayer={mePlayer}
+          oppPlayer={oppPlayer}
           socketId={socketId}
+          timerInfo={timerInfo}
+          chatMsgs={chatMsgs}
           onSubmitLetter={actions.submitEwbLetter}
           onSubmitWord={actions.submitEwbWord}
           onSkip={actions.skipEwb}
-          onLeave={actions.leaveRoom}
           onChat={actions.sendChat}
-          chatMsgs={chatMsgs}
+          onForfeit={actions.forfeitGame}
+          onLeave={actions.leaveRoom}
         />
       )}
 
-      {screen === 'rules_ready' && rulesGameType && (
-        <RulesReadyScreen
-          gameType={rulesGameType}
-          readyStatus={readyStatus}
-          lobbyInfo={lobbyInfo}
+      {screen === 'ricochet_tanks' && (
+        <RicochetTanksScreen
+          roomId={roomId}
+          tank={tank}
+          players={players}
+          playersList={playersList}
+          mePlayer={mePlayer}
+          oppPlayer={oppPlayer}
           socketId={socketId}
-          onReady={actions.playerReady}
+          chatMsgs={chatMsgs}
+          onSendInput={actions.sendTankInput}
+          onFire={actions.fireTank}
+          onChat={actions.sendChat}
+          onForfeit={actions.forfeitGame}
+          onLeave={actions.leaveRoom}
         />
+      )}
+
+      {screen === 'sumo_arena' && (
+        <Suspense fallback={<div className={styles.loading3d}>Đang tải đấu trường 3D...</div>}>
+          <SumoArenaScreen
+            roomId={roomId}
+            sumo={sumo}
+            players={players}
+            playersList={playersList}
+            mePlayer={mePlayer}
+            oppPlayer={oppPlayer}
+            socketId={socketId}
+            chatMsgs={chatMsgs}
+            onSendInput={actions.sendSumoInput}
+            onDash={actions.sendSumoDash}
+            onChat={actions.sendChat}
+            onForfeit={actions.forfeitGame}
+            onLeave={actions.leaveRoom}
+          />
+        </Suspense>
       )}
 
       {modal && (
         <Modal
-          emoji={modal.emoji}
           title={modal.title}
           msg={modal.msg}
+          detail={modal.detail}
           type={modal.type}
-          onClose={actions.closeModal}
-          onRematch={actions.requestRematch}
+          roomClosed={modal.roomClosed}
+          canReviewBoard={modal.canReviewBoard}
+          reviewingBoard={reviewingBoard}
+          playersList={playersList}
+          socketId={socketId}
+          meScore={mePlayer?.score || 0}
+          oppScore={oppPlayer?.score || 0}
           rematchStatus={rematchStatus}
-          onBackToLobby={actions.requestLobby}
           lobbyStatus={lobbyStatus}
+          onRematch={actions.requestRematch}
+          onBackToLobby={actions.requestLobby}
+          onLeaveRoom={actions.leaveRoom}
+          onToggleReview={actions.toggleReviewBoard}
         />
       )}
     </div>

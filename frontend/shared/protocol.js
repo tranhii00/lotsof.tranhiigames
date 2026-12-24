@@ -1,0 +1,362 @@
+// Single source of truth shared between Cloudflare Worker/Durable Object and React Client
+
+export const BOARD_SIZE = 15;
+export const MAX_PLAYERS = 4;
+export const RECONNECT_GRACE_MS = 25_000;
+export const COUNTDOWN_MS = 2_400;
+
+export const PLAYER_COLORS = ['#22d3ee', '#fb7185', '#f59e0b', '#10b981'];
+export const TEAM_COLORS = { A: '#22d3ee', B: '#fb7185' };
+export const TEAM_LABELS = { A: 'Đội Xanh', B: 'Đội Đỏ' };
+
+export const TANK_CONFIG = {
+  COLS: 13,
+  ROWS: 9,
+  CELL: 64,
+  WIDTH: 13 * 64, // 832
+  HEIGHT: 9 * 64, // 576
+  WALL_HALF: 4,
+  TANK_RADIUS: 15,
+  BARREL_LENGTH: 22,
+  BULLET_RADIUS: 5,
+  CRATE_RADIUS: 14,
+  TANK_SPEED: 175,
+  TANK_ACCEL_RATE: 26, // Exponential ramp (1/s) — ~80% speed in 60ms, timestep-independent
+  TANK_DECEL_RATE: 32, // Crisp stop damping (1/s) — settles in ~5.5px without floaty drift
+  CORNER_ASSIST_REACH: 11, // px onto wall end-cap where cardinal move auto-funnels into open doorway
+  CORNER_ASSIST_RATIO: 0.92, // Sideways slide speed fraction when rounding an exposed doorway corner
+  SPEED_MULT: 1.45,
+  SPEED_BUFF_MS: 7_000,
+  BULLET_SPEED: 360,
+  MAX_BOUNCES: 3,
+  BULLET_TTL_MS: 4_800,
+  MAX_ACTIVE_BULLETS: 5,
+  FIRE_COOLDOWN_MS: 280,
+  SELF_HIT_GRACE_MS: 160,
+  LASER_BOUNCES: 3,
+  CRATE_INTERVAL_MS: 7_500,
+  MAX_CRATES: 3,
+  ZONE_DELAY_MS: 40_000,
+  ZONE_SHRINK_MS: 25_000,
+  ZONE_START_RADIUS: 520,
+  ZONE_END_RADIUS: 96,
+  ZONE_DAMAGE_INTERVAL_MS: 1_500,
+  ROUND_PAUSE_MS: 2_300,
+  KILL_TIE_GRACE_MS: 600,
+  TICK_MS: 33, // 30Hz authoritative broadcast (outgoing WS is free on Cloudflare DO!)
+};
+
+// Units are "world meters": 1 = hex tile circumradius. Physics is 2D (x, y); the client draws y as depth.
+export const SUMO_CONFIG = {
+  TICK_MS: 33,
+  RINGS: 5, // 91 hex tiles
+  PLAYER_RADIUS: 0.62,
+  SPAWN_RADIUS: 5.2,
+  MOVE_ACCEL: 13,
+  ICE_DRAG: 1.9, // Top speed = MOVE_ACCEL / ICE_DRAG (~6.8/s); low drag = slippery
+  DASH_SPEED: 10.5,
+  DASH_CARRY: 0.35, // Fraction of old velocity kept when dashing, so dashes turn crisply
+  DASH_ACTIVE_S: 0.32, // Window in which a hit counts as a "dash hit"
+  DASH_COOLDOWN_S: 1.5,
+  RESTITUTION: 0.9,
+  DASH_HIT_BONUS: 3.2,
+  BUMP_EVENT_MIN: 2.6,
+  HIT_CREDIT_MS: 3_000,
+  READY_MS: 1_900, // Frozen "get ready" moment at the start of each round
+  COLLAPSE_DELAY_MS: 5_000,
+  COLLAPSE_SPAN_MS: 62_000,
+  TILE_WARN_MS: 1_400,
+  FALL_TIE_GRACE_MS: 400,
+  ROUND_PAUSE_MS: 2_600,
+};
+
+export const GAME_TYPES = {
+  CARO: 'caro',
+  OTHELLO: 'othello',
+  SENTENCE_SCRAMBLE: 'sentence_scramble',
+  WORD_CHAIN: 'word_chain',
+  ENGLISH_WORD_BUILDER: 'english_word_builder',
+  RICOCHET_TANKS: 'ricochet_tanks',
+  SUMO_ARENA: 'sumo_arena',
+};
+
+export const AVATARS = [
+  { id: 'fox', emoji: '🦊', color: '#F97316' },
+  { id: 'cat', emoji: '🐱', color: '#F59E0B' },
+  { id: 'panda', emoji: '🐼', color: '#64748B' },
+  { id: 'frog', emoji: '🐸', color: '#10B981' },
+  { id: 'octopus', emoji: '🐙', color: '#EC4899' },
+  { id: 'unicorn', emoji: '🦄', color: '#A855F7' },
+  { id: 'dragon', emoji: '🐉', color: '#EF4444' },
+  { id: 'alien', emoji: '👾', color: '#06B6D4' },
+];
+
+export const DEFAULT_SETTINGS = {
+  [GAME_TYPES.CARO]: {
+    blockTwoEnds: true,
+    turnMs: 30_000,
+  },
+  [GAME_TYPES.OTHELLO]: {
+    boardSize: 8,
+    turnMs: 30_000,
+    showHints: true,
+  },
+  [GAME_TYPES.SENTENCE_SCRAMBLE]: {
+    targetScore: 5,
+  },
+  [GAME_TYPES.WORD_CHAIN]: {
+    turnMs: 10_000,
+    maxHp: 3,
+    hardMode: false,
+  },
+  [GAME_TYPES.ENGLISH_WORD_BUILDER]: {
+    targetScore: 10,
+    minLength: 3,
+    settingMs: 15_000,
+    noRepeat: true,
+  },
+  [GAME_TYPES.RICOCHET_TANKS]: {
+    targetScore: 3,
+    maxHp: 1,
+    itemsEnabled: true,
+    teamMode: 'ffa',
+  },
+  [GAME_TYPES.SUMO_ARENA]: {
+    targetScore: 3,
+  },
+};
+
+export const GAME_CATEGORIES = [
+  {
+    id: 'strategy',
+    title: 'Cờ Chiến Thuật',
+    subtitle: '2 người chơi',
+    accent: 'cyan',
+    games: [GAME_TYPES.CARO, GAME_TYPES.OTHELLO],
+  },
+  {
+    id: 'action',
+    title: 'Hành Động',
+    subtitle: '2–4 người chơi',
+    accent: 'violet',
+    games: [GAME_TYPES.SUMO_ARENA, GAME_TYPES.RICOCHET_TANKS],
+  },
+  {
+    id: 'english',
+    title: 'Thử Thách Tiếng Anh',
+    subtitle: '2 người chơi',
+    accent: 'amber',
+    games: [
+      GAME_TYPES.SENTENCE_SCRAMBLE,
+      GAME_TYPES.WORD_CHAIN,
+      GAME_TYPES.ENGLISH_WORD_BUILDER,
+    ],
+  },
+];
+
+export const GAME_META = {
+  [GAME_TYPES.CARO]: {
+    id: GAME_TYPES.CARO,
+    title: 'Cờ Caro',
+    badge: '15×15 • 30S',
+    tagline: 'Nối đủ 5 quân liên tiếp, tính giờ 30 giây mỗi lượt.',
+    accent: 'cyan',
+    minPlayers: 2,
+    maxPlayers: 2,
+    getRules: () => [
+      'Nối đủ 5 quân liên tiếp (ngang, dọc, chéo) không bị chặn 2 đầu để thắng.',
+      'Mỗi lượt có 30 giây suy nghĩ — hết giờ sẽ xử thua ngay.',
+    ],
+  },
+  [GAME_TYPES.OTHELLO]: {
+    id: GAME_TYPES.OTHELLO,
+    title: 'Cờ Lật Othello',
+    badge: '8×8 / 6×6 • 30S',
+    tagline: 'Kẹp quân 8 hướng để lật ngược thế cờ — 1 nước chiếm góc đổi cả ván.',
+    accent: 'emerald',
+    minPlayers: 2,
+    maxPlayers: 2,
+    getRules: () => [
+      'Quân Đen đi trước — kẹp quân đối thủ theo 8 hướng để lật màu; hết nước đi tự mất lượt.',
+      'Mỗi lượt 30 giây. Đầy bàn hoặc cả hai hết nước đi — ai nhiều quân hơn thắng.',
+    ],
+  },
+  [GAME_TYPES.SENTENCE_SCRAMBLE]: {
+    id: GAME_TYPES.SENTENCE_SCRAMBLE,
+    title: 'Đua Xếp Câu',
+    badge: 'PHẢN XẠ',
+    tagline: 'Ghép mảnh từ thành câu tiếng Anh hoàn chỉnh nhanh hơn đối thủ.',
+    accent: 'amber',
+    minPlayers: 2,
+    maxPlayers: 2,
+    getRules: (s = DEFAULT_SETTINGS.sentence_scramble) => [
+      'Chạm ghép các thẻ từ thành câu tiếng Anh đúng ngữ pháp (có thể Bỏ qua câu khó).',
+      `Hoàn thành đủ ${s.targetScore} câu đúng trước đối thủ sẽ thắng.`,
+    ],
+  },
+  [GAME_TYPES.WORD_CHAIN]: {
+    id: GAME_TYPES.WORD_CHAIN,
+    title: 'Nối Từ Tiếng Anh',
+    badge: '369K TỪ • 10S',
+    tagline: 'Nối tiếp bằng chữ cái cuối của đối thủ trước khi cạn máu.',
+    accent: 'emerald',
+    minPlayers: 2,
+    maxPlayers: 2,
+    getRules: () => [
+      'Gõ từ tiếng Anh (≥3 chữ, không lặp) bắt đầu bằng chữ cái cuối của từ trước.',
+      'Mỗi lượt 10 giây, có 3 HP — hết giờ mất 1 HP, ai trụ sau cùng thắng.',
+    ],
+  },
+  [GAME_TYPES.ENGLISH_WORD_BUILDER]: {
+    id: GAME_TYPES.ENGLISH_WORD_BUILDER,
+    title: 'Tạo Từ Tiếng Anh',
+    badge: 'ĐỐI KHÁNG',
+    tagline: 'Bí mật đặt chữ đầu & cuối, đua tìm từ tiếng Anh khớp nhanh nhất.',
+    accent: 'rose',
+    minPlayers: 2,
+    maxPlayers: 2,
+    getRules: (s = DEFAULT_SETTINGS.english_word_builder) => [
+      `Mỗi vòng bí mật đặt chữ ĐẦU & CUỐI, rồi đua gõ từ tiếng Anh (≥${s.minLength ?? 3} chữ, không lặp) khớp cả 2 chữ (+1đ).`,
+      `Bấm Bỏ qua để thách đối thủ giải trong 15s — đạt ${s.targetScore} điểm trước thắng.`,
+    ],
+  },
+  [GAME_TYPES.RICOCHET_TANKS]: {
+    id: GAME_TYPES.RICOCHET_TANKS,
+    title: 'Xe Tăng Nảy Đạn',
+    badge: '2–4 NGƯỜI • MÊ CUNG',
+    tagline: 'Bắn đạn nảy 3 lần trong mê cung, nhặt Item và né vòng bo.',
+    accent: 'violet',
+    minPlayers: 2,
+    maxPlayers: 4,
+    getRules: (s = DEFAULT_SETTINGS.ricochet_tanks) => [
+      'Bắn đạn nảy tối đa 3 lần (coi chừng tự trúng mình), nhặt hòm Item và né vòng bo sau 40s.',
+      s.teamMode === '2v2'
+        ? `Chế độ Đội 2v2: đạn đồng đội không gây sát thương, đội sống sót cuối ghi +1đ. Đạt ${s.targetScore} điểm trước thắng.`
+        : `Người sống sót cuối mỗi round ghi +1đ — đạt ${s.targetScore} điểm trước thắng.`,
+    ],
+  },
+  [GAME_TYPES.SUMO_ARENA]: {
+    id: GAME_TYPES.SUMO_ARENA,
+    title: 'Sumo Rớt Đài',
+    badge: '3D • 2–4 NGƯỜI',
+    tagline: 'Húc nhau trên đài băng trơn trượt, sàn rụng dần — ai trụ cuối thì thắng.',
+    accent: 'cyan',
+    minPlayers: 2,
+    maxPlayers: 4,
+    getRules: (s = DEFAULT_SETTINGS.sumo_arena) => [
+      'Bấm HÚC để lao tới hất đối thủ rớt đài — băng rất trơn, ô nào rung đỏ là sắp rụng.',
+      `Người trụ lại cuối mỗi round ghi +1đ — đạt ${s.targetScore} điểm trước thắng.`,
+    ],
+  },
+};
+
+export const EVENTS = {
+  // Heartbeat & Sync
+  PING: 'ping',
+  PONG: 'pong',
+
+  // Client -> Server
+  CREATE_ROOM: 'create_room',
+  JOIN_ROOM: 'join_room',
+  RESUME_ROOM: 'resume_room',
+  LEAVE_ROOM: 'leave_room',
+  CANCEL_ROOM: 'cancel_room',
+  SELECT_GAME: 'select_game',
+  CANCEL_GAME_SELECT: 'cancel_game_select',
+  UPDATE_SETTINGS: 'update_settings',
+  PLAYER_READY: 'player_ready',
+  PLAYER_UNREADY: 'player_unready',
+  FORFEIT_GAME: 'forfeit_game',
+  REQUEST_REMATCH: 'request_rematch',
+  REQUEST_LOBBY: 'request_lobby',
+  CHAT_MSG: 'chat_message',
+
+  // Game Client -> Server
+  MAKE_MOVE: 'make_move',
+  OTHELLO_MOVE: 'othello_move',
+  SENTENCE_SUBMIT_ANSWER: 'sentence_submit_answer',
+  SENTENCE_SKIP: 'sentence_skip',
+  WORD_SUBMIT_ANSWER: 'word_submit_answer',
+  EWB_SUBMIT_LETTER: 'ewb_submit_letter',
+  EWB_SUBMIT_WORD: 'ewb_submit_word',
+  EWB_SKIP: 'ewb_skip',
+  TANK_INPUT: 'tank_input',
+  TANK_FIRE: 'tank_fire',
+  SUMO_INPUT: 'sumo_input',
+  SUMO_DASH: 'sumo_dash',
+
+  // Server -> Client
+  ROOM_CREATED: 'room_created',
+  JOIN_ERROR: 'join_error',
+  ROOM_READY: 'room_ready',
+  PLAYER_JOINED: 'player_joined',
+  PLAYER_LEFT: 'player_left',
+  RETURNED_TO_LOBBY: 'returned_to_lobby',
+  ROOM_STATE_SYNC: 'room_state_sync',
+  SETTINGS_UPDATED: 'settings_updated',
+  GAME_SELECTED: 'game_selected',
+  READY_UPDATE: 'ready_update',
+  START_COUNTDOWN: 'start_countdown',
+  GAME_STARTED: 'game_started',
+  TURN_TIMER: 'turn_timer',
+  REMATCH_UPDATE: 'rematch_update',
+  LOBBY_UPDATE: 'lobby_update',
+  SYSTEM_MSG: 'system_message',
+  OPPONENT_RECONNECTING: 'opponent_reconnecting',
+  OPPONENT_RECONNECTED: 'opponent_reconnected',
+  OPPONENT_DISCONNECTED: 'opponent_disconnected',
+
+  // Caro Server -> Client
+  MOVE_MADE: 'move_made',
+  TURN_UPDATE: 'turn_update',
+  GAME_OVER: 'game_over',
+
+  // Othello Server -> Client
+  OTHELLO_MOVE_MADE: 'othello_move_made',
+  OTHELLO_GAME_OVER: 'othello_game_over',
+
+  // Sentence Scramble Server -> Client
+  SENTENCE_ROUND_STARTED: 'sentence_round_started',
+  SENTENCE_SUBMIT_RESULT: 'sentence_submit_result',
+  SENTENCE_SKIP_RESULT: 'sentence_skip_result',
+  SENTENCE_ROUND_REVEAL: 'sentence_round_reveal',
+  SENTENCE_SCORE_UPDATE: 'sentence_score_update',
+  SENTENCE_GAME_OVER: 'sentence_game_over',
+
+  // Word Chain Server -> Client
+  WORD_ROUND_STARTED: 'word_round_started',
+  WORD_HP_UPDATE: 'word_hp_update',
+  WORD_VALIDATION_RESULT: 'word_validation_result',
+  WORD_GAME_OVER: 'word_game_over',
+
+  // English Word Builder Server -> Client
+  EWB_ROUND_STARTED: 'ewb_round_started',
+  EWB_LETTER_SUBMITTED: 'ewb_letter_submitted',
+  EWB_SOLVING_START: 'ewb_solving_start',
+  EWB_WORD_RESULT: 'ewb_word_result',
+  EWB_SKIP_UPDATE: 'ewb_skip_update',
+  EWB_ROUND_END: 'ewb_round_end',
+  EWB_GAME_OVER: 'ewb_game_over',
+
+  // Ricochet Tanks Server -> Client
+  TANK_ROUND_STARTED: 'tank_round_started',
+  TANK_STATE: 'tank_state',
+  TANK_EVENT: 'tank_event',
+  TANK_ROUND_END: 'tank_round_end',
+  TANK_GAME_OVER: 'tank_game_over',
+
+  // Sumo Arena Server -> Client
+  SUMO_ROUND_STARTED: 'sumo_round_started',
+  SUMO_STATE: 'sumo_state',
+  SUMO_EVENT: 'sumo_event',
+  SUMO_ROUND_END: 'sumo_round_end',
+  SUMO_GAME_OVER: 'sumo_game_over',
+};
+
+export function sanitizeAvatar(avatar) {
+  if (avatar && typeof avatar.id === 'string') {
+    const found = AVATARS.find((a) => a.id === avatar.id);
+    if (found) return found;
+  }
+  return AVATARS[0];
+}

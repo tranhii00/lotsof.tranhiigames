@@ -1,63 +1,65 @@
-# 🎮 Một vài game Huy đã tạo ra: Caro, Xếp từ tiếng Anh thành câu, Nối từ tiếng Anh
+# 🎮 Đấu Trường Mini — Game Online 2–4 Người trên Cloudflare
 
-👉 **Chơi ngay trực tuyến tại đây:** [https://bit.ly/tranhiigame](https://bit.ly/tranhiigame)
-
----
-
-## 🚀 Xem qua các game nhé:
-
-### 1. ✕◯ Cờ Caro
-*   **Luật chơi:** Đủ 5 quân liên tiếp là thắng (Bị chặn kín 2 đầu thì không tính).
-*   Đếm ngược thời gian suy nghĩ kịch tính cho mỗi lượt đi.
-
-### 2. 🔠 Đua Xếp Câu (Sentence Scramble)
-*   Thách thức phản xạ tiếng Anh nhanh nhạy.
-*   Ghép các mảnh từ thành câu hoàn chỉnh và chính xác.
-*   Ai đạt **5 câu đúng trước** sẽ giành chiến thắng chung cuộc!
-
-### 3. 🔗 Nối Từ Tiếng Anh (Word Chain)
-*   Gõ từ bắt đầu bằng chữ cái cuối của đối thủ.
-*   Độ dài từ bắt buộc từ **3 chữ cái trở lên** (tích hợp bộ từ điển offline DWYL 479,000 từ).
-*   Thời gian suy nghĩ là **10 giây** cho mỗi lượt. Bị trừ HP khi hết giờ (mỗi người có 3 HP), nhập sai từ có cảnh báo để sửa lại!
-
-### 4. 🔗 Tạo từ Tiếng Anh (Make a Word)
-*   Hai người lần lượt chọn chữ cái đầu và cuối của từ.
-*   Gõ từ tiếng Anh khớp với 2 chữ cái đó; ai đúng trước được +1đ - đủ 10đ trước sẽ thắng.
-*   Khi bạn Skip, đối phương có 15s để tiếp tục - 5s đầu có thể Skip để hòa và qua vòng mới; 10s sau bắt buộc nhập từ. Nhập đúng +1đ, sai thì điểm cho đối phương.
-  
----
-
-## 🛠️ Hướng dẫn Chạy local & Phát triển
-
-### Cài đặt dependencies:
-```bash
-# Cài đặt thư viện cho Backend
-npm install
-
-# Cài đặt thư viện cho Frontend
-cd frontend
-npm install
-```
-
-### Build ứng dụng khách (Vite React):
-```bash
-cd frontend
-npm run build
-```
-
-### Khởi chạy Server:
-```bash
-# Quay lại thư mục gốc và chạy
-node server.js
-```
-Truy cập: [http://localhost:3001](http://localhost:3001) bằng 2 tab trình duyệt để trải nghiệm game!
+👉 **Chơi trực tuyến 24/7 (Miễn phí trên Cloudflare Edge):** https://raymondgame.pages.dev
 
 ---
 
-## 🌐 Công Nghệ Sử Dụng
+## 🕹️ 7 Trò Chơi Đối Kháng Real-time
 
-*   **Frontend:** React, Vite, CSS Modules, Web Audio API.
-*   **Backend:** Node.js, Express, Socket.io (Real-time).
-*   **Hosting & Deployment:** Railway, GitHub.
+### ⚡ Hành động (2–4 người)
 
-Chúc bạn có những trải nghiệm game vui vẻ cùng bạn bè, nếu có lỗi gì thì liên quan đến trải nghiệm thì liên hệ mình qua email/zalo nhé! 🏆
+1. **🧊 Sumo Rớt Đài (3D):** Thú tròn húc nhau trên đài băng trơn trượt, sàn rụng dần từ ngoài vào trong, ai trụ lại cuối cùng ghi điểm. Chơi tới `3` / `5` điểm. Phần 3D (Three.js) chỉ tải khi mở game này.
+2. **🚀 Xe Tăng Nảy Đạn:** Bắn đạn nảy tường, vòng bo thu hẹp, chơi tự do hoặc `2v2`.
+
+### ♟️ Cờ (2 người)
+
+3. **✕◯ Cờ Caro (15×15):** Hỗ trợ luật **chặn kín 2 đầu không tính thắng** (có thể bật/tắt), tùy chỉnh thời gian lượt, luân phiên người đi trước, và chế độ **2 chạm xác nhận** cho điện thoại.
+4. **⚫⚪ Cờ Lật Othello (8×8):** Lật quân đối thủ, nhiều quân hơn khi hết nước đi thì thắng.
+
+### 🔤 Tiếng Anh (2 người)
+
+5. **🧩 Đua Xếp Câu (Sentence Scramble):** 1.000 câu tiếng Anh chuẩn hóa, đua xếp đúng `5` / `7` / `10` câu trước đối thủ, hỗ trợ phím tắt `Backspace` / `Enter` / `Escape`.
+6. **🔗 Nối Từ Tiếng Anh (Word Chain):** Từ điển offline **369.652 từ (DWYL)** chia 26 gói trên Cloudflare Assets, tùy chỉnh `10s/15s/20s`, `3/5 HP` và Chế độ Khó.
+7. **🔤 Tạo Từ Tiếng Anh (Make a Word):** Bí mật đặt chữ ĐẦU & CUỐI, thanh đếm ngược Skip 2 vùng, tự gợi ý từ hợp lệ khi kết thúc vòng bỏ qua.
+
+### ✨ Tính năng phòng chơi Online
+
+* **Tự động kết nối lại (Reconnect 25s):** Bấm F5 hoặc rớt mạng ngắn sẽ tự khôi phục đúng trạng thái ván đấu đang chơi.
+* **Mời bạn bè siêu nhanh:** Copy Mã phòng / Copy Link / Chia sẻ nhanh / Quét mã QR.
+* **Chat + Biểu cảm nhanh (`😂 🔥 👏 😱 💀 ❤️`)** có mặt ở Sảnh chờ và mọi trò chơi.
+* **Tỉ số phiên chơi** cộng dồn qua nhiều ván & nút **Đầu hàng** không đóng phòng.
+* **Chơi được trên điện thoại:** các game hành động có joystick và nút bấm cảm ứng.
+
+---
+
+## 🛠️ Phát triển & Deploy (Cloudflare Workers + Durable Objects)
+
+Cần Node.js 22 trở lên. Chạy tại thư mục gốc của dự án:
+
+```powershell
+# Cài thư viện (lần đầu)
+npm install --prefix frontend
+
+# Chạy local với Cloudflare Workers & Durable Objects
+npm run dev
+
+# Chạy bộ Unit Tests (Vitest)
+npm test
+
+# Build & Deploy lên Cloudflare Workers + Pages (Gói Free)
+npm run deploy
+```
+
+### Kiến trúc
+
+Toàn bộ mã nguồn nằm trong `frontend/`:
+
+| Thư mục | Nội dung |
+| --- | --- |
+| `src/` | Giao diện React 18 + Vite 7, CSS Modules, Web Audio API |
+| `src/three/` | Cảnh 3D và nhân vật của Sumo Rớt Đài (Three.js) |
+| `worker/` | Cloudflare Worker, phòng chơi `GameRoom` (SQLite Durable Object + WebSocket) |
+| `worker/games/` | Engine của từng game, chạy phía server |
+| `shared/` | Protocol, luật chơi và vật lý dùng chung giữa Worker và Client |
+| `public/dict/` | Từ điển tiếng Anh chia theo chữ cái đầu |
+| `tests/` | Unit tests |

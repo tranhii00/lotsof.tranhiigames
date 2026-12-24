@@ -1,305 +1,383 @@
 import { useState, useEffect, useRef } from 'react';
+import { sanitizeAvatar } from '../constants';
+import GameShell from './GameShell';
+import Timer from './Timer';
 import styles from './EnglishWordBuilderScreen.module.css';
-import ChatPanel from './ChatPanel';
+
+const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 
 export default function EnglishWordBuilderScreen({
-  ewbState,
-  lobbyInfo,
-  myRole,
+  roomId,
+  ewb,
+  mePlayer,
+  oppPlayer,
   socketId,
+  timerInfo,
+  chatMsgs,
   onSubmitLetter,
   onSubmitWord,
   onSkip,
-  onLeave,
   onChat,
-  chatMsgs
+  onForfeit,
+  onLeave,
 }) {
   const {
     round,
+    targetScore = 10,
     phase,
     firstLetterPlayerId,
     lastLetterPlayerId,
     firstLetter,
     lastLetter,
-    lettersSubmitted,
-    scores,
+    lettersSubmitted = {},
+    scores = {},
+    minLength = 3,
     submitResult,
     skipState,
-    roundEndResult
-  } = ewbState;
+    roundEndResult,
+  } = ewb;
 
-  const [letterInput, setLetterInput] = useState('');
-  const [wordInput, setWordInput] = useState('');
-  const [chatOpen, setChatOpen] = useState(true);
-  const [shake, setShake] = useState(false);
+  const [typedWord, setTypedWord] = useState('');
+  const [myPickedLetter, setMyPickedLetter] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const wordInputRef = useRef(null);
 
-  const players = Object.entries(lobbyInfo.players).map(([id, p]) => ({ id, ...p }));
-  const me = players.find(p => p.role === myRole) || {};
-  const opp = players.find(p => p.role !== myRole) || {};
+  const isFirstSetter = firstLetterPlayerId === socketId;
+  const isLastSetter = lastLetterPlayerId === socketId;
+  const iSubmittedLetter = Boolean(lettersSubmitted[socketId]);
+  const oppSubmittedLetter = Boolean(oppPlayer && lettersSubmitted[oppPlayer.id]);
 
-  const myScore = scores[me.id] || 0;
-  const oppScore = scores[opp.id] || 0;
-
-  const isMyTurnToSet = (firstLetterPlayerId === socketId && !lettersSubmitted[socketId]) ||
-                        (lastLetterPlayerId === socketId && !lettersSubmitted[socketId]);
-
-  const letterToSetType = firstLetterPlayerId === socketId ? 'chữ cái ĐẦU' : 'chữ cái CUỐI';
-
-  // Handle letter submit
-  const handleLetterSubmit = (e) => {
-    e.preventDefault();
-    const clean = letterInput.trim().toLowerCase();
-    if (!/^[a-z]$/.test(clean)) return;
-    onSubmitLetter(clean);
-    setLetterInput('');
-  };
-
-  // Handle word submit
-  const handleWordSubmit = (e) => {
-    e.preventDefault();
-    const clean = wordInput.trim().toLowerCase();
-    if (!clean) return;
-    setIsSubmitting(true);
-    onSubmitWord(clean);
-  };
-
-  // Track submit errors to clear/shake input
+  // Reset input, picked letter & submission lock on round/phase transition
   useEffect(() => {
-    if (submitResult) {
-      setIsSubmitting(false);
-      if (submitResult.correct === true) {
-        setWordInput('');
-      } else {
-        setShake(true);
-        setWordInput(''); // Clear wrong input
-        const timer = setTimeout(() => setShake(false), 500);
-        return () => clearTimeout(timer);
-      }
+    setTypedWord('');
+    setIsSubmitting(false);
+    if (phase === 'setting') {
+      setMyPickedLetter('');
+    } else if (phase === 'solving') {
+      setTimeout(() => wordInputRef.current?.focus(), 60);
+    }
+  }, [round, phase]);
+
+  // Release submit lock on every server word result & select text on error so player fixes quickly
+  useEffect(() => {
+    if (!submitResult) return;
+    setIsSubmitting(false);
+    if (submitResult.correct === false) {
+      setTimeout(() => {
+        wordInputRef.current?.focus();
+        wordInputRef.current?.select();
+      }, 30);
     }
   }, [submitResult]);
 
-  // Keep input focused when solving or when submission finishes
-  useEffect(() => {
-    if (phase === 'solving' && !isSubmitting && wordInputRef.current) {
-      wordInputRef.current.focus();
-    }
-  }, [phase, isSubmitting]);
+  const myScore = scores?.[socketId] || 0;
+  const oppScore = oppPlayer ? scores?.[oppPlayer.id] || 0 : 0;
+  const meAv = sanitizeAvatar(mePlayer?.avatar);
+  const oppAv = sanitizeAvatar(oppPlayer?.avatar);
 
-  // Determine skip UI
-  const hasSkipped = skipState && skipState.skippedFirstPlayerId === socketId;
-  const opponentSkipped = skipState && skipState.skippedFirstPlayerId === opp.id;
-  const skipTimeSeconds = skipState ? Math.ceil(skipState.timeLeftMs / 1000) : 0;
+  const hasISkipped = skipState?.skippedFirstPlayerId === socketId;
+  const hasOppSkipped = Boolean(skipState && skipState.skippedFirstPlayerId !== socketId);
+  const skipSecs = skipState ? Math.ceil((skipState.timeLeftMs || 0) / 1000) : 0;
+  const canOppStillSkip = Boolean(skipState?.canOpponentSkip);
+
+  const cleanWord = typedWord.trim().toLowerCase();
+  const matchFirst = cleanWord.length > 0 && cleanWord[0] === (firstLetter || '').toLowerCase();
+  const matchLast =
+    cleanWord.length > 0 && cleanWord[cleanWord.length - 1] === (lastLetter || '').toLowerCase();
+  const matchLen = cleanWord.length >= minLength;
+
+  const firstTileChar =
+    phase === 'setting'
+      ? isFirstSetter
+        ? myPickedLetter || '?'
+        : oppSubmittedLetter
+          ? '•'
+          : '?'
+      : (firstLetter || '?').toUpperCase();
+
+  const lastTileChar =
+    phase === 'setting'
+      ? isLastSetter
+        ? myPickedLetter || '?'
+        : oppSubmittedLetter
+          ? '•'
+          : '?'
+      : (lastLetter || '?').toUpperCase();
+
+  const handlePickLetter = (ch) => {
+    if (iSubmittedLetter) return;
+    setMyPickedLetter(ch);
+    onSubmitLetter(ch.toLowerCase());
+  };
+
+  const handleWordSubmit = (e) => {
+    e.preventDefault();
+    if (phase !== 'solving' || isSubmitting || hasISkipped || !cleanWord) return;
+    setIsSubmitting(true);
+    onSubmitWord(cleanWord);
+  };
 
   return (
-    <div className={styles.container}>
-      {/* Header */}
-      <div className={styles.header}>
-        <button className={styles.btnLeave} onClick={onLeave}>🚪 Thoát</button>
-        <div className={styles.roundInfo}>
-          <h2>MAKE A WORD</h2>
-          <p>Round {round}</p>
-        </div>
-        <div className={styles.scores}>
-          <div className={styles.scoreCard}>
-            <span className={styles.avatarMini} style={{ backgroundColor: me.avatar?.color || '#FF7A00' }}>
-              {me.avatar?.emoji || '🦊'}
-            </span>
-            <span className={styles.scoreName}>{me.name} (Bạn)</span>
-            <span className={styles.scoreVal}>{myScore}</span>
-          </div>
-          <div className={styles.vs}>VS</div>
-          <div className={styles.scoreCard}>
-            <span className={styles.scoreVal}>{oppScore}</span>
-            <span className={styles.scoreName}>{opp?.name || 'Đối thủ'}</span>
-            <span className={styles.avatarMini} style={{ backgroundColor: opp.avatar?.color || '#4E5D6C' }}>
-              {opp.avatar?.emoji || '🐼'}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Main Game Screen */}
-      <div className={styles.gameBody}>
-        {phase === 'setting' ? (
-          <div className={styles.phaseCard}>
-            <h3>🎭 Giai đoạn đặt chữ cái</h3>
-            {isMyTurnToSet ? (
-              <form onSubmit={handleLetterSubmit} className={styles.letterForm}>
-                <p>Bạn được giao đặt <strong>{letterToSetType}</strong> cho từ cần tạo.</p>
-                <div className={styles.inputGroup}>
-                  <input
-                    type="text"
-                    maxLength={1}
-                    value={letterInput}
-                    onChange={(e) => setLetterInput(e.target.value.toLowerCase().replace(/[^a-z]/g, ''))}
-                    placeholder="Nhập 1 chữ cái (a-z)..."
-                    className={styles.letterInput}
-                    autoFocus
-                  />
-                  <button type="submit" className={styles.btnSubmit} disabled={!/^[a-z]$/.test(letterInput.trim().toLowerCase())}>
-                    Xác nhận
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <div className={styles.waitingState}>
-                <p>⌛ {lettersSubmitted[socketId] ? 'Bạn đã chọn chữ cái. Đang chờ đối thủ...' : 'Đang chờ đối thủ đặt chữ cái...'}</p>
-                <div className={styles.statusList}>
-                  <div className={styles.statusItem}>
-                    <span>{me.name} (Bạn):</span>
-                    <span className={lettersSubmitted[me.id] ? styles.submitted : styles.pending}>
-                      {lettersSubmitted[me.id] ? '✓ Sẵn sàng' : '✍ Đang nghĩ...'}
-                    </span>
-                  </div>
-                  <div className={styles.statusItem}>
-                    <span>{opp?.name || 'Đối thủ'}:</span>
-                    <span className={lettersSubmitted[opp?.id] ? styles.submitted : styles.pending}>
-                      {lettersSubmitted[opp?.id] ? '✓ Sẵn sàng' : '✍ Đang nghĩ...'}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
+    <GameShell
+      title="Tạo Từ Tiếng Anh"
+      roomId={roomId}
+      mePlayer={mePlayer}
+      oppPlayer={oppPlayer}
+      socketId={socketId}
+      chatMsgs={chatMsgs}
+      onChat={onChat}
+      onLeave={onLeave}
+      onForfeit={onForfeit}
+      headerCenter={
+        phase === 'setting' && timerInfo ? (
+          <Timer timerInfo={timerInfo} turnDuration={timerInfo.duration} />
         ) : (
-          <div className={styles.phaseCard}>
-            <h3>🚀 Đua tốc độ gõ từ</h3>
+          <div className={`${styles.roundPill} tabular-nums`}>
+            Vòng {round} • Đích {targetScore}đ
+          </div>
+        )
+      }
+    >
+      <div className={styles.arena}>
+        {/* Scoreboard */}
+        <div className={styles.scoreGrid}>
+          <div className={styles.scoreCard}>
+            <div className={styles.scoreTop}>
+              <span className={styles.avatar} style={{ background: meAv.color }} aria-hidden="true">
+                {meAv.emoji}
+              </span>
+              <span className={styles.pName}>{mePlayer?.name || 'Bạn'} (Bạn)</span>
+              <span className={`${styles.scoreValMe} tabular-nums`}>
+                {myScore}/{targetScore}
+              </span>
+            </div>
+            <div className={styles.barTrack}>
+              <div
+                className={styles.barMe}
+                style={{ width: `${Math.min(100, (myScore / targetScore) * 100)}%` }}
+              />
+            </div>
+          </div>
 
-            {roundEndResult && (
-              <div className={`${styles.roundEndNotice} ${
-                roundEndResult.winnerId === socketId
-                  ? styles.roundEndWin
-                  : !roundEndResult.winnerId
-                  ? styles.roundEndDraw
-                  : styles.roundEndLose
-              }`}>
-                {(() => {
-                  const isWinnerMe = roundEndResult.winnerId === socketId;
-                  
-                  if (roundEndResult.reason === 'both_skip') {
-                    return "🤝 Cả hai cùng Bỏ qua! Đang chuyển sang vòng mới...";
-                  }
-                  if (roundEndResult.reason === 'correct_word') {
-                    return isWinnerMe 
-                      ? "🎉 Bạn đã trả lời đúng trước! Nhận được +1 điểm." 
-                      : `Đối thủ (${opp?.name || 'Đối thủ'}) đã trả lời đúng trước! Đối thủ nhận +1 điểm.`;
-                  }
-                  if (roundEndResult.reason === 'opponent_invalid_word') {
-                    return isWinnerMe
-                      ? `❌ Đối thủ (${opp?.name || 'Đối thủ'}) trả lời sai từ! Bạn nhận được +1 điểm.`
-                      : "❌ Bạn trả lời sai từ! Đối thủ nhận được +1 điểm.";
-                  }
-                  if (roundEndResult.reason === 'opponent_timeout') {
-                    return isWinnerMe
-                      ? `⏱️ Hết giờ! Đối thủ (${opp?.name || 'Đối thủ'}) không trả lời được. Bạn nhận được +1 điểm.`
-                      : "⏱️ Hết giờ! Bạn không trả lời được. Đối thủ nhận được +1 điểm.";
-                  }
-                  if (roundEndResult.reason === 'timeout') {
-                    return "⏱️ Hết thời gian! Không ai ghi được điểm.";
-                  }
-                  return "";
-                })()}
+          <div className={styles.scoreCard}>
+            <div className={styles.scoreTop}>
+              <span className={styles.avatar} style={{ background: oppAv.color }} aria-hidden="true">
+                {oppAv.emoji}
+              </span>
+              <span className={styles.pName}>{oppPlayer?.name || 'Đối thủ'}</span>
+              <span className={`${styles.scoreValOpp} tabular-nums`}>
+                {oppScore}/{targetScore}
+              </span>
+            </div>
+            <div className={styles.barTrack}>
+              <div
+                className={styles.barOpp}
+                style={{ width: `${Math.min(100, (oppScore / targetScore) * 100)}%` }}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Main Stage Card */}
+        <div className={styles.stageCard}>
+          {/* Simple, natural fill-in-the-blank word frame */}
+          <div className={styles.wordTemplate} aria-label="Mẫu từ ghép">
+            <div className={styles.slotGroup}>
+              <div
+                className={`${styles.letterTile} ${
+                  phase === 'setting' && isFirstSetter && !iSubmittedLetter ? styles.tileActive : ''
+                } ${phase !== 'setting' || (isFirstSetter && myPickedLetter) ? styles.tileFilled : ''}`}
+              >
+                {firstTileChar}
               </div>
-            )}
+              <span className={styles.slotRole}>
+                Chữ đầu ({isFirstSetter ? 'Bạn' : 'Đối thủ'})
+              </span>
+            </div>
 
-            {opponentSkipped && (
-              <div className={styles.skipWarning}>
-                ⚠️ Đối thủ đã Bỏ qua! Bạn có <strong>{skipTimeSeconds} giây</strong> để tiếp tục - {skipTimeSeconds > 10 ? 'có thể Bỏ qua (Skip) để hòa và qua vòng mới' : 'bắt buộc phải nhập từ (sai đối thủ được điểm)'}!
+            <div className={styles.wordBlankLine} aria-hidden="true" />
+
+            <div className={styles.slotGroup}>
+              <div
+                className={`${styles.letterTile} ${
+                  phase === 'setting' && isLastSetter && !iSubmittedLetter ? styles.tileActive : ''
+                } ${phase !== 'setting' || (isLastSetter && myPickedLetter) ? styles.tileFilled : ''}`}
+              >
+                {lastTileChar}
               </div>
-            )}
+              <span className={styles.slotRole}>
+                Chữ cuối ({isLastSetter ? 'Bạn' : 'Đối thủ'})
+              </span>
+            </div>
+          </div>
 
-            {hasSkipped && (
-              <div className={styles.skipWaiting}>
-                ⌛ Bạn đã Bỏ qua. Đang đợi đối thủ kết thúc lượt...
-              </div>
-            )}
-
-            {submitResult && !submitResult.correct && (
-              <div className={styles.errorMsg}>
-                ❌ {submitResult.reason}
-              </div>
-            )}
-
-            <p className={styles.solveInstructions}>
-              Tìm từ tiếng Anh có nghĩa bắt đầu bằng <strong>{firstLetter?.toUpperCase()}</strong> và kết thúc bằng <strong>{lastLetter?.toUpperCase()}</strong>!
-            </p>
-
-            <div 
-              className={styles.wordRevealBox}
-              style={roundEndResult?.correctWord ? (() => {
-                const len = roundEndResult.correctWord.length;
-                if (len <= 5) return { '--word-font-size': '3rem', '--word-gap': '1.5rem' };
-                if (len <= 7) return { '--word-font-size': '2.4rem', '--word-gap': '1rem' };
-                if (len <= 10) return { '--word-font-size': '1.8rem', '--word-gap': '0.5rem' };
-                return { '--word-font-size': '1.3rem', '--word-gap': '0.25rem' };
-              })() : {}}
-            >
-              {roundEndResult?.correctWord ? (
-                Array.from(roundEndResult.correctWord).map((char, idx) => (
-                  <span key={idx} className={styles.revealLetter}>
-                    {char.toUpperCase()}
-                  </span>
-                ))
-              ) : (
+          {/* PHASE 1: SETTING LETTERS */}
+          {phase === 'setting' && (
+            <div className={styles.settingArea}>
+              {!iSubmittedLetter ? (
                 <>
-                  <span className={styles.revealLetter}>{firstLetter?.toUpperCase()}</span>
-                  <span className={styles.revealDots}>. . . . .</span>
-                  <span className={styles.revealLetter}>{lastLetter?.toUpperCase()}</span>
+                  <div className={styles.settingPromptRow}>
+                    <p className={styles.instruction}>
+                      Chọn 1 chữ cái cho vị trí <strong>{isFirstSetter ? 'ĐẦU TỪ' : 'CUỐI TỪ'}</strong>
+                    </p>
+                    <span className={`${styles.oppMiniState} ${oppSubmittedLetter ? styles.oppDone : ''}`}>
+                      {oppSubmittedLetter ? 'Đối thủ đã chọn xong' : 'Đối thủ đang chọn...'}
+                    </span>
+                  </div>
+                  <div className={styles.keyboard} role="group" aria-label="Bảng chữ cái A đến Z">
+                    {ALPHABET.map((ch) => (
+                      <button
+                        key={ch}
+                        type="button"
+                        className={styles.keyBtn}
+                        onClick={() => handlePickLetter(ch)}
+                      >
+                        {ch}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <div className={styles.waitingBox}>
+                  <span>
+                    Đã chọn chữ <strong>{myPickedLetter}</strong> — đang đợi đối thủ chọn chữ{' '}
+                    {isFirstSetter ? 'cuối' : 'đầu'}...
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* PHASE 2 & 3: SOLVING & ROUND END */}
+          {(phase === 'solving' || phase === 'round_end') && (
+            <div className={styles.solvingArea}>
+              {skipState && phase === 'solving' && (
+                <div className={`${styles.skipPanel} ${!canOppStillSkip ? styles.skipDanger : ''}`}>
+                  <div className={styles.skipHeader}>
+                    <span className={styles.skipTitle}>
+                      {hasISkipped
+                        ? `Bạn đã bỏ qua — chờ ${oppPlayer?.name || 'đối thủ'} trả lời`
+                        : canOppStillSkip
+                          ? `${oppPlayer?.name || 'Đối thủ'} đã bỏ qua — bạn có 5s đầu để cùng bỏ qua`
+                          : 'BẮT BUỘC NHẬP TỪ — sai hoặc hết giờ sẽ mất điểm'}
+                    </span>
+                    <span className={`${styles.skipClock} tabular-nums`}>{skipSecs}s</span>
+                  </div>
+
+                  <div className={styles.skipTrack} aria-hidden="true">
+                    <div className={styles.skipZoneGrace} />
+                    <div
+                      className={styles.skipFill}
+                      style={{
+                        width: `${Math.max(0, Math.min(100, ((skipState.timeLeftMs || 0) / 15_000) * 100))}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {roundEndResult && (
+                <div
+                  className={`${styles.resultBox} ${
+                    roundEndResult.winnerId === socketId
+                      ? styles.resWin
+                      : roundEndResult.winnerId
+                        ? styles.resLose
+                        : styles.resDraw
+                  }`}
+                  role="status"
+                >
+                  <div className={styles.resTitle}>
+                    {roundEndResult.reason === 'both_skip'
+                      ? 'Cả hai cùng bỏ qua — Hòa vòng này'
+                      : roundEndResult.winnerId === socketId
+                        ? `Bạn ghi +1 điểm${
+                            roundEndResult.correctWord
+                              ? ` (${roundEndResult.correctWord.toUpperCase()})`
+                              : ''
+                          }`
+                        : `${oppPlayer?.name || 'Đối thủ'} ghi +1 điểm${
+                            roundEndResult.correctWord
+                              ? ` (${roundEndResult.correctWord.toUpperCase()})`
+                              : ''
+                          }`}
+                  </div>
+                  {roundEndResult.exampleWord && (
+                    <div className={styles.exampleWord}>
+                      Gợi ý từ hợp lệ: <strong>{roundEndResult.exampleWord.toUpperCase()}</strong>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {phase === 'solving' && (
+                <>
+                  <div className={styles.liveChecks}>
+                    <span className={matchFirst ? styles.chkOk : styles.chkMuted}>
+                      Bắt đầu: {firstLetter.toUpperCase()}
+                    </span>
+                    <span className={matchLast ? styles.chkOk : styles.chkMuted}>
+                      Kết thúc: {lastLetter.toUpperCase()}
+                    </span>
+                    <span className={matchLen ? styles.chkOk : styles.chkMuted}>
+                      Từ {minLength} chữ trở lên
+                    </span>
+                  </div>
+
+                  <form className={styles.wordForm} onSubmit={handleWordSubmit}>
+                    <input
+                      ref={wordInputRef}
+                      type="text"
+                      className={styles.wordInput}
+                      value={typedWord}
+                      onChange={(e) => setTypedWord(e.target.value.replace(/[^a-zA-Z]/g, ''))}
+                      placeholder={
+                        hasISkipped
+                          ? 'Bạn đã bỏ qua vòng này...'
+                          : `Nhập từ ${firstLetter.toUpperCase()}...${lastLetter.toUpperCase()}`
+                      }
+                      disabled={hasISkipped || isSubmitting}
+                      autoComplete="off"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      maxLength={32}
+                      aria-label="Nhập từ tiếng Anh khớp chữ đầu và cuối"
+                    />
+                    <button
+                      type="submit"
+                      className={styles.submitBtn}
+                      disabled={hasISkipped || isSubmitting || !cleanWord}
+                    >
+                      {isSubmitting ? '...' : 'Gửi'}
+                    </button>
+                  </form>
+
+                  {submitResult && submitResult.correct === false && (
+                    <div className={styles.errorText} role="alert">
+                      {submitResult.reason}
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    className={styles.skipBtn}
+                    onClick={onSkip}
+                    disabled={hasISkipped || (hasOppSkipped && !canOppStillSkip)}
+                  >
+                    {hasISkipped
+                      ? 'Đã bấm bỏ qua'
+                      : hasOppSkipped
+                        ? canOppStillSkip
+                          ? `Cùng bỏ qua để hòa vòng (${Math.max(1, skipSecs - 10)}s)`
+                          : 'Đã hết 5s đầu — bắt buộc phải nhập từ'
+                        : 'Bỏ qua vòng này'}
+                  </button>
                 </>
               )}
             </div>
-
-            <form onSubmit={handleWordSubmit} className={`${styles.wordForm} ${shake ? styles.shake : ''}`}>
-              <input
-                ref={wordInputRef}
-                type="text"
-                value={wordInput}
-                onChange={(e) => setWordInput(e.target.value)}
-                placeholder={hasSkipped ? "Đã chọn Bỏ qua" : `Bắt đầu bằng "${firstLetter?.toUpperCase()}" và kết thúc bằng "${lastLetter?.toUpperCase()}"...`}
-                disabled={hasSkipped || isSubmitting || !!roundEndResult}
-                className={styles.wordInput}
-                autoComplete="off"
-                autoCorrect="off"
-                autoCapitalize="none"
-                spellCheck="false"
-              />
-              <button
-                type="submit"
-                disabled={hasSkipped || !wordInput.trim() || isSubmitting || !!roundEndResult}
-                className={styles.btnSubmitWord}
-              >
-                Gửi từ
-              </button>
-            </form>
-
-            <div className={styles.skipAction}>
-              <button
-                onClick={onSkip}
-                disabled={hasSkipped || (skipState && !skipState.canOpponentSkip) || !!roundEndResult}
-                className={styles.btnSkip}
-              >
-                {hasSkipped ? 'Đã bỏ qua' : 'Bỏ qua (Skip)'}
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Chat Area at Bottom */}
-      <div className={styles.chatSection}>
-        <div className={styles.chatHeader}>
-          <button className={styles.chatToggle} onClick={() => setChatOpen(!chatOpen)}>
-            💬 Trò chuyện {chatOpen ? '▲' : '▼'}
-          </button>
+          )}
         </div>
-        {chatOpen && (
-          <div className={styles.chatPanelWrapper}>
-            <ChatPanel messages={chatMsgs} onSend={onChat} myName={me.name} />
-          </div>
-        )}
       </div>
-    </div>
+    </GameShell>
   );
 }

@@ -1,74 +1,366 @@
+import { useEffect, useState } from 'react';
+import QRCode from 'qrcode';
+import {
+  GAME_CATEGORIES,
+  GAME_META,
+  GAME_TYPES,
+  MAX_PLAYERS,
+  PLAYER_COLORS,
+  sanitizeAvatar,
+} from '../constants';
+import GameShell from './GameShell';
 import styles from './LobbyScreen.module.css';
-import { GAME_TYPES } from '../constants';
 
-export default function LobbyScreen({ roomId, lobbyInfo, myRole, onSelectGame, onLeave }) {
-  const isHost = myRole === 'host';
-  const players = Object.values(lobbyInfo.players);
-  const me = players.find(p => p.role === myRole) || {};
-  const opp = players.find(p => p.role !== myRole);
+function summarizeSettings(gameType, s) {
+  if (!s) return '';
+  if (gameType === GAME_TYPES.CARO) {
+    return '30s/lượt • Chặn 2 đầu';
+  }
+  if (gameType === GAME_TYPES.OTHELLO) {
+    const sz = s.boardSize === 6 ? '6×6' : '8×8';
+    return `Bàn ${sz} • 30s/lượt`;
+  }
+  if (gameType === GAME_TYPES.SENTENCE_SCRAMBLE) {
+    return `Đích ${s.targetScore} câu`;
+  }
+  if (gameType === GAME_TYPES.WORD_CHAIN) {
+    return '10s/lượt • 3 HP';
+  }
+  if (gameType === GAME_TYPES.ENGLISH_WORD_BUILDER) {
+    return `Đích ${s.targetScore} điểm`;
+  }
+  if (gameType === GAME_TYPES.RICOCHET_TANKS) {
+    return `Đích ${s.targetScore}đ${s.teamMode === '2v2' ? ' • Đội 2v2' : ' • 1 HP • Item'}`;
+  }
+  if (gameType === GAME_TYPES.SUMO_ARENA) {
+    return `Đích ${s.targetScore}đ • Sàn rụng dần`;
+  }
+  return '';
+}
+
+export default function LobbyScreen({
+  roomId,
+  playersList = [],
+  mePlayer,
+  oppPlayer,
+  socketId,
+  settings,
+  chatMsgs,
+  onSelectGame,
+  onChat,
+  onLeave,
+}) {
+  const [copied, setCopied] = useState(null); // 'link' | 'code' | null
+  const [showInvite, setShowInvite] = useState(false);
+  const [qrSvg, setQrSvg] = useState('');
+
+  const inviteUrl = `${window.location.origin}/?room=${roomId}`;
+  const activePlayers =
+    playersList.length > 0 ? playersList : [mePlayer, oppPlayer].filter(Boolean);
+  const playerCount = activePlayers.length;
+  const canInviteMore = playerCount < MAX_PLAYERS;
+  const isMultiplayer = playerCount > 2;
+
+  const meAv = sanitizeAvatar(mePlayer?.avatar);
+  const oppAv = sanitizeAvatar(oppPlayer?.avatar);
+
+  useEffect(() => {
+    if (!showInvite) return;
+    let active = true;
+    QRCode.toString(inviteUrl, {
+      type: 'svg',
+      margin: 1,
+      width: 156,
+      color: { dark: '#f1f5f9', light: '#00000000' },
+    })
+      .then((svg) => {
+        if (active) setQrSvg(svg);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [showInvite, inviteUrl]);
+
+  const copyText = async (kind, value) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(kind);
+      setTimeout(() => setCopied((c) => (c === kind ? null : c)), 1800);
+    } catch {
+      // ignore
+    }
+  };
 
   return (
-    <div className={styles.page}>
-      <div className={styles.lobby}>
-        <div className={styles.header}>
-          <h2>Phòng chờ: {roomId}</h2>
-          <button onClick={onLeave} className={styles.leaveBtn}>Thoát</button>
-        </div>
+    <GameShell
+      title="Sảnh Chờ"
+      roomId={roomId}
+      playersList={activePlayers}
+      mePlayer={mePlayer}
+      oppPlayer={oppPlayer}
+      socketId={socketId}
+      chatMsgs={chatMsgs}
+      onChat={onChat}
+      onLeave={onLeave}
+      canForfeit={false}
+    >
+      <div className={styles.container}>
+        {/* Matchup Card (2P) or Roster Card (3–4P) */}
+        {!isMultiplayer ? (
+          <section className={styles.versusCard} aria-label="Thông tin người chơi">
+            <div className={styles.versusTopRow}>
+              <div className={styles.playerCol}>
+                <div className={styles.avatarRing} style={{ '--ring': 'var(--cyan)' }}>
+                  <span className={styles.avatar} style={{ background: meAv.color }} aria-hidden="true">
+                    {meAv.emoji}
+                  </span>
+                </div>
+                <div className={styles.pMeta}>
+                  <span className={styles.pName}>{mePlayer?.name || 'Bạn'}</span>
+                  <span className={styles.pTag}>
+                    {mePlayer?.role === 'host' ? 'Bạn • Chủ phòng' : 'Bạn'}
+                  </span>
+                </div>
+              </div>
 
-        <div className={styles.players}>
-          <div className={styles.playerCard}>
-            <div className={styles.avatar} style={{ backgroundColor: me.avatar?.color || '#FF7A00' }}>
-              {me.avatar?.emoji || '🦊'}
+              <div className={styles.scoreCenter}>
+                <div className={`${styles.scoreRow} tabular-nums`}>
+                  <span className={styles.scoreCyan}>{mePlayer?.score || 0}</span>
+                  <span className={styles.scoreDash}>–</span>
+                  <span className={styles.scoreRose}>{oppPlayer?.score || 0}</span>
+                </div>
+              </div>
+
+              <div className={`${styles.playerCol} ${styles.playerRight}`}>
+                <div className={styles.pMetaRight}>
+                  <span className={styles.pName}>{oppPlayer?.name || 'Đối thủ'}</span>
+                  <span className={styles.pTagOpp}>
+                    {oppPlayer?.role === 'host' ? 'Chủ phòng' : 'Đối thủ'}
+                  </span>
+                </div>
+                <div className={styles.avatarRing} style={{ '--ring': 'var(--rose)' }}>
+                  <span className={styles.avatar} style={{ background: oppAv.color }} aria-hidden="true">
+                    {oppAv.emoji}
+                  </span>
+                </div>
+              </div>
             </div>
-            <div className={styles.name}>{me.name} (Bạn)</div>
-            <div className={styles.role}>{me.role === 'host' ? 'Chủ phòng' : 'Khách'}</div>
-          </div>
-          <div className={styles.vs}>VS</div>
-          <div className={styles.playerCard}>
-            <div className={styles.avatar} style={{ backgroundColor: opp?.avatar?.color || '#4E5D6C' }}>
-              {opp ? (opp.avatar?.emoji || '🐼') : '👤'}
+
+            <div className={styles.versusBottomRow}>
+              <button
+                type="button"
+                className={styles.roomCopyPill}
+                onClick={() => copyText('link', inviteUrl)}
+              >
+                {copied === 'link' ? 'Đã chép link' : `Phòng #${roomId}`}
+              </button>
+              {canInviteMore && (
+                <button
+                  type="button"
+                  className={styles.inviteMorePill}
+                  onClick={() => setShowInvite((v) => !v)}
+                  aria-expanded={showInvite}
+                >
+                  + Mời ({playerCount}/{MAX_PLAYERS})
+                </button>
+              )}
             </div>
-            <div className={styles.name}>{opp?.name || 'Đang chờ...'}</div>
-            {opp && (
-              <div className={styles.role}>{opp.role === 'host' ? 'Chủ phòng' : 'Khách'}</div>
+          </section>
+        ) : (
+          <section className={styles.rosterCard} aria-label="Danh sách người chơi trong phòng">
+            <div className={styles.rosterHeader}>
+              <div className={styles.rosterTitleWrap}>
+                <span className={styles.rosterTitle}>Phòng nhóm</span>
+                <span className={`${styles.rosterCount} tabular-nums`}>
+                  {playerCount}/{MAX_PLAYERS} người
+                </span>
+              </div>
+              <div className={styles.roomActionsRow}>
+                <button
+                  type="button"
+                  className={styles.roomCopyPill}
+                  onClick={() => copyText('link', inviteUrl)}
+                >
+                  {copied === 'link' ? 'Đã chép link' : `Phòng #${roomId}`}
+                </button>
+                {canInviteMore && (
+                  <button
+                    type="button"
+                    className={styles.inviteMorePill}
+                    onClick={() => setShowInvite((v) => !v)}
+                    aria-expanded={showInvite}
+                  >
+                    + Mời bạn
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className={styles.rosterGrid}>
+              {activePlayers.map((p, idx) => {
+                const av = sanitizeAvatar(p.avatar);
+                const col = PLAYER_COLORS[(p.slotIndex ?? idx) % PLAYER_COLORS.length];
+                const isSelf = p.id === socketId;
+                return (
+                  <div
+                    key={p.id}
+                    className={`${styles.rosterItem} ${isSelf ? styles.rosterSelf : ''}`}
+                    style={{ '--ring': col }}
+                  >
+                    <div className={styles.avatarRing} style={{ '--ring': col }}>
+                      <span className={styles.avatarSm} style={{ background: av.color }} aria-hidden="true">
+                        {av.emoji}
+                      </span>
+                    </div>
+                    <div className={styles.pMeta}>
+                      <span className={styles.pName}>
+                        {p.name} {isSelf ? '(Bạn)' : ''}
+                      </span>
+                      <span className={styles.rosterRole} style={{ color: col }}>
+                        {p.role === 'host' ? 'Chủ phòng' : `Người chơi ${(p.slotIndex ?? idx) + 1}`}
+                      </span>
+                    </div>
+                    <span className={`${styles.rosterPts} tabular-nums`} style={{ color: col }}>
+                      {p.score || 0}
+                    </span>
+                  </div>
+                );
+              })}
+
+              {canInviteMore && (
+                <button
+                  type="button"
+                  className={styles.emptySlotBtn}
+                  onClick={() => setShowInvite((v) => !v)}
+                >
+                  <span>+ Chờ người thứ {playerCount + 1} (Bấm để mời)</span>
+                </button>
+              )}
+            </div>
+          </section>
+        )}
+
+        {/* Expandable Inline Invite Drawer (Copy Code / Link / QR) */}
+        {showInvite && canInviteMore && (
+          <div className={styles.invitePanel}>
+            <div className={styles.inviteTextCol}>
+              <div className={styles.inviteTitle}>
+                Mời thêm bạn bè vào phòng #{roomId} (tối đa {MAX_PLAYERS} người)
+              </div>
+              <p className={styles.inviteSub}>
+                Người thứ 3 và 4 có thể vào thẳng Sảnh Chờ này để chơi <strong>Sumo Rớt Đài</strong> và{' '}
+                <strong>Xe Tăng Nảy Đạn</strong>!
+              </p>
+              <div className={styles.inviteBtnRow}>
+                <button
+                  type="button"
+                  className={styles.inviteActionBtn}
+                  onClick={() => copyText('code', roomId)}
+                >
+                  {copied === 'code' ? 'Đã chép mã' : `Copy mã ${roomId}`}
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.inviteActionBtn} ${styles.inviteActionPrimary}`}
+                  onClick={() => copyText('link', inviteUrl)}
+                >
+                  {copied === 'link' ? 'Đã chép link mời' : 'Copy link mời'}
+                </button>
+                <button
+                  type="button"
+                  className={styles.inviteCloseBtn}
+                  onClick={() => setShowInvite(false)}
+                >
+                  Đóng
+                </button>
+              </div>
+            </div>
+            {qrSvg && (
+              <div
+                className={styles.inviteQr}
+                dangerouslySetInnerHTML={{ __html: qrSvg }}
+                aria-label={`Mã QR vào phòng ${roomId}`}
+              />
             )}
           </div>
-        </div>
+        )}
 
-        <div className={styles.gameSelection}>
-          <h3>Chọn Game để bắt đầu 🎮</h3>
-          <div className={styles.gameList}>
-            <div 
-              className={styles.gameCard} 
-              onClick={() => onSelectGame(GAME_TYPES.CARO)}
-            >
-              <div className={styles.gameIcon}>❌⭕</div>
-              <div className={styles.gameName}>Cờ Caro</div>
-            </div>
-            <div 
-              className={styles.gameCard} 
-              onClick={() => onSelectGame(GAME_TYPES.SENTENCE_SCRAMBLE)}
-            >
-              <div className={styles.gameIcon}>🧩🔤</div>
-              <div className={styles.gameName}>Đua Xếp Câu</div>
-            </div>
-            <div 
-              className={styles.gameCard} 
-              onClick={() => onSelectGame(GAME_TYPES.WORD_CHAIN)}
-            >
-              <div className={styles.gameIcon}>🗣️🔗</div>
-              <div className={styles.gameName}>Nối Từ Tiếng Anh</div>
-            </div>
-            <div 
-              className={styles.gameCard} 
-              onClick={() => onSelectGame(GAME_TYPES.ENGLISH_WORD_BUILDER)}
-            >
-              <div className={styles.gameIcon}>🔤🛠️</div>
-              <div className={styles.gameName}>Tạo Từ Tiếng Anh</div>
-            </div>
+        {/* Game Selection Sections */}
+        <section className={styles.gamesSection} aria-label="Chọn trò chơi">
+          <div className={styles.sectionHead}>
+            <h2 className={styles.heading}>Chọn trò chơi để bắt đầu</h2>
+            <p className={styles.hint}>
+              {isMultiplayer
+                ? `Phòng đang có ${playerCount} người — nhóm Hành Động (2–4 người) đang mở sẵn bên dưới.`
+                : 'Chọn trò chơi theo nhóm — cả hai đều có thể đổi lại ở bước tiếp theo'}
+            </p>
           </div>
-        </div>
+
+          <div className={styles.categoryList}>
+            {(isMultiplayer
+              ? [
+                  ...GAME_CATEGORIES.filter((c) => c.id === 'action'),
+                  ...GAME_CATEGORIES.filter((c) => c.id !== 'action'),
+                ]
+              : GAME_CATEGORIES
+            ).map((cat) => {
+              const isSingleCard = cat.games.length === 1;
+              return (
+                <div
+                  key={cat.id}
+                  className={`${styles.categoryGroup} ${styles[`accent_${cat.accent}`]}`}
+                >
+                  <div className={styles.categoryHeader}>
+                    <span className={styles.catDot} aria-hidden="true" />
+                    <h3 className={styles.categoryTitle}>{cat.title}</h3>
+                    <span className={styles.categoryMeta}>{cat.subtitle}</span>
+                    <span className={styles.categoryRule} aria-hidden="true" />
+                  </div>
+
+                  <div className={`${styles.grid} ${isSingleCard ? styles.gridSingle : ''}`}>
+                    {cat.games.map((gt) => {
+                      const meta = GAME_META[gt];
+                      const summary = summarizeSettings(gt, settings?.[gt]);
+                      const maxAllowed = meta.maxPlayers ?? 2;
+                      const isLocked = playerCount > maxAllowed;
+
+                      return (
+                        <button
+                          key={gt}
+                          type="button"
+                          disabled={isLocked}
+                          className={`${styles.gameCard} ${styles[`accent_${meta.accent}`]} ${
+                            isLocked ? styles.gameCardLocked : ''
+                          }`}
+                          onClick={() => {
+                            if (!isLocked) onSelectGame(gt);
+                          }}
+                        >
+                          <div className={styles.cardTop}>
+                            <span className={styles.gameBadge}>{meta.badge}</span>
+                            {isLocked && <span className={styles.lockChip}>Chỉ 2 người</span>}
+                          </div>
+
+                          <div className={styles.cardBody}>
+                            <h4 className={styles.gameTitle}>{meta.title}</h4>
+                            <p className={styles.gameDesc}>{meta.tagline}</p>
+                          </div>
+
+                          <div className={styles.cardFooter}>
+                            <span className={styles.settingChip}>{summary}</span>
+                            <span className={styles.playArrow}>{isLocked ? 'Khóa' : 'Chọn'}</span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
       </div>
-    </div>
+    </GameShell>
   );
 }

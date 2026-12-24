@@ -1,98 +1,263 @@
-import React from 'react';
+import { useEffect } from 'react';
+import { DEFAULT_SETTINGS, GAME_META, GAME_TYPES, sanitizeAvatar } from '../constants';
+import GameShell from './GameShell';
 import styles from './RulesReadyScreen.module.css';
 
-const RULES = {
-  caro: {
-    title: 'CỜ CARO',
-    badge: 'ĐẤU TRÍ CHIẾN THUẬT',
-    items: [
-      'Đủ 5 quân liên tiếp là thắng.',
-      'Bị chặn kín 2 đầu thì không tính.'
-    ]
-  },
-  sentence_scramble: {
-    title: 'ĐUA XẾP CÂU',
-    badge: 'PHẢN XẠ TIẾNG ANH',
-    items: [
-      'Ghép các mảnh từ thành câu tiếng Anh hoàn chỉnh.',
-      'Đúng 5 câu trước sẽ giành chiến thắng.'
-    ]
-  },
-  word_chain: {
-    title: 'NỐI TỪ TIẾNG ANH',
-    badge: 'NỐI TỪ KỊCH TÍNH',
-    items: [
-      'Gõ từ tiếng Anh bắt đầu bằng chữ cái cuối của từ đối thủ.',
-      'Độ dài từ bắt buộc từ 3 chữ cái trở lên.',
-      'Thời gian nghĩ là 10 giây. Nhập sai từ hoặc hết giờ sẽ bị trừ 1 HP (mỗi người có 3 HP).'
-    ]
-  },
-  english_word_builder: {
-    title: 'MAKE A WORD',
-    badge: 'TẠO TỪ TIẾNG ANH',
-    items: [
-      'Hai người lần lượt chọn chữ cái đầu và cuối của từ.',
-      'Gõ từ tiếng Anh khớp với 2 chữ cái đó; ai đúng trước được +1đ - đủ 10đ trước sẽ thắng.',
-      'Khi bạn Skip, đối phương có 15s để tiếp tục - 5s đầu có thể Skip để hòa và qua vòng mới; 10s sau bắt buộc nhập từ. Nhập đúng +1đ, sai thì điểm cho đối phương.'
-    ]
-  }
-};
-
-export default function RulesReadyScreen({ gameType, readyStatus, lobbyInfo, socketId, onReady }) {
-  const gameRules = RULES[gameType] || { title: 'TRÒ CHƠI', badge: 'THỬ THÁCH', items: ['Đang tải luật chơi...'] };
-  
-  const players = lobbyInfo?.players || {};
-  const isMeReady = readyStatus[socketId] === true;
-
+function SettingGroup({ label, options, value, onChange }) {
   return (
-    <div className={styles.screen}>
-      <div className={styles.card}>
-        <div className={styles.topLeftCorner} />
-        <div className={styles.bottomRightCorner} />
-        
-        <div className={styles.header}>
-          <div className={styles.badge}>{gameRules.badge}</div>
-          <h1 className={styles.title}>{gameRules.title}</h1>
-          <div className={styles.divider} />
-        </div>
-        
-        <ul className={styles.rulesList}>
-          {gameRules.items.map((item, index) => (
-            <li key={index} className={styles.ruleItem}>
-              <span className={styles.ruleNum}>{index + 1}</span>
-              <span className={styles.ruleText}>{item}</span>
-            </li>
-          ))}
-        </ul>
-        
-        <div className={styles.playersBox}>
-          {Object.keys(players).map(id => {
-            const p = players[id];
-            const isReady = readyStatus[id] === true;
-            const isSelf = id === socketId;
-            
-            return (
-              <div key={id} className={styles.playerRow}>
-                <span className={styles.playerName}>
-                  {p.name} {isSelf && '(Bạn)'}
-                </span>
-                <span className={`${styles.statusTag} ${isReady ? styles.statusReady : styles.statusPending}`}>
-                  <span className={`${styles.dot} ${isReady ? styles.dotReady : styles.dotPending}`} />
-                  {isReady ? 'ĐÃ SẴN SÀNG' : 'ĐANG ĐỌC LUẬT...'}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-        
-        <button 
-          className={styles.readyBtn} 
-          onClick={onReady}
-          disabled={isMeReady}
-        >
-          {isMeReady ? '✓ BẠN ĐÃ SẴN SÀNG' : 'SẴN SÀNG CHIẾN'}
-        </button>
+    <div className={styles.settingRow}>
+      <span className={styles.settingLabel}>{label}</span>
+      <div className={styles.optionPills}>
+        {options.map((opt) => {
+          const active = value === opt.value;
+          return (
+            <button
+              key={String(opt.value)}
+              type="button"
+              disabled={Boolean(opt.disabled)}
+              title={opt.title || undefined}
+              aria-pressed={active}
+              className={`${styles.optBtn} ${active ? styles.optActive : ''}`}
+              onClick={() => {
+                if (!opt.disabled) onChange(opt.value);
+              }}
+            >
+              {opt.label}
+            </button>
+          );
+        })}
       </div>
     </div>
+  );
+}
+
+export default function RulesReadyScreen({
+  roomId,
+  gameType,
+  readyStatus,
+  settings,
+  players,
+  playersList = [],
+  mePlayer,
+  oppPlayer,
+  socketId,
+  chatMsgs,
+  onToggleReady,
+  onUpdateSettings,
+  onBackToLobby,
+  onChat,
+  onLeave,
+}) {
+  const meta = GAME_META[gameType];
+  const currentSettings = settings?.[gameType] || DEFAULT_SETTINGS[gameType] || {};
+  const rules = meta ? meta.getRules(currentSettings) : [];
+  const isMeReady = Boolean(readyStatus?.[socketId]);
+  const playerEntries =
+    playersList.length > 0 ? playersList : Object.values(players || {});
+  const canUse2v2 = playerEntries.length === 4;
+  const hasSettings =
+    gameType === GAME_TYPES.OTHELLO ||
+    gameType === GAME_TYPES.SENTENCE_SCRAMBLE ||
+    gameType === GAME_TYPES.ENGLISH_WORD_BUILDER ||
+    gameType === GAME_TYPES.RICOCHET_TANKS ||
+    gameType === GAME_TYPES.SUMO_ARENA;
+
+  // Enter key toggles Ready when not focused on an input or button
+  useEffect(() => {
+    const onKey = (e) => {
+      const tag = document.activeElement?.tagName;
+      if (e.key === 'Enter' && tag !== 'INPUT' && tag !== 'BUTTON') {
+        onToggleReady(isMeReady);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isMeReady, onToggleReady]);
+
+  if (!meta) return null;
+
+  const patch = (partial) => {
+    onUpdateSettings(gameType, { ...currentSettings, ...partial });
+  };
+
+  return (
+    <GameShell
+      title={meta.title}
+      roomId={roomId}
+      playersList={playerEntries}
+      mePlayer={mePlayer}
+      oppPlayer={oppPlayer}
+      socketId={socketId}
+      chatMsgs={chatMsgs}
+      onChat={onChat}
+      onLeave={onLeave}
+      canForfeit={false}
+    >
+      <div className={`${styles.container} ${styles[`accent_${meta.accent}`] || ''}`}>
+        <div className={styles.topRow}>
+          <button type="button" className={styles.backBtn} onClick={onBackToLobby}>
+            ← Chọn game khác
+          </button>
+          <span className={styles.badge}>{meta.badge}</span>
+        </div>
+
+        <div className={styles.mainCard}>
+          <div className={styles.header}>
+            <div>
+              <h1 className={styles.title}>{meta.title}</h1>
+              <p className={styles.tagline}>{meta.tagline}</p>
+            </div>
+          </div>
+
+          {/* Rules List */}
+          <div className={styles.section}>
+            <h2 className={styles.sectionTitle}>Luật chơi</h2>
+            <ul className={styles.rulesList}>
+              {rules.map((line, i) => (
+                <li key={i} className={styles.ruleItem}>
+                  <span className={`${styles.ruleNum} tabular-nums`}>{i + 1}</span>
+                  <span>{line}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* Minimal Essential Room Settings (only shown for games with active choices) */}
+          {hasSettings && (
+            <div className={styles.section}>
+              <div className={styles.sectionHeader}>
+                <h2 className={styles.sectionTitle}>Cài đặt trận đấu</h2>
+                <span className={styles.hostNote}>
+                  {playerEntries.length > 2
+                    ? 'Mọi người đều có thể tùy chỉnh'
+                    : 'Cả hai đều có thể tùy chỉnh'}
+                </span>
+              </div>
+
+              <div className={styles.settingsBox}>
+                {gameType === GAME_TYPES.OTHELLO && (
+                  <SettingGroup
+                    label="Kích thước bàn cờ"
+                    value={currentSettings.boardSize ?? 8}
+                    onChange={(v) => patch({ boardSize: v })}
+                    options={[
+                      { label: '8×8 (Chuẩn)', value: 8 },
+                      { label: '6×6 (Nhanh)', value: 6 },
+                    ]}
+                  />
+                )}
+
+                {gameType === GAME_TYPES.SENTENCE_SCRAMBLE && (
+                  <SettingGroup
+                    label="Số câu thắng"
+                    value={currentSettings.targetScore ?? 5}
+                    onChange={(v) => patch({ targetScore: v })}
+                    options={[
+                      { label: '5 câu', value: 5 },
+                      { label: '7 câu', value: 7 },
+                      { label: '10 câu', value: 10 },
+                    ]}
+                  />
+                )}
+
+                {gameType === GAME_TYPES.ENGLISH_WORD_BUILDER && (
+                  <SettingGroup
+                    label="Điểm thắng"
+                    value={currentSettings.targetScore ?? 10}
+                    onChange={(v) => patch({ targetScore: v })}
+                    options={[
+                      { label: '5 điểm', value: 5 },
+                      { label: '10 điểm', value: 10 },
+                    ]}
+                  />
+                )}
+
+                {gameType === GAME_TYPES.SUMO_ARENA && (
+                  <SettingGroup
+                    label="Điểm thắng"
+                    value={currentSettings.targetScore ?? 3}
+                    onChange={(v) => patch({ targetScore: v })}
+                    options={[
+                      { label: '3 điểm', value: 3 },
+                      { label: '5 điểm', value: 5 },
+                    ]}
+                  />
+                )}
+
+                {gameType === GAME_TYPES.RICOCHET_TANKS && (
+                  <>
+                    <SettingGroup
+                      label="Điểm thắng"
+                      value={currentSettings.targetScore ?? 3}
+                      onChange={(v) => patch({ targetScore: v })}
+                      options={[
+                        { label: '3 điểm', value: 3 },
+                        { label: '5 điểm', value: 5 },
+                      ]}
+                    />
+                    {canUse2v2 && (
+                      <SettingGroup
+                        label="Chế độ đấu"
+                        value={currentSettings.teamMode || 'ffa'}
+                        onChange={(v) => patch({ teamMode: v })}
+                        options={[
+                          { label: 'Hỗn chiến (FFA)', value: 'ffa' },
+                          { label: 'Đội 2v2', value: '2v2' },
+                        ]}
+                      />
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Players Ready Strip */}
+          <div className={styles.readyGrid}>
+            {playerEntries.map((p) => {
+              const av = sanitizeAvatar(p.avatar);
+              const ready = Boolean(readyStatus?.[p.id]);
+              const isSelf = p.id === socketId;
+              return (
+                <div
+                  key={p.id}
+                  className={`${styles.playerCard} ${ready ? styles.playerReady : ''}`}
+                >
+                  <span className={styles.pAvatar} style={{ background: av.color }} aria-hidden="true">
+                    {av.emoji}
+                  </span>
+                  <div className={styles.pInfo}>
+                    <span className={styles.pName}>
+                      {p.name} {isSelf ? '(Bạn)' : ''}
+                    </span>
+                    <span className={ready ? styles.statusReady : styles.statusWait}>
+                      {ready ? 'Đã sẵn sàng' : 'Đang xem luật...'}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Primary & Switch-Game CTA Row */}
+          <div className={styles.ctaRow}>
+            <button
+              type="button"
+              className={styles.switchGameBtn}
+              onClick={onBackToLobby}
+            >
+              ← Đổi game
+            </button>
+            <button
+              type="button"
+              className={`${styles.readyBtn} ${isMeReady ? styles.readyBtnActive : ''}`}
+              onClick={() => onToggleReady(isMeReady)}
+            >
+              {isMeReady ? 'Đã sẵn sàng (Bấm để hủy)' : 'Sẵn sàng vào trận'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </GameShell>
   );
 }

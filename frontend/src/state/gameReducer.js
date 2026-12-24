@@ -1,0 +1,1284 @@
+import { BOARD_SIZE, DEFAULT_SETTINGS, GAME_TYPES, TANK_CONFIG, TEAM_LABELS } from '../constants';
+import { createInitialOthelloBoard } from '../../shared/othelloRules.js';
+
+export const mkBoard = () =>
+  Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(null));
+
+export const initialCaroState = () => ({
+  board: mkBoard(),
+  turn: 'X',
+  symbol: null, // 'X' | 'O'
+  xPlayerId: null,
+  oPlayerId: null,
+  lastMove: null,
+  winningLine: null,
+  gameEnded: false,
+  turnDuration: DEFAULT_SETTINGS.caro.turnMs,
+});
+
+export const initialOthelloState = () => ({
+  size: DEFAULT_SETTINGS.othello.boardSize,
+  board: createInitialOthelloBoard(DEFAULT_SETTINGS.othello.boardSize),
+  turn: 'B',
+  myColor: null, // 'B' | 'W'
+  blackPlayerId: null,
+  whitePlayerId: null,
+  counts: { B: 2, W: 2, empty: DEFAULT_SETTINGS.othello.boardSize ** 2 - 4 },
+  lastMove: null,
+  lastFlips: [],
+  moveCount: 0,
+  passNotice: null, // { id, color, playerId, playerName, nextPlayerId, nextPlayerName }
+  gameEnded: false,
+  turnDuration: DEFAULT_SETTINGS.othello.turnMs,
+  settings: { ...DEFAULT_SETTINGS.othello },
+});
+
+export const initialSsState = () => ({
+  round: 1,
+  totalRounds: DEFAULT_SETTINGS.sentence_scramble.targetScore,
+  words: [],
+  scores: {},
+  submitResult: null, // { id, correct, reason?, solvedAnswer? }
+  lastSolvedAnswer: null,
+  skipResult: null, // { id, skippedAnswer }
+});
+
+export const initialWcState = () => ({
+  activePlayerId: '',
+  currentWord: '',
+  requiredLetter: '',
+  hp: {},
+  maxHp: DEFAULT_SETTINGS.word_chain.maxHp,
+  wordList: [],
+  wordHistory: [],
+  submitResult: null, // { id, correct, reason? }
+  damagedEvent: null, // { id, playerId, reason }
+  turnDuration: DEFAULT_SETTINGS.word_chain.turnMs,
+});
+
+export const initialEwbState = () => ({
+  round: 1,
+  targetScore: DEFAULT_SETTINGS.english_word_builder.targetScore,
+  phase: 'setting',
+  firstLetterPlayerId: '',
+  lastLetterPlayerId: '',
+  firstLetter: '',
+  lastLetter: '',
+  lettersSubmitted: {},
+  scores: {},
+  minLength: DEFAULT_SETTINGS.english_word_builder.minLength,
+  submitResult: null, // { id, correct, reason? }
+  skipState: null,
+  roundEndResult: null,
+});
+
+export const initialTankState = () => ({
+  round: 1,
+  targetScore: DEFAULT_SETTINGS.ricochet_tanks.targetScore,
+  teamMap: null,
+  scores: {},
+  eliminated: {},
+  phase: 'fighting',
+  maze: null,
+  initialTanks: {},
+  initialBullets: [],
+  initialCrates: [],
+  zoneRadius: TANK_CONFIG.ZONE_START_RADIUS,
+  roundStartedAt: 0,
+  roundEndInfo: null,
+  syncToken: 0,
+});
+
+export const initialSumoState = () => ({
+  round: 1,
+  targetScore: DEFAULT_SETTINGS.sumo_arena.targetScore,
+  scores: {},
+  eliminated: {},
+  phase: 'fighting', // 'fighting' | 'round_end' | 'game_over'
+  initialPlayers: {},
+  initialTiles: '',
+  fightAt: 0,
+  roundEndInfo: null,
+  syncToken: 0,
+});
+
+function sumoRoundFromPayload(prev, p) {
+  return {
+    ...prev,
+    round: p.round ?? prev.round,
+    targetScore: p.targetScore ?? prev.targetScore,
+    scores: p.scores || prev.scores,
+    eliminated: p.eliminated || {},
+    phase: p.phase || 'fighting',
+    initialPlayers: p.players || {},
+    initialTiles: p.tiles || '',
+    fightAt: p.fightAt || 0,
+    roundEndInfo: null,
+    syncToken: prev.syncToken + 1,
+  };
+}
+
+export function createInitialState() {
+  return {
+    connStatus: 'connecting',
+    screen: 'menu', // 'menu' | 'waiting' | 'lobby' | 'rules_ready' | 'caro' | 'othello' | 'sentence_scramble' | 'word_chain' | 'english_word_builder' | 'ricochet_tanks' | 'sumo_arena'
+    roomId: '',
+    roomRole: null, // 'host' | 'guest'
+    hostId: null,
+    players: {},
+    settings: {
+      [GAME_TYPES.CARO]: { ...DEFAULT_SETTINGS.caro },
+      [GAME_TYPES.OTHELLO]: { ...DEFAULT_SETTINGS.othello },
+      [GAME_TYPES.SENTENCE_SCRAMBLE]: { ...DEFAULT_SETTINGS.sentence_scramble },
+      [GAME_TYPES.WORD_CHAIN]: { ...DEFAULT_SETTINGS.word_chain },
+      [GAME_TYPES.ENGLISH_WORD_BUILDER]: { ...DEFAULT_SETTINGS.english_word_builder },
+      [GAME_TYPES.RICOCHET_TANKS]: { ...DEFAULT_SETTINGS.ricochet_tanks },
+      [GAME_TYPES.SUMO_ARENA]: { ...DEFAULT_SETTINGS.sumo_arena },
+    },
+    pendingAction: null, // 'create' | 'join' | null
+    joinError: '',
+    rulesGameType: null,
+    readyStatus: {},
+    showCountdown: false,
+    countdownInfo: null,
+    timerInfo: null,
+    caro: initialCaroState(),
+    othello: initialOthelloState(),
+    ss: initialSsState(),
+    wc: initialWcState(),
+    ewb: initialEwbState(),
+    tank: initialTankState(),
+    sumo: initialSumoState(),
+    chatMsgs: [],
+    modal: null,
+    reviewingBoard: false,
+    rematchStatus: null,
+    lobbyStatus: null,
+    reconnectingPlayers: {}, // { [clientId]: { clientId, playerName, deadline } }
+  };
+}
+
+export function buildResultModal({
+  gameType,
+  reason,
+  winnerId = null,
+  winnerTeam = null,
+  winnerName = '',
+  winner = null,
+  myId = null,
+  myCaroSymbol = null,
+  myOthelloColor = null,
+  lastAnswer = null,
+  stats = null,
+  teamMap = null,
+  scores = null,
+}) {
+  if (gameType === GAME_TYPES.CARO) {
+    const canReviewBoard = true;
+    const isWin = winner ? winner === myCaroSymbol : winnerId === myId;
+    if (reason === 'draw') {
+      return {
+        title: 'Trận hòa!',
+        msg: 'Bàn cờ đã kín — hai bạn ngang tài ngang sức.',
+        type: 'draw',
+        canReviewBoard,
+      };
+    }
+    if (reason === 'forfeit') {
+      return isWin
+        ? {
+            title: 'Chiến thắng!',
+            msg: 'Đối thủ đã đầu hàng. Bạn thắng ván này.',
+            type: 'win',
+            canReviewBoard,
+          }
+        : {
+            title: 'Đã đầu hàng',
+            msg: 'Bạn đã nhận thua ván này.',
+            type: 'lose',
+            canReviewBoard,
+          };
+    }
+    if (reason === 'timeout') {
+      return isWin
+        ? {
+            title: 'Chiến thắng!',
+            msg: 'Đối thủ hết giờ suy nghĩ. Bạn thắng ván này.',
+            type: 'win',
+            canReviewBoard,
+          }
+        : {
+            title: 'Hết giờ!',
+            msg: 'Bạn đã hết thời gian suy nghĩ cho lượt này.',
+            type: 'lose',
+            canReviewBoard,
+          };
+    }
+    return isWin
+      ? {
+          title: 'Chiến thắng!',
+          msg: 'Chuỗi 5 quân hợp lệ — bạn đã thắng.',
+          type: 'win',
+          canReviewBoard,
+        }
+      : {
+          title: 'Thất bại',
+          msg: 'Đối thủ đã nối đủ 5 quân trước.',
+          type: 'lose',
+          canReviewBoard,
+        };
+  }
+
+  if (gameType === GAME_TYPES.OTHELLO) {
+    const canReviewBoard = true;
+    const isDraw = !winner && !winnerId;
+    const isOthelloWin = winner ? winner === myOthelloColor : winnerId === myId;
+    const counts = stats?.counts || null;
+    const parts = [];
+    if (counts) {
+      parts.push(`Đen ${counts.B} – ${counts.W} Trắng`);
+    }
+    if (stats?.biggestFlip > 0) {
+      parts.push(`Lật nhiều nhất: ${stats.biggestFlip} quân`);
+    }
+    if (stats?.passCount > 0) {
+      parts.push(`${stats.passCount} lần mất lượt`);
+    }
+    if (reason === 'no_moves' && counts?.empty > 0) {
+      parts.push(`Còn ${counts.empty} ô trống`);
+    }
+    const detail = parts.length > 0 ? parts.join(' • ') : null;
+
+    if (isDraw) {
+      const msg =
+        reason === 'no_moves'
+          ? 'Cả hai đều hết nước đi hợp lệ — số quân bằng nhau!'
+          : 'Bàn cờ đã đầy — hai bạn ngang tài ngang sức!';
+      return {
+        title: 'Trận hòa!',
+        msg,
+        detail,
+        type: 'draw',
+        canReviewBoard,
+      };
+    }
+
+    if (reason === 'forfeit') {
+      return isOthelloWin
+        ? {
+            title: 'Chiến thắng!',
+            msg: 'Đối thủ đã đầu hàng. Bạn thắng ván này.',
+            detail,
+            type: 'win',
+            canReviewBoard,
+          }
+        : {
+            title: 'Đã đầu hàng',
+            msg: 'Bạn đã nhận thua ván này.',
+            detail,
+            type: 'lose',
+            canReviewBoard,
+          };
+    }
+
+    if (reason === 'timeout') {
+      return isOthelloWin
+        ? {
+            title: 'Chiến thắng!',
+            msg: 'Đối thủ hết giờ suy nghĩ. Bạn thắng ván này.',
+            detail,
+            type: 'win',
+            canReviewBoard,
+          }
+        : {
+            title: 'Hết giờ!',
+            msg: 'Bạn đã hết thời gian suy nghĩ cho lượt này.',
+            detail,
+            type: 'lose',
+            canReviewBoard,
+          };
+    }
+
+    if (reason === 'wipeout') {
+      return isOthelloWin
+        ? {
+            title: 'Chiến thắng áp đảo!',
+            msg: 'Bạn đã lật sạch toàn bộ quân cờ của đối thủ.',
+            detail,
+            type: 'win',
+            canReviewBoard,
+          }
+        : {
+            title: 'Thất bại',
+            msg: 'Đối thủ đã quét sạch quân của bạn trên bàn cờ.',
+            detail,
+            type: 'lose',
+            canReviewBoard,
+          };
+    }
+
+    if (reason === 'no_moves') {
+      return isOthelloWin
+        ? {
+            title: 'Chiến thắng!',
+            msg: 'Cả hai hết nước đi hợp lệ — bạn giữ nhiều quân hơn.',
+            detail,
+            type: 'win',
+            canReviewBoard,
+          }
+        : {
+            title: 'Thất bại',
+            msg: 'Cả hai hết nước đi hợp lệ — đối thủ giữ nhiều quân hơn.',
+            detail,
+            type: 'lose',
+            canReviewBoard,
+          };
+    }
+
+    return isOthelloWin
+      ? {
+          title: 'Chiến thắng!',
+          msg: 'Bàn cờ đã kín — bạn kiểm soát nhiều quân hơn.',
+          detail,
+          type: 'win',
+          canReviewBoard,
+        }
+      : {
+          title: 'Thất bại',
+          msg: 'Bàn cờ đã kín — đối thủ kiểm soát nhiều quân hơn.',
+          detail,
+          type: 'lose',
+          canReviewBoard,
+        };
+  }
+
+  const isWin = winnerId === myId;
+  const isDraw = winnerId === null;
+
+  if (gameType === GAME_TYPES.SENTENCE_SCRAMBLE) {
+    const msg =
+      reason === 'forfeit'
+        ? isWin
+          ? 'Đối thủ đã đầu hàng.'
+          : 'Bạn đã đầu hàng trận này.'
+        : isWin
+          ? 'Phản xạ cực nhanh — bạn đã về đích đầu tiên.'
+          : `${winnerName || 'Đối thủ'} đã hoàn thành trước.`;
+    return {
+      title: isWin ? 'Chiến thắng!' : isDraw ? 'Hòa!' : 'Thất bại',
+      msg,
+      detail: !isWin && lastAnswer ? `Đáp án câu vừa rồi: "${lastAnswer}"` : null,
+      type: isWin ? 'win' : isDraw ? 'draw' : 'lose',
+    };
+  }
+
+  if (gameType === GAME_TYPES.WORD_CHAIN) {
+    const detail = stats?.totalWords
+      ? `Tổng cộng ${stats.totalWords} từ • Từ dài nhất: "${(stats.longestWord || '').toUpperCase()}"`
+      : null;
+    return {
+      title: isWin ? 'Chiến thắng!' : 'Thất bại',
+      msg:
+        reason === 'forfeit'
+          ? isWin
+            ? 'Đối thủ đã đầu hàng.'
+            : 'Bạn đã đầu hàng trận này.'
+          : isWin
+            ? 'Vốn từ đỉnh cao — bạn đã chiến thắng.'
+            : `${winnerName || 'Đối thủ'} đã trụ vững đến cuối cùng.`,
+      detail,
+      type: isWin ? 'win' : 'lose',
+    };
+  }
+
+  if (gameType === GAME_TYPES.RICOCHET_TANKS) {
+    const isTeamMode = Boolean(teamMap && (winnerTeam || scores?.A !== undefined));
+    const myTeam = teamMap?.[myId] || null;
+    const isTankWin = isTeamMode ? Boolean(winnerTeam && winnerTeam === myTeam) : winnerId === myId;
+    const isTankDraw = isTeamMode ? !winnerTeam : winnerId === null;
+    const detail = isTeamMode && scores
+      ? `${TEAM_LABELS.A}: ${scores.A ?? 0}  •  ${TEAM_LABELS.B}: ${scores.B ?? 0}`
+      : null;
+
+    if (isTankDraw) {
+      return {
+        title: 'Trận hòa!',
+        msg: 'Các xe tăng đã ngang tài ngang sức đến phút cuối.',
+        detail,
+        type: 'draw',
+      };
+    }
+
+    const label = winnerName || (winnerTeam ? TEAM_LABELS[winnerTeam] : 'Đối thủ');
+    const msg =
+      reason === 'forfeit'
+        ? isTankWin
+          ? 'Đối thủ đã đầu hàng — chiến thắng thuộc về bạn!'
+          : `${label} giành chiến thắng chung cuộc.`
+        : isTankWin
+          ? isTeamMode
+            ? `${TEAM_LABELS[myTeam] || 'Đội bạn'} đã áp đảo đấu trường xe tăng!`
+            : 'Kỹ năng bắn nảy đỉnh cao — bạn là người chiến thắng!'
+          : `${label} đã chinh phục đấu trường Xe Tăng Nảy Đạn.`;
+
+    return {
+      title: isTankWin ? (isTeamMode ? 'Đội bạn thắng!' : 'Chiến thắng!') : 'Thất bại',
+      msg,
+      detail,
+      type: isTankWin ? 'win' : 'lose',
+    };
+  }
+
+  if (gameType === GAME_TYPES.SUMO_ARENA) {
+    if (isDraw) {
+      return { title: 'Trận hòa!', msg: 'Không còn ai trụ lại trên đài băng.', type: 'draw' };
+    }
+    const wonMsg =
+      reason === 'win'
+        ? 'Không ai hất nổi bạn khỏi đài băng!'
+        : 'Các đối thủ đã bỏ cuộc — chiến thắng thuộc về bạn!';
+    return {
+      title: isWin ? 'Vô địch!' : 'Thất bại',
+      msg: isWin ? wonMsg : `${winnerName || 'Đối thủ'} đã làm chủ đài băng.`,
+      type: isWin ? 'win' : 'lose',
+    };
+  }
+
+  return {
+    title: isWin ? 'Chiến thắng!' : isDraw ? 'Hòa!' : 'Thất bại',
+    msg:
+      reason === 'forfeit'
+        ? isWin
+          ? 'Đối thủ đã đầu hàng.'
+          : 'Bạn đã đầu hàng trận này.'
+        : isWin
+          ? 'Chúc mừng! Bạn đã đạt mục tiêu điểm trước.'
+          : `${winnerName || 'Đối thủ'} đã giành chiến thắng chung cuộc.`,
+    type: isWin ? 'win' : isDraw ? 'draw' : 'lose',
+  };
+}
+
+function buildVoteStatus(requests, players, myId, oppMsgFn, myMsgFn) {
+  const activeIds = Object.keys(players || {});
+  const total = activeIds.length || 2;
+  const ids = activeIds.filter((id) => Boolean(requests?.[id]));
+  if (ids.length === 0) return null;
+  const tag = total > 2 ? ` (${ids.length}/${total})` : '';
+  if (ids.includes(myId)) {
+    return { msg: `${myMsgFn()}${tag}...`, requested: true, byMe: true, count: ids.length, total };
+  }
+  const oppId = ids[0];
+  const oppName = players?.[oppId]?.name || 'Người chơi';
+  return { msg: `${oppMsgFn(oppName)}${tag}.`, requested: true, byMe: false, count: ids.length, total };
+}
+
+function resetPerMatchSlices(state) {
+  return {
+    ...state,
+    timerInfo: null,
+    modal: null,
+    reviewingBoard: false,
+    rematchStatus: null,
+    lobbyStatus: null,
+    caro: initialCaroState(),
+    othello: initialOthelloState(),
+    ss: initialSsState(),
+    wc: initialWcState(),
+    ewb: initialEwbState(),
+    tank: initialTankState(),
+    sumo: initialSumoState(),
+  };
+}
+
+export function gameReducer(state, action) {
+  switch (action.type) {
+    case 'CONN_STATUS':
+      return { ...state, connStatus: action.status };
+
+    case 'SET_PENDING':
+      return { ...state, pendingAction: action.pending, joinError: '' };
+
+    case 'SET_JOIN_ERROR':
+      return { ...state, joinError: action.error || '', pendingAction: null };
+
+    case 'ROOM_CREATED':
+      return {
+        ...resetPerMatchSlices(state),
+        screen: 'waiting',
+        roomId: action.payload.roomId,
+        roomRole: 'host',
+        settings: action.payload.settings || state.settings,
+        pendingAction: null,
+        joinError: '',
+        chatMsgs: [],
+      };
+
+    case 'ROOM_READY':
+    case 'RETURNED_TO_LOBBY': {
+      const { roomId, hostId, players, settings } = action.payload;
+      const myData = players?.[action.myId];
+      return {
+        ...resetPerMatchSlices(state),
+        screen: 'lobby',
+        roomId: roomId || state.roomId,
+        hostId,
+        players: players || state.players,
+        roomRole: myData?.role || state.roomRole,
+        settings: settings || state.settings,
+        rulesGameType: null,
+        readyStatus: {},
+        showCountdown: false,
+        countdownInfo: null,
+        pendingAction: null,
+        joinError: '',
+        reconnectingPlayers: {},
+        chatMsgs: action.type === 'ROOM_READY' ? [] : state.chatMsgs,
+      };
+    }
+
+    case 'PLAYER_JOINED': {
+      const { hostId, players } = action.payload || {};
+      const myData = players?.[action.myId];
+      return {
+        ...state,
+        hostId: hostId ?? state.hostId,
+        players: players || state.players,
+        roomRole: myData?.role || state.roomRole,
+      };
+    }
+
+    case 'PLAYER_LEFT': {
+      const { clientId, hostId, players } = action.payload || {};
+      const myData = players?.[action.myId];
+      const nextReconnecting = { ...state.reconnectingPlayers };
+      if (clientId) delete nextReconnecting[clientId];
+      const nextReady = { ...state.readyStatus };
+      if (clientId) delete nextReady[clientId];
+      return {
+        ...state,
+        hostId: hostId ?? state.hostId,
+        players: players || state.players,
+        roomRole: myData?.role || state.roomRole,
+        readyStatus: nextReady,
+        reconnectingPlayers: nextReconnecting,
+      };
+    }
+
+    case 'SETTINGS_UPDATED':
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          [action.payload.gameType]: action.payload.settings,
+        },
+      };
+
+    case 'GAME_SELECTED':
+      return {
+        ...state,
+        screen: 'rules_ready',
+        rulesGameType: action.payload.gameType,
+        readyStatus: action.payload.readyStatus || {},
+        settings: action.payload.settings
+          ? { ...state.settings, [action.payload.gameType]: action.payload.settings }
+          : state.settings,
+        modal: null,
+      };
+
+    case 'READY_UPDATE':
+      return { ...state, readyStatus: action.payload.readyStatus || {} };
+
+    case 'COUNTDOWN_START':
+      return {
+        ...state,
+        modal: null,
+        reviewingBoard: false,
+        rematchStatus: null,
+        lobbyStatus: null,
+        showCountdown: true,
+        countdownInfo: {
+          gameType: action.gameType,
+          durationMs: action.durationMs || 2400,
+          isRematch: Boolean(action.isRematch),
+          startedAt: Date.now(),
+        },
+      };
+
+    case 'COUNTDOWN_END':
+      return { ...state, showCountdown: false, countdownInfo: null };
+
+    case 'GAME_STARTED': {
+      const p = action.payload;
+      const base = {
+        ...resetPerMatchSlices(state),
+        rulesGameType: null,
+        readyStatus: {},
+        showCountdown: false,
+        countdownInfo: null,
+      };
+      if (p.gameType === GAME_TYPES.CARO) {
+        const mySymbol = p.xPlayerId === action.myId ? 'X' : 'O';
+        return {
+          ...base,
+          screen: GAME_TYPES.CARO,
+          caro: {
+            ...initialCaroState(),
+            turn: p.turn || 'X',
+            symbol: mySymbol,
+            xPlayerId: p.xPlayerId,
+            oPlayerId: p.oPlayerId,
+            turnDuration: p.turnDuration ?? state.settings.caro.turnMs,
+          },
+        };
+      }
+      if (p.gameType === GAME_TYPES.OTHELLO) {
+        const size = p.size === 6 ? 6 : 8;
+        const myColor = p.blackPlayerId === action.myId ? 'B' : 'W';
+        const othelloSettings = p.settings || state.settings.othello || { ...DEFAULT_SETTINGS.othello };
+        return {
+          ...base,
+          screen: GAME_TYPES.OTHELLO,
+          othello: {
+            ...initialOthelloState(),
+            size,
+            board: p.board || createInitialOthelloBoard(size),
+            turn: p.turn || 'B',
+            myColor,
+            blackPlayerId: p.blackPlayerId,
+            whitePlayerId: p.whitePlayerId,
+            counts: p.counts || { B: 2, W: 2, empty: size * size - 4 },
+            turnDuration: p.turnDuration ?? othelloSettings.turnMs ?? DEFAULT_SETTINGS.othello.turnMs,
+            settings: othelloSettings,
+          },
+        };
+      }
+      if (p.gameType === GAME_TYPES.SENTENCE_SCRAMBLE) {
+        return {
+          ...base,
+          screen: GAME_TYPES.SENTENCE_SCRAMBLE,
+          ss: {
+            ...initialSsState(),
+            totalRounds: p.targetScore || state.settings.sentence_scramble.targetScore,
+          },
+        };
+      }
+      if (p.gameType === GAME_TYPES.WORD_CHAIN) {
+        return {
+          ...base,
+          screen: GAME_TYPES.WORD_CHAIN,
+          wc: {
+            ...initialWcState(),
+            maxHp: p.maxHp || state.settings.word_chain.maxHp,
+            turnDuration: p.turnDuration ?? state.settings.word_chain.turnMs,
+          },
+        };
+      }
+      if (p.gameType === GAME_TYPES.ENGLISH_WORD_BUILDER) {
+        return {
+          ...base,
+          screen: GAME_TYPES.ENGLISH_WORD_BUILDER,
+          ewb: {
+            ...initialEwbState(),
+            targetScore: p.targetScore || state.settings.english_word_builder.targetScore,
+            minLength: p.settings?.minLength ?? state.settings.english_word_builder.minLength,
+          },
+        };
+      }
+      if (p.gameType === GAME_TYPES.RICOCHET_TANKS) {
+        return {
+          ...base,
+          screen: GAME_TYPES.RICOCHET_TANKS,
+          tank: {
+            ...initialTankState(),
+            targetScore: p.targetScore || state.settings.ricochet_tanks.targetScore,
+            teamMap: p.teamMap || null,
+            scores: p.scores || {},
+          },
+        };
+      }
+      if (p.gameType === GAME_TYPES.SUMO_ARENA) {
+        return {
+          ...base,
+          screen: GAME_TYPES.SUMO_ARENA,
+          sumo: {
+            ...initialSumoState(),
+            targetScore: p.targetScore || state.settings.sumo_arena.targetScore,
+            scores: p.scores || {},
+          },
+        };
+      }
+      return base;
+    }
+
+    case 'ROOM_STATE_SYNC': {
+      const snap = action.payload;
+      const myData = snap.players?.[action.myId];
+      const restoredReconnecting = {};
+      for (const [pid, info] of Object.entries(snap.reconnectingPlayers || {})) {
+        restoredReconnecting[pid] = {
+          clientId: pid,
+          playerName: info.playerName,
+          deadline: Date.now() + (info.timeoutMs || 25_000),
+        };
+      }
+      let next = {
+        ...state,
+        connStatus: 'connected',
+        roomId: snap.roomId,
+        hostId: snap.hostId,
+        players: snap.players || {},
+        roomRole: myData?.role || null,
+        settings: snap.settings || state.settings,
+        readyStatus: snap.readyStatus || {},
+        timerInfo: snap.turnTimer || null,
+        pendingAction: null,
+        joinError: '',
+        reconnectingPlayers: restoredReconnecting,
+      };
+
+      if (snap.status === 'waiting') {
+        next.screen = 'waiting';
+      } else if (snap.status === 'lobby') {
+        next.screen = 'lobby';
+        next.rulesGameType = null;
+      } else if (snap.status === 'rules_ready') {
+        next.screen = 'rules_ready';
+        next.rulesGameType = snap.selectedGame;
+      } else if ((snap.status === 'playing' || snap.status === 'finished') && snap.selectedGame) {
+        next.screen = snap.selectedGame;
+        const gs = snap.gameSnapshot;
+        if (gs && snap.selectedGame === GAME_TYPES.CARO) {
+          next.caro = {
+            ...initialCaroState(),
+            board: gs.board,
+            turn: gs.turn,
+            symbol: gs.xPlayerId === action.myId ? 'X' : 'O',
+            xPlayerId: gs.xPlayerId,
+            oPlayerId: gs.oPlayerId,
+            lastMove: gs.lastMove,
+            winningLine: gs.winningLine,
+            gameEnded: snap.status === 'finished',
+            turnDuration: gs.turnDuration,
+          };
+        } else if (gs && snap.selectedGame === GAME_TYPES.OTHELLO) {
+          const size = gs.size === 6 ? 6 : 8;
+          next.othello = {
+            ...initialOthelloState(),
+            size,
+            board: gs.board || createInitialOthelloBoard(size),
+            turn: gs.turn,
+            myColor: gs.blackPlayerId === action.myId ? 'B' : 'W',
+            blackPlayerId: gs.blackPlayerId,
+            whitePlayerId: gs.whitePlayerId,
+            counts: gs.counts || { B: 2, W: 2, empty: size * size - 4 },
+            lastMove: gs.lastMove || null,
+            lastFlips: gs.lastFlips || [],
+            moveCount: gs.moveCount || 0,
+            passNotice: null,
+            gameEnded: snap.status === 'finished',
+            turnDuration: gs.turnDuration ?? DEFAULT_SETTINGS.othello.turnMs,
+            settings: gs.settings || snap.settings?.othello || { ...DEFAULT_SETTINGS.othello },
+          };
+        } else if (gs && snap.selectedGame === GAME_TYPES.SENTENCE_SCRAMBLE) {
+          next.ss = {
+            ...initialSsState(),
+            round: gs.round,
+            totalRounds: gs.totalRounds,
+            words: gs.words,
+            scores: gs.scores,
+          };
+        } else if (gs && snap.selectedGame === GAME_TYPES.WORD_CHAIN) {
+          next.wc = {
+            ...initialWcState(),
+            activePlayerId: gs.activePlayerId,
+            currentWord: gs.currentWord,
+            requiredLetter: gs.requiredLetter,
+            hp: gs.hp,
+            maxHp: gs.maxHp,
+            wordList: gs.wordList,
+            wordHistory: gs.wordHistory || [],
+            turnDuration: gs.turnDuration,
+          };
+        } else if (gs && snap.selectedGame === GAME_TYPES.ENGLISH_WORD_BUILDER) {
+          next.ewb = {
+            ...initialEwbState(),
+            round: gs.round,
+            targetScore: gs.targetScore,
+            phase: gs.phase,
+            firstLetterPlayerId: gs.firstLetterPlayerId,
+            lastLetterPlayerId: gs.lastLetterPlayerId,
+            firstLetter: gs.firstLetter,
+            lastLetter: gs.lastLetter,
+            lettersSubmitted: gs.lettersSubmitted || {},
+            scores: gs.scores || {},
+            minLength: gs.minLength ?? 3,
+            skipState: gs.skipState || null,
+          };
+        } else if (gs && snap.selectedGame === GAME_TYPES.RICOCHET_TANKS) {
+          next.tank = {
+            ...initialTankState(),
+            round: gs.round || 1,
+            targetScore: gs.targetScore || 3,
+            teamMap: gs.teamMap || null,
+            scores: gs.scores || {},
+            eliminated: gs.eliminated || {},
+            phase: gs.phase || 'fighting',
+            maze: gs.maze || null,
+            initialTanks: gs.tanks || {},
+            initialBullets: gs.bullets || [],
+            initialCrates: gs.crates || [],
+            zoneRadius: gs.zoneRadius ?? TANK_CONFIG.ZONE_START_RADIUS,
+            roundStartedAt: gs.roundStartedAt || Date.now(),
+            syncToken: Date.now(),
+          };
+        } else if (gs && snap.selectedGame === GAME_TYPES.SUMO_ARENA) {
+          next.sumo = sumoRoundFromPayload(state.sumo, gs);
+        }
+
+        if (snap.status === 'finished' && snap.finishedInfo) {
+          const fi = snap.finishedInfo;
+          const myCaroSymbol =
+            snap.selectedGame === GAME_TYPES.CARO && gs
+              ? gs.xPlayerId === action.myId
+                ? 'X'
+                : 'O'
+              : null;
+          const myOthelloColor =
+            snap.selectedGame === GAME_TYPES.OTHELLO && gs
+              ? gs.blackPlayerId === action.myId
+                ? 'B'
+                : 'W'
+              : null;
+          next.modal = buildResultModal({
+            gameType: snap.selectedGame,
+            reason: fi.reason,
+            winnerId: fi.winnerId,
+            winnerTeam: fi.winnerTeam,
+            winnerName: fi.winnerName,
+            winner: fi.winner,
+            myId: action.myId,
+            myCaroSymbol,
+            myOthelloColor,
+            stats: fi.stats || null,
+            teamMap: fi.teamMap,
+            scores: fi.scores,
+          });
+          next.rematchStatus = buildVoteStatus(
+            fi.rematchRequests,
+            snap.players,
+            action.myId,
+            (n) => `${n} muốn chơi ván nữa`,
+            () => 'Đang đợi người chơi khác đồng ý chơi lại'
+          );
+          next.lobbyStatus = buildVoteStatus(
+            fi.lobbyRequests,
+            snap.players,
+            action.myId,
+            (n) => `${n} muốn về Sảnh chọn game khác`,
+            () => 'Đang đợi người chơi khác đồng ý về Sảnh'
+          );
+        } else {
+          next.modal = null;
+          next.rematchStatus = null;
+          next.lobbyStatus = null;
+        }
+      }
+      return next;
+    }
+
+    // ── Caro ───────────────────────────────────────────────────
+    case 'MOVE_MADE': {
+      const { r, c, role } = action.payload;
+      const nextBoard = state.caro.board.map((row) => [...row]);
+      nextBoard[r][c] = role;
+      return {
+        ...state,
+        caro: { ...state.caro, board: nextBoard, lastMove: { r, c } },
+      };
+    }
+
+    case 'TURN_UPDATE':
+      return { ...state, caro: { ...state.caro, turn: action.turn } };
+
+    case 'TURN_TIMER':
+      return { ...state, timerInfo: action.payload };
+
+    case 'CARO_OVER_MARK':
+      return {
+        ...state,
+        timerInfo: null,
+        players: action.payload.players || state.players,
+        caro: {
+          ...state.caro,
+          winningLine: action.payload.winningLine || null,
+          gameEnded: true,
+        },
+      };
+
+    // ── Othello ────────────────────────────────────────────────
+    case 'OTHELLO_MOVE_MADE': {
+      const { r, c, color, flips = [], counts, nextTurn, moveCount, passed } = action.payload || {};
+      const nextBoard = state.othello.board.map((row) => [...row]);
+      if (
+        Number.isInteger(r) &&
+        Number.isInteger(c) &&
+        r >= 0 &&
+        r < nextBoard.length &&
+        c >= 0 &&
+        c < nextBoard[r].length
+      ) {
+        nextBoard[r][c] = color;
+      }
+      for (let i = 0; i < flips.length; i++) {
+        const f = flips[i];
+        if (nextBoard[f.r] && f.c >= 0 && f.c < nextBoard[f.r].length) {
+          nextBoard[f.r][f.c] = color;
+        }
+      }
+      return {
+        ...state,
+        othello: {
+          ...state.othello,
+          board: nextBoard,
+          counts: counts || state.othello.counts,
+          turn: nextTurn,
+          lastMove: { r, c },
+          lastFlips: flips,
+          moveCount: moveCount ?? state.othello.moveCount + 1,
+          passNotice: passed ? { id: Date.now() + Math.random(), ...passed } : null,
+        },
+      };
+    }
+
+    case 'OTHELLO_CLEAR_PASS':
+      return {
+        ...state,
+        othello: {
+          ...state.othello,
+          passNotice: null,
+        },
+      };
+
+    case 'OTHELLO_OVER_MARK':
+      return {
+        ...state,
+        timerInfo: null,
+        players: action.payload?.players || state.players,
+        othello: {
+          ...state.othello,
+          turn: null,
+          counts: action.payload?.counts || state.othello.counts,
+          passNotice: null,
+          gameEnded: true,
+        },
+      };
+
+    // ── Sentence Scramble ──────────────────────────────────────
+    case 'SS_ROUND_STARTED':
+      return {
+        ...state,
+        ss: {
+          ...state.ss,
+          round: action.payload.round,
+          totalRounds: action.payload.totalRounds || state.ss.totalRounds,
+          words: action.payload.words || [],
+          submitResult: null,
+        },
+      };
+
+    case 'SS_SCORE_UPDATE':
+      return {
+        ...state,
+        ss: { ...state.ss, scores: action.payload.scores || state.ss.scores },
+      };
+
+    case 'SS_SUBMIT_RESULT': {
+      const p = action.payload;
+      return {
+        ...state,
+        ss: {
+          ...state.ss,
+          submitResult: { id: Date.now() + Math.random(), correct: p.correct, reason: p.reason },
+          lastSolvedAnswer: p.correct ? p.solvedAnswer || null : state.ss.lastSolvedAnswer,
+          round: p.correct && p.round ? p.round : state.ss.round,
+          totalRounds: p.totalRounds || state.ss.totalRounds,
+          words: p.correct && Array.isArray(p.words) ? p.words : state.ss.words,
+        },
+      };
+    }
+
+    case 'SS_SKIP_RESULT': {
+      const p = action.payload || {};
+      return {
+        ...state,
+        ss: {
+          ...state.ss,
+          round: p.round || state.ss.round + 1,
+          totalRounds: p.totalRounds || state.ss.totalRounds,
+          words: Array.isArray(p.words) ? p.words : state.ss.words,
+          submitResult: null,
+          skipResult: { id: Date.now() + Math.random(), skippedAnswer: p.skippedAnswer || '' },
+        },
+      };
+    }
+
+    case 'SS_CLEAR_FEEDBACK':
+      return { ...state, ss: { ...state.ss, submitResult: null } };
+
+    // ── Word Chain ─────────────────────────────────────────────
+    case 'WC_ROUND_STARTED':
+      return {
+        ...state,
+        wc: {
+          ...state.wc,
+          activePlayerId: action.payload.activePlayerId,
+          currentWord: action.payload.currentWord,
+          requiredLetter: action.payload.requiredLetter,
+          hp: action.payload.hp || state.wc.hp,
+          maxHp: action.payload.maxHp || state.wc.maxHp,
+          wordList: action.payload.wordList || [],
+          wordHistory: action.payload.wordHistory || [],
+          turnDuration: action.payload.turnDuration ?? state.wc.turnDuration,
+          submitResult: null,
+        },
+      };
+
+    case 'WC_HP_UPDATE':
+      return {
+        ...state,
+        wc: {
+          ...state.wc,
+          hp: action.payload.hp,
+          damagedEvent: {
+            id: Date.now() + Math.random(),
+            playerId: action.payload.damagedPlayerId,
+            reason: action.payload.reason,
+          },
+        },
+      };
+
+    case 'WC_VALIDATION':
+      return {
+        ...state,
+        wc: {
+          ...state.wc,
+          submitResult: {
+            id: Date.now() + Math.random(),
+            correct: action.payload.correct,
+            reason: action.payload.reason,
+          },
+        },
+      };
+
+    // ── English Word Builder ───────────────────────────────────
+    case 'EWB_ROUND_STARTED':
+      return {
+        ...state,
+        ewb: {
+          ...state.ewb,
+          round: action.payload.round,
+          targetScore: action.payload.targetScore || state.ewb.targetScore,
+          phase: 'setting',
+          firstLetterPlayerId: action.payload.firstLetterPlayerId,
+          lastLetterPlayerId: action.payload.lastLetterPlayerId,
+          firstLetter: '',
+          lastLetter: '',
+          lettersSubmitted: {},
+          scores: action.payload.scores || state.ewb.scores,
+          minLength: action.payload.minLength ?? state.ewb.minLength,
+          submitResult: null,
+          skipState: null,
+          roundEndResult: null,
+        },
+      };
+
+    case 'EWB_LETTER_SUBMITTED':
+      return {
+        ...state,
+        ewb: {
+          ...state.ewb,
+          lettersSubmitted: {
+            ...state.ewb.lettersSubmitted,
+            [action.payload.playerId]: true,
+          },
+        },
+      };
+
+    case 'EWB_SOLVING_START':
+      return {
+        ...state,
+        timerInfo: null,
+        ewb: {
+          ...state.ewb,
+          phase: 'solving',
+          firstLetter: action.payload.firstLetter,
+          lastLetter: action.payload.lastLetter,
+          minLength: action.payload.minLength ?? state.ewb.minLength,
+          submitResult: null,
+        },
+      };
+
+    case 'EWB_WORD_RESULT':
+      return {
+        ...state,
+        ewb: {
+          ...state.ewb,
+          submitResult: {
+            id: Date.now() + Math.random(),
+            correct: action.payload.correct,
+            reason: action.payload.reason,
+          },
+        },
+      };
+
+    case 'EWB_SKIP_UPDATE':
+      return {
+        ...state,
+        ewb: { ...state.ewb, skipState: action.payload },
+      };
+
+    case 'EWB_ROUND_END':
+      return {
+        ...state,
+        ewb: {
+          ...state.ewb,
+          phase: 'round_end',
+          scores: action.payload.scores || state.ewb.scores,
+          firstLetter: action.payload.firstLetter || state.ewb.firstLetter,
+          lastLetter: action.payload.lastLetter || state.ewb.lastLetter,
+          skipState: null,
+          roundEndResult: {
+            winnerId: action.payload.winnerId,
+            reason: action.payload.reason,
+            correctWord: action.payload.correctWord,
+            exampleWord: action.payload.exampleWord,
+          },
+        },
+      };
+
+    // ── Ricochet Tanks (Low-frequency lifecycle only; 20Hz state lives in Canvas ref) ──
+    case 'TANK_ROUND_STARTED': {
+      const p = action.payload || {};
+      return {
+        ...state,
+        tank: {
+          ...state.tank,
+          round: p.round ?? state.tank.round,
+          targetScore: p.targetScore ?? state.tank.targetScore,
+          teamMap: p.teamMap ?? state.tank.teamMap,
+          scores: p.scores || state.tank.scores,
+          eliminated: p.eliminated || state.tank.eliminated,
+          phase: 'fighting',
+          maze: p.maze || state.tank.maze,
+          initialTanks: p.tanks || {},
+          initialBullets: [],
+          initialCrates: p.crates || [],
+          zoneRadius: p.zoneRadius ?? TANK_CONFIG.ZONE_START_RADIUS,
+          roundStartedAt: p.roundStartedAt || Date.now(),
+          roundEndInfo: null,
+          syncToken: Date.now() + Math.random(),
+        },
+      };
+    }
+
+    case 'TANK_ROUND_END': {
+      const p = action.payload || {};
+      return {
+        ...state,
+        tank: {
+          ...state.tank,
+          phase: 'round_end',
+          scores: p.scores || state.tank.scores,
+          roundEndInfo: {
+            round: p.round,
+            winnerId: p.winnerId ?? null,
+            winnerTeam: p.winnerTeam ?? null,
+            winnerName: p.winnerName || '',
+            reason: p.reason || 'round_win',
+          },
+        },
+      };
+    }
+
+    // ── Sumo Arena (30Hz state goes straight to the 3D screen, not through React) ──
+    case 'SUMO_ROUND_STARTED':
+      return { ...state, sumo: sumoRoundFromPayload(state.sumo, action.payload || {}) };
+
+    case 'SUMO_ROUND_END': {
+      const p = action.payload || {};
+      return {
+        ...state,
+        sumo: {
+          ...state.sumo,
+          phase: 'round_end',
+          scores: p.scores || state.sumo.scores,
+          roundEndInfo: { round: p.round, winnerId: p.winnerId ?? null, winnerName: p.winnerName || '' },
+        },
+      };
+    }
+
+    case 'SUMO_OVER_MARK':
+      return {
+        ...state,
+        players: action.payload.players || state.players,
+        sumo: {
+          ...state.sumo,
+          phase: 'game_over',
+          scores: action.payload.scores || state.sumo.scores,
+        },
+      };
+
+    // ── Shared / Modals / Chat / Reactions ─────────────────────
+    case 'UPDATE_PLAYERS':
+      return { ...state, players: action.players || state.players };
+
+    case 'SET_MODAL':
+      return { ...state, modal: action.modal, reviewingBoard: false };
+
+    case 'TOGGLE_REVIEW_BOARD':
+      return { ...state, reviewingBoard: !state.reviewingBoard };
+
+    case 'REMATCH_UPDATE':
+      return { ...state, rematchStatus: action.payload };
+
+    case 'LOBBY_UPDATE':
+      return { ...state, lobbyStatus: action.payload };
+
+    case 'CHAT_APPEND':
+      return { ...state, chatMsgs: [...state.chatMsgs.slice(-100), action.msg] };
+
+    case 'OPPONENT_RECONNECTING': {
+      const key = action.payload?.clientId || action.payload?.playerName || 'opp';
+      return {
+        ...state,
+        reconnectingPlayers: {
+          ...state.reconnectingPlayers,
+          [key]: {
+            clientId: key,
+            playerName: action.payload?.playerName || 'Người chơi',
+            deadline: Date.now() + (action.payload?.timeoutMs || 25_000),
+          },
+        },
+      };
+    }
+
+    case 'OPPONENT_RECONNECTED': {
+      const key = action.payload?.clientId;
+      if (!key) {
+        return { ...state, reconnectingPlayers: {} };
+      }
+      const next = { ...state.reconnectingPlayers };
+      delete next[key];
+      return { ...state, reconnectingPlayers: next };
+    }
+
+    case 'RESET_TO_MENU':
+      return {
+        ...createInitialState(),
+        connStatus: state.connStatus,
+      };
+
+    default:
+      return state;
+  }
+}

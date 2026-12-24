@@ -1,79 +1,120 @@
 import { useState } from 'react';
+import { sanitizeAvatar } from '../constants';
+import GameShell from './GameShell';
 import Board from './Board';
 import Timer from './Timer';
-import ChatPanel from './ChatPanel';
 import styles from './GameScreen.module.css';
 
 export default function GameScreen({
-  myRole, myName, opponentName, lobbyInfo,
-  board, currentTurn, timerInfo, turnDuration,
-  chatMsgs, lastMove, winningLine,
-  onMove, onChat, onLeave,
+  roomId,
+  caro,
+  players,
+  mePlayer,
+  oppPlayer,
+  socketId,
+  timerInfo,
+  chatMsgs,
+  settings,
+  onMove,
+  onChat,
+  onForfeit,
+  onLeave,
 }) {
-  const [chatOpen, setChatOpen] = useState(true);
-  const xName = myRole === 'X' ? myName : opponentName;
-  const oName = myRole === 'O' ? myName : opponentName;
-  const isMyTurn = currentTurn === myRole;
-  const gameOver = Boolean(winningLine);
+  // Default tap-to-confirm ON for touch devices, OFF for mouse desktop (always user-toggleable)
+  const [confirmMode, setConfirmMode] = useState(() =>
+    typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches
+  );
 
-  const players = lobbyInfo ? Object.values(lobbyInfo.players) : [];
-  const hostPlayer = players.find(p => p.role === 'host') || {};
-  const guestPlayer = players.find(p => p.role === 'guest') || {};
+  const xPlayer = players?.[caro.xPlayerId];
+  const oPlayer = players?.[caro.oPlayerId];
+  const xAv = sanitizeAvatar(xPlayer?.avatar);
+  const oAv = sanitizeAvatar(oPlayer?.avatar);
+
+  const isMyTurn = caro.turn === caro.symbol && !caro.gameEnded;
 
   return (
-    <div className={styles.layout}>
-
-      {/* ── TOP BAR (status + timer + player info) ── */}
-      <div className={styles.topBar}>
-        <div className={`${styles.playerChip} ${currentTurn === 'X' ? styles.activeX : ''}`}>
-          <div className={styles.avatarMini} style={{ backgroundColor: hostPlayer.avatar?.color || '#FF7A00' }}>
-            {hostPlayer.avatar?.emoji || '🦊'}
+    <GameShell
+      title="Cờ Caro"
+      roomId={roomId}
+      mePlayer={mePlayer}
+      oppPlayer={oppPlayer}
+      socketId={socketId}
+      chatMsgs={chatMsgs}
+      onChat={onChat}
+      onLeave={onLeave}
+      onForfeit={onForfeit}
+      canForfeit={!caro.gameEnded}
+      headerCenter={<Timer timerInfo={timerInfo} turnDuration={caro.turnDuration} />}
+    >
+      <div className={styles.arena}>
+        {/* Player Turn Strip */}
+        <div className={styles.turnBar}>
+          <div className={`${styles.playerChip} ${caro.turn === 'X' && !caro.gameEnded ? styles.activeX : ''}`}>
+            <span className={styles.symX} aria-hidden="true">
+              ✕
+            </span>
+            <span className={styles.avatar} style={{ background: xAv.color }} aria-hidden="true">
+              {xAv.emoji}
+            </span>
+            <span className={styles.pName}>
+              {xPlayer?.name || 'Người chơi X'}
+              {caro.xPlayerId === socketId ? ' (Bạn)' : ''}
+            </span>
           </div>
-          <span className={styles.symX}>✕</span>
-          <span>{xName}{myRole === 'X' ? ' (bạn)' : ''}</span>
+
+          <div className={`${styles.turnBadge} ${isMyTurn ? styles.myTurnBadge : ''}`}>
+            {caro.gameEnded
+              ? 'Kết thúc'
+              : isMyTurn
+                ? 'Lượt của bạn'
+                : 'Đợi đối thủ'}
+          </div>
+
+          <div
+            className={`${styles.playerChip} ${styles.chipRight} ${
+              caro.turn === 'O' && !caro.gameEnded ? styles.activeO : ''
+            }`}
+          >
+            <span className={styles.pName}>
+              {oPlayer?.name || 'Người chơi O'}
+              {caro.oPlayerId === socketId ? ' (Bạn)' : ''}
+            </span>
+            <span className={styles.avatar} style={{ background: oAv.color }} aria-hidden="true">
+              {oAv.emoji}
+            </span>
+            <span className={styles.symO} aria-hidden="true">
+              ◯
+            </span>
+          </div>
         </div>
 
-        <div className={styles.center}>
-          <div className={`${styles.statusBadge} ${isMyTurn ? styles.yourTurn : ''}`}>
-            {isMyTurn ? '⚡ Lượt của bạn!' : `⏳ ${currentTurn === 'X' ? xName : oName}...`}
-          </div>
-          <Timer timerInfo={timerInfo} turnDuration={turnDuration} />
-        </div>
-
-        <div className={`${styles.playerChip} ${currentTurn === 'O' ? styles.activeO : ''}`}>
-          <span>{oName}{myRole === 'O' ? ' (bạn)' : ''}</span>
-          <span className={styles.symO}>○</span>
-          <div className={styles.avatarMini} style={{ backgroundColor: guestPlayer.avatar?.color || '#4E5D6C' }}>
-            {guestPlayer.avatar?.emoji || '🐼'}
-          </div>
-        </div>
-      </div>
-
-      {/* ── BOARD ── */}
-      <div className={styles.boardWrapper}>
+        {/* 15x15 Board */}
         <Board
-          board={board}
-          myRole={myRole}
-          currentTurn={currentTurn}
+          board={caro.board}
+          mySymbol={caro.symbol}
+          isMyTurn={isMyTurn}
+          lastMove={caro.lastMove}
+          winningLine={caro.winningLine}
+          gameEnded={caro.gameEnded}
+          confirmMode={confirmMode}
           onMove={onMove}
-          lastMove={lastMove}
-          winningLine={winningLine}
-          gameOver={gameOver}
         />
-      </div>
 
-      {/* ── BOTTOM: Chat collapsible + leave ── */}
-      <div className={styles.bottom}>
-        <div className={styles.bottomHeader}>
-          <button className={styles.chatToggle} onClick={() => setChatOpen(o => !o)}>
-            💬 Chat {chatOpen ? '▲' : '▼'}
+        {/* Subtle Helper Footer */}
+        <div className={styles.footerBar}>
+          <span className={styles.rulePill}>
+            15×15 • Chặn 2 đầu • 30s/lượt
+          </span>
+          <button
+            type="button"
+            className={`${styles.confirmToggle} ${confirmMode ? styles.confirmToggleOn : ''}`}
+            aria-pressed={confirmMode}
+            onClick={() => setConfirmMode((v) => !v)}
+          >
+            {confirmMode ? 'Xác nhận 2 chạm: Bật' : 'Chế độ 2 chạm: Tắt'}
           </button>
-          <button className={styles.leaveBtn} onClick={onLeave}>🚪 Thoát</button>
         </div>
-        {chatOpen && (
-          <ChatPanel messages={chatMsgs} onSend={onChat} myName={myName} />
-        )}
       </div>
-    </div>
+    </GameShell>
   );
 }

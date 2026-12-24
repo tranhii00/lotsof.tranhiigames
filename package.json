@@ -1,18 +1,18 @@
 {
-  "name": "caro-game",
-  "version": "1.0.0",
-  "description": "Multiplayer Caro game - Node.js + React",
-  "main": "server.js",
+  "name": "tranhiigame",
+  "version": "2.0.0",
+  "description": "Mini Online Games — 2-Player Real-time Multiplayer on Cloudflare Workers & Durable Objects",
+  "private": true,
   "scripts": {
-    "start": "node server.js",
-    "build": "npm install --prefix frontend && npm run build --prefix frontend",
-    "dev": "node server.js"
-  },
-  "dependencies": {
-    "express": "^4.18.2",
-    "socket.io": "^4.7.2"
+    "dev": "npm run cf:dev --prefix frontend",
+    "build": "npm run cf:build --prefix frontend",
+    "deploy": "npm run deploy:all --prefix frontend",
+    "test": "npm test --prefix frontend",
+    "cf:dev": "npm run cf:dev --prefix frontend",
+    "cf:build": "npm run cf:build --prefix frontend",
+    "cf:deploy": "npm run cf:deploy --prefix frontend"
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=22.0.0"
   }
 }

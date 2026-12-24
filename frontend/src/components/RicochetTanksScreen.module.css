@@ -1,0 +1,679 @@
+.wrap {
+  width: 100%;
+  max-width: 860px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  user-select: none;
+}
+
+.wrapTouch {
+  max-width: 1120px;
+}
+
+.hudBar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--r-lg);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
+}
+
+.roundInfo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.roundBadge {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--violet);
+  background: var(--violet-dim);
+  border: 1px solid var(--violet-ring);
+  padding: 3px 10px;
+  border-radius: var(--r-pill);
+  white-space: nowrap;
+}
+
+.zoneBadge {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 3px 10px;
+  border-radius: var(--r-pill);
+  white-space: nowrap;
+}
+
+.zoneActive {
+  color: #fff;
+  background: rgba(244, 63, 94, 0.25);
+  border-color: var(--rose);
+  animation: pulseZone 1s ease-in-out infinite;
+}
+
+@keyframes pulseZone {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.65;
+  }
+}
+
+.touchToggleBtn {
+  margin-left: auto;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.touchToggleOn {
+  color: var(--cyan);
+  border-color: var(--cyan-ring);
+  background: var(--cyan-dim);
+}
+
+.playerHudGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.hudPlayerChip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.hudSelf {
+  border-color: var(--p-col, var(--cyan));
+}
+
+.hudDead {
+  opacity: 0.45;
+  filter: grayscale(0.5);
+}
+
+.hudEmoji {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.92rem;
+  flex-shrink: 0;
+}
+
+.hudMeta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.hudName {
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hudSub {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.deadTag {
+  color: var(--rose);
+}
+
+.buffTag {
+  font-weight: 800;
+}
+
+.hudScore {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 1.05rem;
+  font-weight: 900;
+}
+
+.teamScoreRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.teamPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  border: 1px solid var(--t-col, var(--border));
+  color: var(--t-col, var(--text));
+  font-size: 0.86rem;
+  font-weight: 800;
+}
+
+.teamPill strong {
+  font-family: var(--font-mono);
+  font-size: 1.15rem;
+}
+
+.teamVs {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--muted);
+}
+
+/* Portrait Rotate Recommendation (hidden automatically in Landscape!) */
+.rotateTip {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 12px;
+  border-radius: var(--r-md);
+  background: var(--violet-dim);
+  border: 1px solid var(--violet-ring);
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.rotateTipClose {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+  flex-shrink: 0;
+}
+
+@media (orientation: portrait) and (max-width: 680px) {
+  .rotateTip {
+    display: flex;
+  }
+}
+
+/* Arena Stage & Dual-Wing Controller Layout */
+.arenaStage {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.arenaStageTouch {
+  display: grid;
+  grid-template-columns: minmax(112px, 148px) minmax(0, 1fr) minmax(112px, 148px);
+  align-items: stretch;
+  gap: 10px;
+}
+
+/* Always force Flex + centered inward wings whenever JS detects landscape mobile */
+.arenaStageLandscape {
+  display: flex !important;
+  flex-direction: row;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  justify-content: center;
+  align-items: stretch;
+}
+
+.arenaStageLandscape .arenaFrame {
+  flex: 0 0 auto;
+  align-self: center;
+}
+
+.arenaStageLandscape .controlWing {
+  flex: 0 0 auto;
+}
+
+.controlWing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 6px 4px;
+  border-radius: var(--r-xl);
+  background: rgba(14, 20, 36, 0.72);
+  border: 1px solid var(--border);
+  touch-action: none;
+}
+
+.triggerBtn {
+  width: 100%;
+  max-width: 112px;
+  height: 62px;
+  border-radius: var(--r-lg);
+  background: linear-gradient(145deg, var(--rose), var(--rose-strong));
+  border: 1.5px solid rgba(255, 255, 255, 0.24);
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  box-shadow: 0 8px 22px -6px rgba(244, 63, 94, 0.6);
+  touch-action: none;
+  transition: transform 80ms ease, filter 80ms ease;
+}
+
+.triggerPressed,
+.triggerBtn:active:not(:disabled) {
+  transform: scale(0.93);
+  filter: brightness(1.12);
+  box-shadow: 0 0 20px rgba(251, 113, 133, 0.75);
+}
+
+.triggerText {
+  font-size: 1rem;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  line-height: 1;
+}
+
+.joyCol {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.joyBase {
+  width: 108px;
+  height: 108px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(34, 211, 238, 0.1), rgba(10, 15, 28, 0.88));
+  border: 2px solid var(--cyan-ring);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  touch-action: none;
+}
+
+/* Subtle 8-way cardinal + diagonal guide ticks inside move joystick rim */
+.joyBase:not(.joyAim)::before {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(
+    from -3deg,
+    rgba(34, 211, 238, 0.28) 0deg 6deg,
+    transparent 6deg 45deg
+  );
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px));
+  pointer-events: none;
+}
+
+.joyAim {
+  background: radial-gradient(circle, rgba(168, 85, 247, 0.12), rgba(10, 15, 28, 0.88));
+  border-color: var(--violet-ring);
+}
+
+.joyActive {
+  box-shadow: 0 0 18px rgba(34, 211, 238, 0.3);
+}
+
+.joyActiveAim {
+  box-shadow: 0 0 18px rgba(168, 85, 247, 0.35);
+}
+
+.joyKnob {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--cyan), var(--cyan-strong));
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+.joyKnobAim {
+  background: linear-gradient(135deg, var(--violet), var(--violet-strong));
+}
+
+.joyLabel {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* Canvas Arena */
+.arenaFrame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 13 / 9;
+  border-radius: var(--r-xl);
+  overflow: hidden;
+  background: #090e1a;
+  border: 1.5px solid var(--border-strong);
+  box-shadow: var(--shadow-float);
+  touch-action: none;
+}
+
+.canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.spectatePill {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: var(--r-pill);
+  background: rgba(8, 11, 20, 0.88);
+  border: 1px solid var(--border-strong);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.roundBanner {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: rgba(8, 11, 20, 0.62);
+  backdrop-filter: blur(4px);
+  pointer-events: none;
+  animation: fadeBanner 180ms ease-out;
+}
+
+@keyframes fadeBanner {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.roundBannerTitle {
+  font-size: clamp(1.2rem, 3.4vw, 1.85rem);
+  font-weight: 900;
+  color: var(--text);
+  text-shadow: 0 4px 24px rgba(0, 0, 0, 0.7);
+}
+
+.roundBannerSub {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--violet);
+}
+
+.controlsHint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: var(--muted);
+  padding: 2px 4px;
+}
+
+.controlsHint strong {
+  color: var(--text-secondary);
+}
+
+/* Portrait / Narrow Screen: Canvas full-width on top, Left & Right wings side-by-side below */
+@media (max-width: 720px) and (orientation: portrait), (max-width: 600px) {
+  .arenaStageTouch {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .arenaStageTouch .arenaFrame {
+    grid-column: 1 / -1;
+    order: 1;
+  }
+
+  .wingLeft {
+    order: 2;
+  }
+
+  .wingRight {
+    order: 3;
+  }
+
+  .controlWing {
+    gap: 12px;
+    padding: 10px 8px;
+  }
+
+  .triggerBtn {
+    height: 48px;
+    max-width: 132px;
+    flex-direction: row;
+    gap: 6px;
+  }
+
+  .joyBase {
+    width: 96px;
+    height: 96px;
+  }
+
+  .joyKnob {
+    width: 38px;
+    height: 38px;
+  }
+
+  .hudBar {
+    padding: 8px 10px;
+  }
+
+  .playerHudGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+}
+
+/* Landscape Mobile Console Mode (e.g. 844x390 / 932x430): Full-height Canvas + Left/Right Gamepad Wings */
+@media (orientation: landscape) and (max-height: 560px) {
+  .wrap {
+    max-width: 100%;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    gap: 5px;
+  }
+
+  .hudBar {
+    flex-shrink: 0;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding: 3px 8px;
+    overflow-x: auto;
+  }
+
+  .roundInfo {
+    flex-wrap: nowrap;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+
+  .roundBadge,
+  .zoneBadge {
+    font-size: 0.68rem;
+    padding: 2px 7px;
+  }
+
+  .touchToggleBtn {
+    height: 22px;
+    padding: 0 8px;
+    font-size: 0.66rem;
+  }
+
+  .playerHudGrid {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: nowrap;
+  }
+
+  .hudPlayerChip {
+    padding: 2px 7px;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+
+  .hudEmoji {
+    width: 19px;
+    height: 19px;
+    font-size: 0.72rem;
+  }
+
+  .hudName {
+    font-size: 0.7rem;
+    max-width: 64px;
+  }
+
+  .hudSub {
+    font-size: 0.6rem;
+  }
+
+  .hudScore {
+    font-size: 0.84rem;
+  }
+
+  .teamScoreRow {
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .teamPill {
+    padding: 2px 8px;
+    gap: 6px;
+    font-size: 0.72rem;
+  }
+
+  .teamPill strong {
+    font-size: 0.88rem;
+  }
+
+  .arenaStage {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  /* Safari/WebKit-proof Flex Dual-Wing Gamepad with ResizeObserver pixel sizing:
+     wings ALWAYS hug inward beside the Canvas, never pushed to outer iPhone edges! */
+  .arenaStageTouch,
+  .arenaStageLandscape {
+    display: flex;
+    flex-direction: row;
+    flex: 1;
+    min-height: 0;
+    height: auto;
+    justify-content: center;
+    align-items: stretch;
+    gap: clamp(14px, 2.5vw, 26px);
+    padding-inline: max(20px, env(safe-area-inset-left) + 10px)
+      max(20px, env(safe-area-inset-right) + 10px);
+  }
+
+  .arenaFrame,
+  .arenaStageTouch .arenaFrame,
+  .arenaStageLandscape .arenaFrame {
+    flex: 0 0 auto;
+    grid-column: auto;
+    order: unset;
+    align-self: center;
+    border-radius: var(--r-lg);
+  }
+
+  .wingLeft,
+  .wingRight {
+    flex: 0 0 auto;
+    order: unset;
+    min-height: 0;
+    width: clamp(104px, 14vw, 124px);
+  }
+
+  .controlWing {
+    padding: 8px 6px 8px;
+    justify-content: space-between;
+    background: rgba(14, 20, 36, 0.78);
+  }
+
+  .triggerBtn {
+    height: clamp(38px, 15vh, 48px);
+    max-width: 106px;
+  }
+
+  .triggerText {
+    font-size: clamp(0.84rem, 3.2vh, 1rem);
+  }
+
+  .joyBase {
+    width: clamp(74px, 26vh, 94px);
+    height: clamp(74px, 26vh, 94px);
+  }
+
+  .joyKnob {
+    width: clamp(28px, 10vh, 36px);
+    height: clamp(28px, 10vh, 36px);
+  }
+
+  .joyCol {
+    gap: 3px;
+  }
+
+  .joyLabel {
+    font-size: 0.62rem;
+  }
+}

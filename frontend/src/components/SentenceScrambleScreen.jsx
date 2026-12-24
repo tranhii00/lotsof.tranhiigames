@@ -1,143 +1,283 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import { sanitizeAvatar } from '../constants';
+import GameShell from './GameShell';
 import styles from './SentenceScrambleScreen.module.css';
 
-export default function SentenceScrambleScreen({ 
-  ssState, 
-  lobbyInfo, 
-  myRole, 
-  onSubmit, 
-  onLeave, 
-  onChat, 
-  chatMsgs 
+export default function SentenceScrambleScreen({
+  roomId,
+  ss,
+  mePlayer,
+  oppPlayer,
+  socketId,
+  chatMsgs,
+  onSubmit,
+  onSkip,
+  onClearFeedback,
+  onChat,
+  onForfeit,
+  onLeave,
 }) {
-  const { round, words, scores, submitResult } = ssState;
-  
-  const [pool, setPool] = useState([]);
-  const [answer, setAnswer] = useState([]);
-  const [showSuccess, setShowSuccess] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const { round, totalRounds, words, scores, submitResult, lastSolvedAnswer, skipResult } = ss;
 
+  const [availableWords, setAvailableWords] = useState([]);
+  const [selectedWords, setSelectedWords] = useState([]);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [skipCooldown, setSkipCooldown] = useState(false);
+  const [solvedBanner, setSolvedBanner] = useState('');
+  const [skippedBanner, setSkippedBanner] = useState('');
+
+  // Reset chips when sentence changes
   useEffect(() => {
-    // When a new round starts or words are received from server
-    if (words && words.length > 0) {
-      setPool(words.map((w, i) => ({ id: `word-${i}`, text: w })));
-      setAnswer([]);
-      setIsSubmitting(false); // Reset submit lock
-    }
+    setAvailableWords((words || []).map((text, idx) => ({ id: `${round}_${idx}_${text}`, text })));
+    setSelectedWords([]);
+    setIsSubmitting(false);
   }, [words, round]);
 
+  // Always release submit lock when ANY server submitResult arrives (fixes 2x wrong deadlock!)
   useEffect(() => {
-    if (submitResult === true) {
-      setShowSuccess(true);
-      const timer = setTimeout(() => setShowSuccess(false), 1500);
-      return () => clearTimeout(timer);
-    } else if (submitResult === false) {
-      setIsSubmitting(false); // Unlock if answer is wrong
+    if (!submitResult) return;
+    setIsSubmitting(false);
+    if (submitResult.correct && lastSolvedAnswer) {
+      setSkippedBanner('');
+      setSolvedBanner(lastSolvedAnswer);
+      const t = setTimeout(() => setSolvedBanner(''), 2200);
+      return () => clearTimeout(t);
     }
-  }, [submitResult]);
+  }, [submitResult, lastSolvedAnswer]);
 
-  const players = Object.entries(lobbyInfo.players).map(([id, p]) => ({ id, ...p }));
-  const me = players.find(p => p.role === myRole) || {};
-  const opp = players.find(p => p.role !== myRole) || {};
+  // Show skipped answer toast when skipping a sentence
+  useEffect(() => {
+    if (!skipResult) return;
+    setIsSubmitting(false);
+    setSolvedBanner('');
+    setSkippedBanner(skipResult.skippedAnswer || '');
+    const t = setTimeout(() => setSkippedBanner(''), 3200);
+    return () => clearTimeout(t);
+  }, [skipResult]);
 
-  const myScore = scores[me.id] || 0;
-  const oppScore = scores[opp.id] || 0;
+  const clearErrIfNeeded = useCallback(() => {
+    if (submitResult && submitResult.correct === false) {
+      onClearFeedback?.();
+    }
+  }, [submitResult, onClearFeedback]);
 
-  const handlePoolClick = (wordObj) => {
-    setPool(prev => prev.filter(w => w.id !== wordObj.id));
-    setAnswer(prev => [...prev, wordObj]);
-    setIsSubmitting(false); // Reset submit lock
-  };
+  const handleSelectWord = useCallback(
+    (item) => {
+      if (isSubmitting) return;
+      clearErrIfNeeded();
+      setAvailableWords((prev) => prev.filter((w) => w.id !== item.id));
+      setSelectedWords((prev) => [...prev, item]);
+    },
+    [isSubmitting, clearErrIfNeeded]
+  );
 
-  const handleAnswerClick = (wordObj) => {
-    setAnswer(prev => prev.filter(w => w.id !== wordObj.id));
-    setPool(prev => [...prev, wordObj]);
-    setIsSubmitting(false); // Reset submit lock
-  };
+  const handleRemoveWord = useCallback(
+    (item) => {
+      if (isSubmitting) return;
+      clearErrIfNeeded();
+      setSelectedWords((prev) => prev.filter((w) => w.id !== item.id));
+      setAvailableWords((prev) => [...prev, item]);
+    },
+    [isSubmitting, clearErrIfNeeded]
+  );
 
-  const handleReset = () => {
-    setPool([...pool, ...answer]);
-    setAnswer([]);
-    setIsSubmitting(false); // Reset submit lock
-  };
+  const handleReset = useCallback(() => {
+    if (isSubmitting) return;
+    clearErrIfNeeded();
+    setAvailableWords((words || []).map((text, idx) => ({ id: `${round}_${idx}_${text}`, text })));
+    setSelectedWords([]);
+  }, [isSubmitting, clearErrIfNeeded, words, round]);
 
-  const handleSubmit = () => {
-    if (pool.length > 0 || isSubmitting) return; // Must use all words and not already submitting
+  const handleSubmit = useCallback(() => {
+    if (isSubmitting || availableWords.length > 0 || selectedWords.length === 0) return;
     setIsSubmitting(true);
-    const submittedWords = answer.map(w => w.text);
-    onSubmit(submittedWords);
-  };
+    onSubmit(selectedWords.map((w) => w.text));
+  }, [isSubmitting, availableWords.length, selectedWords, onSubmit]);
+
+  const handleSkip = useCallback(() => {
+    if (isSubmitting || skipCooldown || !onSkip) return;
+    setIsSubmitting(true);
+    setSkipCooldown(true);
+    onSkip();
+    setTimeout(() => setSkipCooldown(false), 700);
+  }, [isSubmitting, skipCooldown, onSkip]);
+
+  // Keyboard shortcuts: Backspace removes last word, Enter submits, Escape resets
+  useEffect(() => {
+    const onKey = (e) => {
+      if (document.activeElement?.tagName === 'INPUT') return;
+      if (e.key === 'Backspace' && selectedWords.length > 0 && !isSubmitting) {
+        e.preventDefault();
+        handleRemoveWord(selectedWords[selectedWords.length - 1]);
+      } else if (e.key === 'Enter' && availableWords.length === 0 && selectedWords.length > 0) {
+        e.preventDefault();
+        handleSubmit();
+      } else if (e.key === 'Escape' && selectedWords.length > 0) {
+        e.preventDefault();
+        handleReset();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selectedWords, availableWords.length, isSubmitting, handleRemoveWord, handleSubmit, handleReset]);
+
+  const myScore = scores?.[socketId] || 0;
+  const oppScore = oppPlayer ? scores?.[oppPlayer.id] || 0 : 0;
+  const target = totalRounds || 5;
+  const meAv = sanitizeAvatar(mePlayer?.avatar);
+  const oppAv = sanitizeAvatar(oppPlayer?.avatar);
+  const isWrong = submitResult && submitResult.correct === false;
 
   return (
-    <div className={styles.container}>
-      <div className={styles.header}>
-        <button className={styles.btnLeave} onClick={onLeave}>Thoát</button>
-        <div className={styles.roundInfo}>
-          <h2>Vòng {round}</h2>
-          <p>Sắp xếp các từ thành câu hoàn chỉnh</p>
+    <GameShell
+      title="Đua Xếp Câu"
+      roomId={roomId}
+      mePlayer={mePlayer}
+      oppPlayer={oppPlayer}
+      socketId={socketId}
+      chatMsgs={chatMsgs}
+      onChat={onChat}
+      onLeave={onLeave}
+      onForfeit={onForfeit}
+      headerCenter={
+        <div className={`${styles.roundBadge} tabular-nums`}>
+          Câu #{round} • Đích {target} câu
         </div>
-      </div>
-
-      <div className={styles.scoreboard}>
-        <div className={styles.scoreCard}>
-          <div className={styles.avatarMini} style={{ backgroundColor: me.avatar?.color || '#FF7A00' }}>
-            {me.avatar?.emoji || '🦊'}
+      }
+    >
+      <div className={styles.arena}>
+        {/* Progress Race Scoreboard */}
+        <div className={styles.raceBoard}>
+          <div className={styles.racerCard}>
+            <div className={styles.racerTop}>
+              <span className={styles.avatar} style={{ background: meAv.color }} aria-hidden="true">
+                {meAv.emoji}
+              </span>
+              <span className={styles.racerName}>{mePlayer?.name || 'Bạn'} (Bạn)</span>
+              <span className={`${styles.racerScore} tabular-nums`}>
+                {myScore}/{target}
+              </span>
+            </div>
+            <div className={styles.progressTrack}>
+              <div
+                className={styles.progressMe}
+                style={{ width: `${Math.min(100, (myScore / target) * 100)}%` }}
+              />
+            </div>
           </div>
-          <span className={styles.playerName}>{me.name} (Bạn)</span>
-          <span className={styles.scoreValue}>{myScore}</span>
-        </div>
-        <div className={styles.scoreDivider}>VS</div>
-        <div className={styles.scoreCard}>
-          <div className={styles.avatarMini} style={{ backgroundColor: opp.avatar?.color || '#4E5D6C' }}>
-            {opp.avatar?.emoji || '🐼'}
+
+          <div className={styles.racerCard}>
+            <div className={styles.racerTop}>
+              <span className={styles.avatar} style={{ background: oppAv.color }} aria-hidden="true">
+                {oppAv.emoji}
+              </span>
+              <span className={styles.racerName}>{oppPlayer?.name || 'Đối thủ'}</span>
+              <span className={`${styles.racerScoreOpp} tabular-nums`}>
+                {oppScore}/{target}
+              </span>
+            </div>
+            <div className={styles.progressTrack}>
+              <div
+                className={styles.progressOpp}
+                style={{ width: `${Math.min(100, (oppScore / target) * 100)}%` }}
+              />
+            </div>
           </div>
-          <span className={styles.playerName}>{opp?.name || 'Đối thủ'}</span>
-          <span className={styles.scoreValue}>{oppScore}</span>
-        </div>
-      </div>
-
-      <div className={styles.gameArea}>
-        <div className={styles.zoneLabel}>Vùng trả lời:</div>
-        <div className={`${styles.zone} ${styles.answerZone}`}>
-          {answer.length === 0 && <span className={styles.placeholder}>Bấm vào từ bên dưới để ghép câu...</span>}
-          {answer.map(w => (
-            <button key={w.id} className={styles.wordBtn} onClick={() => handleAnswerClick(w)}>
-              {w.text}
-            </button>
-          ))}
         </div>
 
-        <div className={styles.zoneLabel}>Kho từ:</div>
-        <div className={`${styles.zone} ${styles.poolZone}`}>
-          {pool.length === 0 && <span className={styles.placeholder}>Đã dùng hết từ</span>}
-          {pool.map(w => (
-            <button key={w.id} className={styles.wordBtn} onClick={() => handlePoolClick(w)}>
-              {w.text}
-            </button>
-          ))}
-        </div>
-
-        <div className={styles.actions}>
-          <button className={styles.btnReset} onClick={handleReset} disabled={answer.length === 0}>
-            Làm lại
-          </button>
-          <button 
-            className={`${styles.btnSubmit} ${submitResult === false ? styles.btnError : ''}`} 
-            onClick={handleSubmit} 
-            disabled={pool.length > 0 || isSubmitting}
-          >
-            {isSubmitting ? 'Đang gửi...' : 'Gửi Đáp Án'}
-          </button>
-        </div>
-        
-        {submitResult === false && (
-          <p className={styles.errorMsg}>❌ Sai rồi! Hãy thử sắp xếp lại nhé.</p>
+        {/* Brief celebration toast when solving or skipping a sentence */}
+        {solvedBanner && (
+          <div className={styles.solvedToast} role="status">
+            <span>Chính xác!</span>
+            <span className={styles.solvedSentence}>"{solvedBanner}"</span>
+          </div>
         )}
 
-        {showSuccess && (
-          <p className={styles.successMsg}>✓ Chính xác! Bạn nhận +1 điểm.</p>
+        {skippedBanner && (
+          <div className={styles.skippedToast} role="status">
+            <span>Đã bỏ qua (0 điểm) — Đáp án:</span>
+            <span className={styles.solvedSentence}>"{skippedBanner}"</span>
+          </div>
         )}
+
+        {/* Sentence Construction Area */}
+        <div className={styles.puzzleCard}>
+          <div className={styles.zoneHead}>
+            <span className={styles.zoneLabel}>Câu bạn đang xếp</span>
+            <span className={styles.shortcutHint}>Backspace: hoàn tác • Enter: gửi</span>
+          </div>
+
+          <div className={`${styles.answerBox} ${isWrong ? styles.answerError : ''}`}>
+            {selectedWords.length === 0 ? (
+              <span className={styles.placeholder}>Chạm vào các thẻ từ bên dưới theo đúng thứ tự...</span>
+            ) : (
+              selectedWords.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={styles.placedChip}
+                  onClick={() => handleRemoveWord(item)}
+                >
+                  {item.text}
+                </button>
+              ))
+            )}
+          </div>
+
+          {isWrong && (
+            <div className={styles.errorText} role="alert">
+              {submitResult.reason || 'Thứ tự từ chưa đúng, thử xếp lại nhé!'}
+            </div>
+          )}
+
+          {/* Available Words Bank */}
+          <div className={styles.zoneHead}>
+            <span className={styles.zoneLabel}>Kho từ ({availableWords.length} từ còn lại)</span>
+          </div>
+
+          <div className={styles.wordBank}>
+            {availableWords.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={styles.bankChip}
+                onClick={() => handleSelectWord(item)}
+              >
+                {item.text}
+              </button>
+            ))}
+          </div>
+
+          {/* Action Buttons */}
+          <div className={styles.actions}>
+            <button
+              type="button"
+              className={styles.resetBtn}
+              onClick={handleReset}
+              disabled={selectedWords.length === 0 || isSubmitting}
+            >
+              Xếp lại
+            </button>
+            <button
+              type="button"
+              className={styles.skipBtn}
+              onClick={handleSkip}
+              disabled={isSubmitting || skipCooldown}
+              title="Bỏ qua câu này (không tính điểm)"
+            >
+              Bỏ qua (0đ)
+            </button>
+            <button
+              type="button"
+              className={styles.submitBtn}
+              onClick={handleSubmit}
+              disabled={availableWords.length > 0 || selectedWords.length === 0 || isSubmitting}
+            >
+              {isSubmitting ? 'Đang kiểm tra...' : 'Gửi đáp án'}
+            </button>
+          </div>
+        </div>
       </div>
-    </div>
+    </GameShell>
   );
 }

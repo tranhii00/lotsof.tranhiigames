@@ -1,55 +1,220 @@
+import { useEffect } from 'react';
+import { PLAYER_COLORS, sanitizeAvatar } from '../constants';
 import styles from './Modal.module.css';
 
-export default function Modal({ 
-  emoji, 
-  title, 
-  msg, 
-  type, 
-  onClose, 
-  onRematch, 
-  rematchStatus, 
-  onBackToLobby, 
-  lobbyStatus 
+export default function Modal({
+  title,
+  msg,
+  detail,
+  type = 'info',
+  roomClosed = false,
+  canReviewBoard = false,
+  reviewingBoard = false,
+  playersList = [],
+  socketId = null,
+  meScore = 0,
+  oppScore = 0,
+  rematchStatus,
+  lobbyStatus,
+  onRematch,
+  onBackToLobby,
+  onLeaveRoom,
+  onToggleReview,
 }) {
-  const isWin  = type === 'win';
-  const isLose = type === 'lose';
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === 'Escape' && canReviewBoard && !roomClosed) {
+        onToggleReview?.();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [canReviewBoard, roomClosed, onToggleReview]);
 
-  // If opponent disconnected or this is a system warning, hide rematch/lobby buttons
-  const isRematchable = type === 'win' || type === 'lose' || type === 'draw';
+  const rematchClickedByMe = Boolean(rematchStatus?.byMe);
+  const rematchRequestedByOpp = Boolean(rematchStatus?.requested && !rematchStatus?.byMe);
+  const lobbyClickedByMe = Boolean(lobbyStatus?.byMe);
+  const lobbyRequestedByOpp = Boolean(lobbyStatus?.requested && !lobbyStatus?.byMe);
+  const isMultiplayer = playersList.length > 2;
+  const rankedPlayers = isMultiplayer
+    ? [...playersList].sort((a, b) => (b.score || 0) - (a.score || 0))
+    : [];
 
-  return (
-    <div className={styles.overlay}>
-      <div className={`${styles.card} ${isWin ? styles.win : isLose ? styles.lose : ''}`}>
-
-        {/* Big animated result emoji */}
-        <div className={`${styles.emoji} ${isWin ? styles.bounce : isLose ? styles.shake : ''}`}>
-          {emoji}
+  // Compact floating post-game bar when inspecting final Caro board
+  if (reviewingBoard) {
+    return (
+      <div className={styles.reviewBar} role="region" aria-label="Đang xem lại bàn cờ">
+        <div className={styles.reviewMeta}>
+          <span className={styles.reviewText}>
+            <strong>{title}</strong>
+          </span>
+          {(rematchRequestedByOpp || lobbyRequestedByOpp) && (
+            <span className={styles.reviewInviteNote}>
+              {rematchRequestedByOpp ? 'Đối thủ mời chơi lại' : 'Đối thủ muốn đổi game'}
+            </span>
+          )}
         </div>
 
-        <h2 className={styles.title}>{title}</h2>
+        <div className={styles.reviewActions}>
+          {!roomClosed && onRematch && (
+            <button
+              type="button"
+              className={styles.reviewRematchBtn}
+              onClick={onRematch}
+              disabled={rematchClickedByMe}
+            >
+              {rematchClickedByMe
+                ? 'Đang đợi...'
+                : rematchRequestedByOpp
+                  ? 'Đồng ý chơi lại'
+                  : 'Chơi lại'}
+            </button>
+          )}
+
+          {!roomClosed && onBackToLobby && (
+            <button
+              type="button"
+              className={styles.reviewLobbyBtn}
+              onClick={onBackToLobby}
+              disabled={lobbyClickedByMe}
+            >
+              {lobbyClickedByMe
+                ? 'Đang đợi...'
+                : lobbyRequestedByOpp
+                  ? 'Đồng ý đổi game'
+                  : 'Đổi game'}
+            </button>
+          )}
+
+          <button type="button" className={styles.reviewRestoreBtn} onClick={onToggleReview}>
+            Chi tiết
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className={styles.backdrop} role="dialog" aria-modal="true" aria-labelledby="result-modal-title">
+      <div className={`${styles.card} ${styles[`type_${type}`]}`}>
+        <div className={styles.accentStripe} aria-hidden="true" />
+        <h2 id="result-modal-title" className={styles.title}>
+          {title}
+        </h2>
         <p className={styles.msg}>{msg}</p>
 
-        {rematchStatus?.requested && (
-          <p className={styles.rematchTip}>{rematchStatus.msg}</p>
+        {(detail || !roomClosed) && (
+          <div className={styles.statsPanel}>
+            {detail && <div className={styles.detailRow}>{detail}</div>}
+
+            {detail && !roomClosed && <div className={styles.statsDivider} aria-hidden="true" />}
+
+            {!roomClosed &&
+              (isMultiplayer ? (
+                <div className={styles.multiBoard}>
+                  <div className={styles.multiBoardTitle}>Bảng điểm phiên</div>
+                  <div className={styles.multiBoardList}>
+                    {rankedPlayers.map((p, idx) => {
+                      const av = sanitizeAvatar(p.avatar);
+                      const col = PLAYER_COLORS[(p.slotIndex ?? idx) % PLAYER_COLORS.length];
+                      return (
+                        <div
+                          key={p.id}
+                          className={`${styles.multiBoardRow} ${p.id === socketId ? styles.multiBoardSelf : ''}`}
+                        >
+                          <span className={styles.multiBoardAvatar} style={{ background: av.color }}>
+                            {av.emoji}
+                          </span>
+                          <span className={styles.multiBoardName}>
+                            {p.name} {p.id === socketId ? '(Bạn)' : ''}
+                          </span>
+                          <strong className={`${styles.multiBoardPts} tabular-nums`} style={{ color: col }}>
+                            {p.score || 0}
+                          </strong>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : (
+                <div className={`${styles.sessionBar} tabular-nums`}>
+                  <span className={styles.sessionLabel}>Tỉ số phiên</span>
+                  <span className={styles.sessionScore}>
+                    <strong className={styles.mePts}>{meScore}</strong>
+                    <span className={styles.sep}>–</span>
+                    <strong className={styles.oppPts}>{oppScore}</strong>
+                  </span>
+                </div>
+              ))}
+          </div>
         )}
-        {lobbyStatus?.requested && (
-          <p className={styles.rematchTip}>{lobbyStatus.msg}</p>
+
+        {(rematchStatus?.msg || lobbyStatus?.msg) && (
+          <div className={styles.noticeStack}>
+            {rematchStatus?.msg && (
+              <div className={styles.statusNotice}>
+                <span className={styles.statusDot} aria-hidden="true" />
+                <span>{rematchStatus.msg}</span>
+              </div>
+            )}
+            {lobbyStatus?.msg && (
+              <div className={styles.statusNotice}>
+                <span className={styles.statusDot} aria-hidden="true" />
+                <span>{lobbyStatus.msg}</span>
+              </div>
+            )}
+          </div>
         )}
 
         <div className={styles.actions}>
-          {isRematchable && (
-            <>
-              <button className={`${styles.btn} ${styles.primary}`} onClick={onRematch}>
-                🔥 Chơi tiếp (Rematch)
-              </button>
-              <button className={`${styles.btn} ${styles.lobby}`} onClick={onBackToLobby}>
-                🔄 Quay về Sảnh chờ
-              </button>
-            </>
+          {!roomClosed && onRematch && (
+            <button
+              type="button"
+              className={styles.primaryBtn}
+              onClick={onRematch}
+              disabled={rematchClickedByMe}
+            >
+              {rematchClickedByMe
+                ? isMultiplayer
+                  ? 'Đã đồng ý chơi lại — đang đợi...'
+                  : 'Đang đợi đối thủ chơi lại...'
+                : rematchRequestedByOpp
+                  ? 'Đồng ý chơi ván nữa'
+                  : 'Chơi ván nữa'}
+            </button>
           )}
-          <button className={`${styles.btn} ${styles.secondary}`} onClick={onClose}>
-            🏠 Rời phòng về Menu
-          </button>
+
+          {!roomClosed && onBackToLobby && (
+            <button
+              type="button"
+              className={styles.secondaryBtn}
+              onClick={onBackToLobby}
+              disabled={lobbyClickedByMe}
+            >
+              {lobbyClickedByMe
+                ? isMultiplayer
+                  ? 'Đã đồng ý về Sảnh — đang đợi...'
+                  : 'Đang chờ đối thủ về Sảnh...'
+                : lobbyRequestedByOpp
+                  ? 'Đồng ý chọn game khác'
+                  : 'Chọn game khác'}
+            </button>
+          )}
+
+          {!roomClosed && canReviewBoard && onToggleReview ? (
+            <div className={styles.utilityRow}>
+              <button type="button" className={styles.ghostBtn} onClick={onToggleReview}>
+                Xem lại bàn cờ
+              </button>
+              <button type="button" className={styles.exitBtn} onClick={onLeaveRoom}>
+                Rời phòng
+              </button>
+            </div>
+          ) : (
+            <button type="button" className={styles.exitBtn} onClick={onLeaveRoom}>
+              {roomClosed ? 'Quay về Trang chủ' : 'Rời phòng về Trang chủ'}
+            </button>
+          )}
         </div>
       </div>
     </div>

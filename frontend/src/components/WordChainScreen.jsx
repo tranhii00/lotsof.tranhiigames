@@ -1,195 +1,261 @@
 import { useState, useEffect, useRef } from 'react';
-import styles from './WordChainScreen.module.css';
+import { sanitizeAvatar } from '../constants';
+import GameShell from './GameShell';
 import Timer from './Timer';
+import styles from './WordChainScreen.module.css';
+
+function renderHearts(hp, maxHp) {
+  return Array.from({ length: maxHp }, (_, i) => (
+    <span
+      key={i}
+      className={i < hp ? styles.heartFull : styles.heartEmpty}
+      aria-hidden="true"
+    >
+      ♥
+    </span>
+  ));
+}
 
 export default function WordChainScreen({
-  wcState,
-  lobbyInfo,
-  myRole,
-  onSubmit,
-  onLeave,
-  onChat,
+  roomId,
+  wc,
+  mePlayer,
+  oppPlayer,
+  socketId,
+  timerInfo,
   chatMsgs,
-  timerInfo
+  onSubmit,
+  onChat,
+  onForfeit,
+  onLeave,
 }) {
-  const { activePlayerId, currentWord, requiredLetter, hp, wordList, submitResult } = wcState;
+  const {
+    activePlayerId,
+    currentWord,
+    requiredLetter,
+    hp,
+    maxHp = 3,
+    wordHistory = [],
+    wordList = [],
+    submitResult,
+    damagedEvent,
+    turnDuration,
+  } = wc;
+
   const [typedWord, setTypedWord] = useState('');
-  const [shake, setShake] = useState(false);
-  const [showSuccess, setShowSuccess] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const inputRef = useRef(null);
+  const historyEndRef = useRef(null);
 
-  // Players resolution
-  const players = Object.entries(lobbyInfo.players).map(([id, p]) => ({ id, ...p }));
-  const me = players.find(p => p.role === myRole) || {};
-  const opp = players.find(p => p.role !== myRole) || {};
+  const isMyTurn = activePlayerId === socketId;
+  const myHp = hp?.[socketId] ?? maxHp;
+  const oppHp = oppPlayer ? hp?.[oppPlayer.id] ?? maxHp : maxHp;
+  const meAv = sanitizeAvatar(mePlayer?.avatar);
+  const oppAv = sanitizeAvatar(oppPlayer?.avatar);
 
-  const isMyTurn = activePlayerId === me.id;
-
-  // Reset isSubmitting on turn switch
+  // Reset input & autofocus on new round/turn
   useEffect(() => {
+    setTypedWord('');
     setIsSubmitting(false);
-  }, [activePlayerId]);
+    if (isMyTurn) {
+      setTimeout(() => inputRef.current?.focus(), 40);
+    }
+  }, [currentWord, activePlayerId, isMyTurn]);
 
-  // Track correct and wrong submit results
+  // On validation error: DO NOT wipe user's typed text — select it so they can fix 1 letter fast!
   useEffect(() => {
-    if (submitResult?.correct === true) {
-      setShowSuccess(true);
-      setTypedWord('');
-      setIsSubmitting(false);
-      const timer = setTimeout(() => setShowSuccess(false), 1500);
-      return () => clearTimeout(timer);
-    } else if (submitResult?.correct === false) {
-      setShake(true);
-      setTypedWord(''); // Clear the input field on error!
-      setIsSubmitting(false);
-      const timer = setTimeout(() => setShake(false), 500);
-      return () => clearTimeout(timer);
+    if (!submitResult) return;
+    setIsSubmitting(false);
+    if (submitResult.correct === false) {
+      setTimeout(() => {
+        inputRef.current?.focus();
+        inputRef.current?.select();
+      }, 30);
     }
   }, [submitResult]);
 
-  // Keep input focused on your turn or when submission finishes
+  // Auto-scroll word history to latest word
   useEffect(() => {
-    if (isMyTurn && !isSubmitting && inputRef.current) {
-      inputRef.current.focus();
-    }
-  }, [isMyTurn, isSubmitting]);
+    historyEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [wordList.length]);
+
+  const cleanInput = typedWord.trim().toLowerCase();
+  const req = (requiredLetter || '').toLowerCase();
+  const startsOk = cleanInput.length > 0 && cleanInput[0] === req;
+  const lenOk = cleanInput.length >= 3;
+  const alreadyUsed = cleanInput.length >= 3 && wordList.includes(cleanInput);
+  const clientValidHint =
+    !cleanInput
+      ? null
+      : !/^[a-z]+$/.test(cleanInput)
+        ? 'Chỉ dùng chữ cái tiếng Anh A–Z'
+        : !startsOk
+          ? `Phải bắt đầu bằng chữ "${req.toUpperCase()}"`
+          : !lenOk
+            ? `Cần thêm ${3 - cleanInput.length} chữ cái nữa`
+            : alreadyUsed
+              ? 'Từ này đã được dùng rồi!'
+              : null;
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!isMyTurn || isSubmitting) return;
-    const word = typedWord.trim();
-    if (!word) return;
+    if (!isMyTurn || isSubmitting || !cleanInput) return;
     setIsSubmitting(true);
-    onSubmit(word);
-    setTypedWord(''); // Clear the input field immediately on submit!
+    onSubmit(cleanInput);
   };
 
-  // HP rendering helper
-  const renderHearts = (playerId) => {
-    const playerHp = hp[playerId] !== undefined ? hp[playerId] : 3;
-    const hearts = [];
-    for (let i = 0; i < 3; i++) {
-      hearts.push(
-        <span 
-          key={i} 
-          className={`${styles.heart} ${i < playerHp ? styles.activeHeart : styles.lostHeart}`}
-        >
-          ❤️
-        </span>
-      );
-    }
-    return <div className={styles.heartsRow}>{hearts}</div>;
-  };
+  const upperWord = (currentWord || '').toUpperCase();
+  const prefixPart = upperWord.slice(0, -1);
+  const lastChar = upperWord.slice(-1);
+
+  const historyItems =
+    wordHistory.length > 0
+      ? wordHistory
+      : wordList.map((w) => ({ word: w, by: null }));
 
   return (
-    <div className={styles.container}>
-      {/* Top Header */}
-      <div className={styles.header}>
-        <button className={styles.btnLeave} onClick={onLeave}>Thoát</button>
-        <div className={styles.titleArea}>
-          <h2>Nối Từ Tiếng Anh</h2>
-          <p>Nhanh mắt nhanh tay - Sát cánh gõ từ!</p>
-        </div>
-        <div className={styles.timerWrapper}>
-          <Timer timerInfo={timerInfo} turnDuration={10000} />
-        </div>
-      </div>
-
-      {/* Main Players VS Area */}
-      <div className={styles.playersArea}>
-        {/* Me Card */}
-        <div className={`${styles.playerCard} ${isMyTurn ? styles.activeCard : ''}`}>
-          <div className={styles.avatar} style={{ backgroundColor: me.avatar?.color || '#FF7A00' }}>
-            {me.avatar?.emoji || '🦊'}
+    <GameShell
+      title="Nối Từ Tiếng Anh"
+      roomId={roomId}
+      mePlayer={mePlayer}
+      oppPlayer={oppPlayer}
+      socketId={socketId}
+      chatMsgs={chatMsgs}
+      onChat={onChat}
+      onLeave={onLeave}
+      onForfeit={onForfeit}
+      headerCenter={<Timer timerInfo={timerInfo} turnDuration={turnDuration} />}
+    >
+      <div className={styles.arena}>
+        {/* Players & HP Strip */}
+        <div className={styles.playersRow}>
+          <div
+            className={`${styles.playerCard} ${isMyTurn ? styles.activeMe : ''} ${
+              damagedEvent?.playerId === socketId ? styles.hurtShake : ''
+            }`}
+          >
+            <span className={styles.avatar} style={{ background: meAv.color }} aria-hidden="true">
+              {meAv.emoji}
+            </span>
+            <div className={styles.pMeta}>
+              <span className={styles.pName}>{mePlayer?.name || 'Bạn'} (Bạn)</span>
+              <div className={styles.hearts} aria-label={`${myHp} trên ${maxHp} máu`}>
+                {renderHearts(myHp, maxHp)}
+              </div>
+            </div>
+            {isMyTurn && <span className={styles.turnDotMe}>Lượt bạn</span>}
           </div>
-          <div className={styles.name}>{me.name} (Bạn)</div>
-          {renderHearts(me.id)}
-          {isMyTurn && <div className={styles.turnBadge}>Đến lượt bạn!</div>}
-        </div>
 
-        <div className={styles.vsDivider}>VS</div>
-
-        {/* Opp Card */}
-        <div className={`${styles.playerCard} ${!isMyTurn ? styles.activeCard : ''}`}>
-          <div className={styles.avatar} style={{ backgroundColor: opp.avatar?.color || '#4E5D6C' }}>
-            {opp.avatar?.emoji || '🐼'}
+          <div
+            className={`${styles.playerCard} ${!isMyTurn ? styles.activeOpp : ''} ${
+              oppPlayer && damagedEvent?.playerId === oppPlayer.id ? styles.hurtShake : ''
+            }`}
+          >
+            <span className={styles.avatar} style={{ background: oppAv.color }} aria-hidden="true">
+              {oppAv.emoji}
+            </span>
+            <div className={styles.pMeta}>
+              <span className={styles.pName}>{oppPlayer?.name || 'Đối thủ'}</span>
+              <div className={styles.hearts} aria-label={`Đối thủ còn ${oppHp} trên ${maxHp} máu`}>
+                {renderHearts(oppHp, maxHp)}
+              </div>
+            </div>
+            {!isMyTurn && <span className={styles.turnDotOpp}>Đang gõ...</span>}
           </div>
-          <div className={styles.name}>{opp?.name || 'Đối thủ'}</div>
-          {renderHearts(opp.id)}
-          {!isMyTurn && <div className={styles.turnBadge}>Đối thủ nghĩ...</div>}
         </div>
-      </div>
 
-      {/* Play Area */}
-      <div className={styles.playArea}>
-        {/* Starter/Current Word Display */}
-        <div className={styles.wordDisplayBox}>
-          <div className={styles.displayLabel}>Từ hiện tại:</div>
-          <div className={styles.wordBubble}>
-            {currentWord ? (
+        {/* Center Word Stage */}
+        <div className={styles.stageCard}>
+          <div className={styles.stageTop}>
+            <span className={styles.stageLabel}>Từ hiện tại</span>
+            <span className={`${styles.chainCount} tabular-nums`}>
+              Chuỗi: {wordList.length} từ
+            </span>
+          </div>
+
+          <div className={styles.wordDisplay} aria-live="polite">
+            <span className={styles.wordPrefix}>{prefixPart}</span>
+            <span className={styles.wordEndBadge}>{lastChar}</span>
+          </div>
+
+          <p className={styles.promptLine}>
+            {isMyTurn ? (
               <>
-                <span className={styles.wordBody}>{currentWord.slice(0, -1)}</span>
-                <span className={styles.wordTargetLetter}>{currentWord.slice(-1).toUpperCase()}</span>
+                Nhập từ tiếng Anh (≥ 3 chữ) bắt đầu bằng{' '}
+                <strong className={styles.reqInline}>{req.toUpperCase()}</strong>
               </>
             ) : (
-              <span className={styles.placeholder}>Đang đợi từ...</span>
+              <>
+                Đang chờ <strong>{oppPlayer?.name || 'đối thủ'}</strong> nối chữ{' '}
+                <strong className={styles.reqInline}>{req.toUpperCase()}</strong>...
+              </>
             )}
-          </div>
-          <p className={styles.hintText}>
-            Từ tiếp theo phải bắt đầu bằng chữ:{' '}
-            <span className={styles.targetLetterHighlight}>
-              {requiredLetter ? requiredLetter.toUpperCase() : '?'}
-            </span>
           </p>
-        </div>
 
-        {/* Input/Submit Form */}
-        <form onSubmit={handleSubmit} className={`${styles.form} ${shake ? styles.shake : ''}`}>
-          <input
-            ref={inputRef}
-            type="text"
-            className={styles.wordInput}
-            placeholder={isMyTurn ? (isSubmitting ? "Đang xác thực..." : `Nhập từ bắt đầu bằng "${requiredLetter?.toUpperCase() || ''}"...`) : "Đợi đối thủ..."}
-            value={typedWord}
-            onChange={(e) => setTypedWord(e.target.value)}
-            disabled={!isMyTurn || isSubmitting}
-            autoComplete="off"
-            autoCorrect="off"
-            autoCapitalize="none"
-            spellCheck="false"
-          />
-          <button 
-            type="submit" 
-            className={styles.btnSubmit}
-            disabled={!isMyTurn || !typedWord.trim() || isSubmitting}
-          >
-            {isSubmitting ? "Gửi..." : "Gửi"}
-          </button>
-        </form>
-
-        {/* Validation / Status messages */}
-        <div className={styles.messageContainer}>
-          {submitResult?.correct === false && (
-            <p className={styles.errorMsg}>❌ {submitResult.reason || 'Từ không hợp lệ!'}</p>
-          )}
-          {showSuccess && (
-            <p className={styles.successMsg}>✓ Chính xác! Chuyển lượt.</p>
-          )}
-        </div>
-
-        {/* Word History */}
-        <div className={styles.historyBox}>
-          <div className={styles.historyLabel}>Lịch sử từ vựng ({wordList.length}):</div>
-          <div className={styles.historyList}>
-            {wordList.map((w, idx) => (
-              <span key={idx} className={styles.historyWordBadge}>
-                {w}
+          {/* Word Input Form */}
+          <form className={styles.inputRow} onSubmit={handleSubmit}>
+            <div className={styles.inputWrap}>
+              <span className={styles.prefixChip} aria-hidden="true">
+                {req.toUpperCase()}
               </span>
-            ))}
+              <input
+                ref={inputRef}
+                type="text"
+                className={styles.wordInput}
+                value={typedWord}
+                onChange={(e) => setTypedWord(e.target.value.replace(/[^a-zA-Z]/g, ''))}
+                placeholder={isMyTurn ? `Gõ từ bắt đầu bằng "${req.toUpperCase()}"...` : 'Chờ tới lượt...'}
+                disabled={!isMyTurn || isSubmitting}
+                autoComplete="off"
+                autoCorrect="off"
+                spellCheck={false}
+                maxLength={32}
+                aria-label="Nhập từ tiếng Anh nối tiếp"
+              />
+            </div>
+
+            <button
+              type="submit"
+              className={styles.submitBtn}
+              disabled={!isMyTurn || isSubmitting || !cleanInput}
+            >
+              {isSubmitting ? '...' : 'Gửi'}
+            </button>
+          </form>
+
+          {/* Instant Client Hint or Server Error */}
+          {submitResult && submitResult.correct === false ? (
+            <div className={styles.errorBanner} role="alert">
+              {submitResult.reason}
+            </div>
+          ) : isMyTurn && clientValidHint ? (
+            <div className={styles.hintBanner}>{clientValidHint}</div>
+          ) : isMyTurn && startsOk && lenOk && !alreadyUsed ? (
+            <div className={styles.readyHint}>Khớp chữ đầu — nhấn Enter để gửi</div>
+          ) : null}
+
+          {/* Auto-scrolling Word History */}
+          <div className={styles.historySection}>
+            <span className={styles.historyTitle}>Lịch sử chuỗi từ</span>
+            <div className={styles.historyList}>
+              {historyItems.map((entry, idx) => {
+                const cls =
+                  entry.by === socketId
+                    ? styles.chipMe
+                    : entry.by
+                      ? styles.chipOpp
+                      : styles.chipStarter;
+                return (
+                  <span key={`${entry.word}_${idx}`} className={`${styles.historyChip} ${cls}`}>
+                    {entry.word.toUpperCase()}
+                  </span>
+                );
+              })}
+              <span ref={historyEndRef} />
+            </div>
           </div>
         </div>
       </div>
-    </div>
+    </GameShell>
   );
 }
