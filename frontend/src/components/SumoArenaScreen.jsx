@@ -5,6 +5,7 @@ import { socket } from '../socket';
 import { SumoScene } from '../three/sumoScene';
 import { sfx } from '../utils/sfx';
 import { SumoPredictor } from '../utils/sumoPredictor';
+import { isUiFocused } from '../utils/uiFocus';
 import GameShell from './GameShell';
 import styles from './SumoArenaScreen.module.css';
 
@@ -24,18 +25,6 @@ const MOVE_KEYS = {
   ArrowDown: ['y', 1],
 };
 const DASH_KEYS = new Set(['Space', 'ShiftLeft', 'ShiftRight']);
-
-// True when a key press belongs to the chat box or an open dialog instead of the arena
-function isUiFocused() {
-  const el = document.activeElement;
-  if (!el) return false;
-  return (
-    el.tagName === 'INPUT' ||
-    el.tagName === 'TEXTAREA' ||
-    el.isContentEditable ||
-    Boolean(document.querySelector('[role="dialog"]'))
-  );
-}
 
 function detectTouch() {
   return (

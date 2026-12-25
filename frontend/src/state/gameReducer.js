@@ -54,6 +54,7 @@ export const initialWcState = () => ({
   submitResult: null, // { id, correct, reason? }
   damagedEvent: null, // { id, playerId, reason }
   turnDuration: DEFAULT_SETTINGS.word_chain.turnMs,
+  syncToken: 0, // Changes after a reconnect or a new match so the input form unlocks
 });
 
 export const initialEwbState = () => ({
@@ -65,11 +66,13 @@ export const initialEwbState = () => ({
   firstLetter: '',
   lastLetter: '',
   lettersSubmitted: {},
+  myLetter: '', // My letter restored after F5 during the setting phase
   scores: {},
   minLength: DEFAULT_SETTINGS.english_word_builder.minLength,
   submitResult: null, // { id, correct, reason? }
   skipState: null,
   roundEndResult: null,
+  syncToken: 0, // Changes after a reconnect or a new match so the input form unlocks
 });
 
 export const initialTankState = () => ({
@@ -78,7 +81,7 @@ export const initialTankState = () => ({
   teamMap: null,
   scores: {},
   eliminated: {},
-  phase: 'fighting',
+  phase: 'fighting', // 'fighting' | 'round_end' | 'game_over'
   maze: null,
   initialTanks: {},
   initialBullets: [],
@@ -681,6 +684,7 @@ export function gameReducer(state, action) {
             ...initialEwbState(),
             targetScore: p.targetScore || state.settings.english_word_builder.targetScore,
             minLength: p.settings?.minLength ?? state.settings.english_word_builder.minLength,
+            syncToken: state.ewb.syncToken + 1,
           },
         };
       }
@@ -734,6 +738,13 @@ export function gameReducer(state, action) {
         pendingAction: null,
         joinError: '',
         reconnectingPlayers: restoredReconnecting,
+        // Anything below may have changed while this page was offline
+        showCountdown: false,
+        countdownInfo: null,
+        modal: null,
+        reviewingBoard: false,
+        rematchStatus: null,
+        lobbyStatus: null,
       };
 
       if (snap.status === 'waiting') {
@@ -741,7 +752,7 @@ export function gameReducer(state, action) {
       } else if (snap.status === 'lobby') {
         next.screen = 'lobby';
         next.rulesGameType = null;
-      } else if (snap.status === 'rules_ready') {
+      } else if (snap.status === 'rules_ready' || snap.status === 'countdown') {
         next.screen = 'rules_ready';
         next.rulesGameType = snap.selectedGame;
       } else if ((snap.status === 'playing' || snap.status === 'finished') && snap.selectedGame) {
@@ -798,6 +809,7 @@ export function gameReducer(state, action) {
             wordList: gs.wordList,
             wordHistory: gs.wordHistory || [],
             turnDuration: gs.turnDuration,
+            syncToken: state.wc.syncToken + 1,
           };
         } else if (gs && snap.selectedGame === GAME_TYPES.ENGLISH_WORD_BUILDER) {
           next.ewb = {
@@ -810,9 +822,11 @@ export function gameReducer(state, action) {
             firstLetter: gs.firstLetter,
             lastLetter: gs.lastLetter,
             lettersSubmitted: gs.lettersSubmitted || {},
+            myLetter: gs.myLetter || '',
             scores: gs.scores || {},
             minLength: gs.minLength ?? 3,
             skipState: gs.skipState || null,
+            syncToken: state.ewb.syncToken + 1,
           };
         } else if (gs && snap.selectedGame === GAME_TYPES.RICOCHET_TANKS) {
           next.tank = {
@@ -877,10 +891,6 @@ export function gameReducer(state, action) {
             (n) => `${n} muốn về Sảnh chọn game khác`,
             () => 'Đang đợi người chơi khác đồng ý về Sảnh'
           );
-        } else {
-          next.modal = null;
-          next.rematchStatus = null;
-          next.lobbyStatus = null;
         }
       }
       return next;
@@ -1084,6 +1094,7 @@ export function gameReducer(state, action) {
           firstLetter: '',
           lastLetter: '',
           lettersSubmitted: {},
+          myLetter: '',
           scores: action.payload.scores || state.ewb.scores,
           minLength: action.payload.minLength ?? state.ewb.minLength,
           submitResult: null,
@@ -1199,6 +1210,18 @@ export function gameReducer(state, action) {
         },
       };
     }
+
+    case 'TANK_OVER_MARK':
+      return {
+        ...state,
+        timerInfo: null,
+        players: action.payload.players || state.players,
+        tank: {
+          ...state.tank,
+          phase: 'game_over',
+          scores: action.payload.scores || state.tank.scores,
+        },
+      };
 
     // ── Sumo Arena (30Hz state goes straight to the 3D screen, not through React) ──
     case 'SUMO_ROUND_STARTED':

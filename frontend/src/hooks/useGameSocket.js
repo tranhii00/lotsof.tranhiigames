@@ -354,8 +354,9 @@ export function useGameSocket() {
       else sfx.playBuzzer();
     });
 
-    socket.on(EVENTS.TANK_GAME_OVER, ({ winnerId, winnerTeam, winnerName, scores, teamMap, reason, players }) => {
-      if (players) dispatch({ type: 'UPDATE_PLAYERS', players });
+    socket.on(EVENTS.TANK_GAME_OVER, (payload) => {
+      const { winnerId, winnerTeam, winnerName, scores, teamMap, reason } = payload;
+      dispatch({ type: 'TANK_OVER_MARK', payload });
       dispatch({ type: 'TURN_TIMER', payload: null });
 
       const isTeam = Boolean(teamMap && (winnerTeam || scores?.A !== undefined));
@@ -443,10 +444,12 @@ export function useGameSocket() {
       dispatch({ type: 'TURN_TIMER', payload: null });
       const msg =
         payload?.reason === 'timeout'
-          ? 'Đối thủ mất kết nối quá 25 giây nên phòng đã đóng.'
+          ? 'Đối thủ mất kết nối quá lâu nên phòng đã đóng.'
           : payload?.reason === 'self_timeout'
-            ? 'Không thể khôi phục kết nối đến phòng chơi.'
-            : 'Đối thủ đã rời khỏi phòng.';
+            ? 'Bạn mất kết nối quá lâu hoặc phòng đã đóng. Hãy tạo phòng mới để chơi tiếp.'
+            : payload?.reason === 'replaced'
+              ? 'Bạn đang chơi phòng này ở một tab khác. Hãy chơi tiếp ở tab đó.'
+              : 'Đối thủ đã rời khỏi phòng.';
       dispatch({
         type: 'SET_MODAL',
         modal: { title: 'Phòng đã đóng', msg, type: 'info', roomClosed: true },

@@ -15,6 +15,7 @@ import {
 } from '../../shared/tankGeometry.js';
 import { socket } from '../socket';
 import { sfx } from '../utils/sfx';
+import { isUiFocused } from '../utils/uiFocus';
 import GameShell from './GameShell';
 import styles from './RicochetTanksScreen.module.css';
 
@@ -113,12 +114,6 @@ function angleDiff(a, b) {
   while (d > Math.PI) d -= Math.PI * 2;
   while (d < -Math.PI) d += Math.PI * 2;
   return Math.abs(d);
-}
-
-function isTypingElement(el) {
-  if (!el) return false;
-  const tag = el.tagName;
-  return tag === 'INPUT' || tag === 'TEXTAREA' || el.isContentEditable;
 }
 
 export default function RicochetTanksScreen({
@@ -664,6 +659,19 @@ export default function RicochetTanksScreen({
     onFireRef.current(aimAngle);
   };
 
+  // The gamepad can disappear under a finger, in which case no pointerup ever arrives
+  const releaseGamepad = () => {
+    const inp = inputRef.current;
+    const idle = { active: false, pointerId: null, x: 0, y: 0, ox: 0, oy: 0, maxR: 34 };
+    inp.joyMove = { ...idle };
+    inp.joyAim = { ...idle };
+    inp.fireHeldPointers.clear();
+    setFirePressed({ left: false, right: false });
+    setMoveKnobDom(0, 0, false);
+    setAimKnobDom(0, 0, false);
+    if (phaseRef.current === 'fighting') flushMoveInputNow();
+  };
+
   // Keyboard bindings (8-way WASD / Arrows with per-axis Last-Input-Priority + Unikey-safe e.code)
   useEffect(() => {
     const removeFromStack = (arr, code) => {
@@ -687,7 +695,7 @@ export default function RicochetTanksScreen({
     };
 
     const onKeyDown = (e) => {
-      if (isTypingElement(document.activeElement)) return;
+      if (isUiFocused()) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
 
       const moveCode = resolveMoveKeyCode(e);
@@ -701,6 +709,8 @@ export default function RicochetTanksScreen({
         if (phaseRef.current === 'fighting') flushMoveInputNow();
       } else if (e.code === 'Space') {
         e.preventDefault();
+        // Space must shoot, not re-click the header button that was used last
+        if (document.activeElement?.tagName === 'BUTTON') document.activeElement.blur();
         if (!e.repeat && phaseRef.current === 'fighting') {
           triggerLocalFire(inputRef.current.localAim);
         }
@@ -718,7 +728,9 @@ export default function RicochetTanksScreen({
     };
 
     const onVisibilityChange = () => {
-      if (document.hidden) clearAllInputs();
+      if (!document.hidden) return;
+      clearAllInputs();
+      releaseGamepad();
     };
 
     window.addEventListener('keydown', onKeyDown);
@@ -1509,7 +1521,7 @@ export default function RicochetTanksScreen({
       onChat={onChat}
       onForfeit={onForfeit}
       onLeave={onLeave}
-      canForfeit={!tank.eliminated?.[socketId]}
+      canForfeit={!tank.eliminated?.[socketId] && tank.phase !== 'game_over'}
       compactLandscape
     >
       <div className={`${styles.wrap} ${touchUiVisible ? styles.wrapTouch : ''}`}>
@@ -1529,6 +1541,7 @@ export default function RicochetTanksScreen({
               className={`${styles.touchToggleBtn} ${touchUiVisible ? styles.touchToggleOn : ''}`}
               onClick={() => {
                 manualTouchToggleRef.current = true;
+                releaseGamepad();
                 setTouchUiVisible((v) => !v);
               }}
               title="Bật/tắt chế độ Tay cầm cảm ứng 2 bên"

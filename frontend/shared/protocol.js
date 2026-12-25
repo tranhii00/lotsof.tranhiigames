@@ -3,6 +3,8 @@
 export const BOARD_SIZE = 15;
 export const MAX_PLAYERS = 4;
 export const RECONNECT_GRACE_MS = 25_000;
+// A host alone in the room usually left the browser to send the invite link, so keep the room much longer
+export const WAITING_GRACE_MS = 5 * 60_000;
 export const COUNTDOWN_MS = 2_400;
 
 export const PLAYER_COLORS = ['#22d3ee', '#fb7185', '#f59e0b', '#10b981'];

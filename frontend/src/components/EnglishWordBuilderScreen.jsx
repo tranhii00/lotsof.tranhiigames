@@ -35,6 +35,8 @@ export default function EnglishWordBuilderScreen({
     submitResult,
     skipState,
     roundEndResult,
+    myLetter = '',
+    syncToken,
   } = ewb;
 
   const [typedWord, setTypedWord] = useState('');
@@ -57,6 +59,12 @@ export default function EnglishWordBuilderScreen({
       setTimeout(() => wordInputRef.current?.focus(), 60);
     }
   }, [round, phase]);
+
+  // Reconnect or new match: a word sent while offline never gets an answer, and F5 forgets my letter
+  useEffect(() => {
+    setIsSubmitting(false);
+    setMyPickedLetter(myLetter.toUpperCase());
+  }, [syncToken, myLetter]);
 
   // Release submit lock on every server word result & select text on error so player fixes quickly
   useEffect(() => {

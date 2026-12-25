@@ -40,6 +40,7 @@ export default function WordChainScreen({
     submitResult,
     damagedEvent,
     turnDuration,
+    syncToken,
   } = wc;
 
   const [typedWord, setTypedWord] = useState('');
@@ -61,6 +62,11 @@ export default function WordChainScreen({
       setTimeout(() => inputRef.current?.focus(), 40);
     }
   }, [currentWord, activePlayerId, isMyTurn]);
+
+  // A word sent while the connection dropped never gets an answer, so unlock the form after reconnecting
+  useEffect(() => {
+    setIsSubmitting(false);
+  }, [syncToken]);
 
   // On validation error: DO NOT wipe user's typed text — select it so they can fix 1 letter fast!
   useEffect(() => {

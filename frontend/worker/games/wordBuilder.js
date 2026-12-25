@@ -140,6 +140,8 @@ export async function endEwbRound(ctx, room, winnerId, reason, correctWord = nul
       minLength: gs.settings?.minLength ?? 2,
       excludeWords: gs.usedWords,
     });
+    // Someone may have forfeited, left or started a rematch while the dictionary was loading
+    if (ctx.loadRoom() !== room || room.status !== 'playing' || room.gameState !== gs) return;
   }
 
   ctx.broadcast(EVENTS.EWB_ROUND_END, {
@@ -335,7 +337,7 @@ export async function handleWordBuilderAlarm(ctx, room, meta) {
   }
 
   if (meta.type === 'ewb_next_round') {
-    if (room.status !== 'playing') return true;
+    if (room.status !== 'playing' || gs.phase !== 'round_end' || gs.round !== meta.round) return true;
     await startEwbRound(ctx, room);
     return true;
   }

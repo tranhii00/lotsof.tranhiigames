@@ -7,6 +7,7 @@ import {
   GAME_TYPES,
   MAX_PLAYERS,
   RECONNECT_GRACE_MS,
+  WAITING_GRACE_MS,
 } from '../shared/protocol.js';
 import {
   sanitizeSettings,
@@ -328,6 +329,7 @@ export class GameRoom extends DurableObject {
         firstLetter: gs.phase === 'setting' ? '' : gs.firstLetter || '',
         lastLetter: gs.phase === 'setting' ? '' : gs.lastLetter || '',
         lettersSubmitted: gs.lettersSubmitted,
+        myLetter: (clientId === gs.firstLetterPlayerId ? gs.firstLetter : gs.lastLetter) || '',
         scores: gs.scores,
         minLength: gs.settings?.minLength ?? 2,
         skipState,
@@ -552,7 +554,7 @@ export class GameRoom extends DurableObject {
     if (remainingPlayers.length < 2) {
       const msgText =
         reason === 'timeout'
-          ? `${leavingPlayer.name} không kết nối lại sau 25 giây.`
+          ? `${leavingPlayer.name} không kết nối lại kịp.`
           : `${leavingPlayer.name} đã rời phòng.`;
       this.broadcast(EVENTS.OPPONENT_DISCONNECTED, { reason, clientId: leavingId }, leavingId);
       this.broadcast(EVENTS.SYSTEM_MSG, this.sysMsg(msgText), leavingId);
@@ -564,7 +566,7 @@ export class GameRoom extends DurableObject {
     const hostId = this.getHostId(room);
     const leaveMsg =
       reason === 'timeout'
-        ? `${leavingPlayer.name} không kết nối lại sau 25 giây và đã bị loại khỏi phòng.`
+        ? `${leavingPlayer.name} không kết nối lại kịp và đã bị loại khỏi phòng.`
         : `${leavingPlayer.name} đã rời phòng.`;
 
     this.saveRoom(room);
@@ -677,7 +679,8 @@ export class GameRoom extends DurableObject {
       return;
     }
 
-    const { event, payload = {} } = parsed || {};
+    const event = parsed?.event;
+    const payload = parsed?.payload ?? {};
     if (event === EVENTS.PING) {
       this.sendWs(ws, EVENTS.PONG, { clientTime: payload?.t ?? null, serverTime: Date.now() });
       return;
@@ -806,6 +809,13 @@ export class GameRoom extends DurableObject {
           clientId
         );
       }
+      for (const [pid, deadline] of Object.entries(room.disconnectedPlayers || {})) {
+        this.sendTo(clientId, EVENTS.OPPONENT_RECONNECTING, {
+          clientId: pid,
+          playerName: room.players[pid]?.name,
+          timeoutMs: Math.max(0, deadline - Date.now()),
+        });
+      }
       const totalNow = Object.keys(room.players).length;
       this.broadcast(
         EVENTS.SYSTEM_MSG,
@@ -839,6 +849,13 @@ export class GameRoom extends DurableObject {
       if (room.disconnectedPlayers) delete room.disconnectedPlayers[clientId];
       await this.clearNamedTimer(`reconnect:${clientId}`);
       this.saveRoom(room);
+
+      // The returning page starts with no key held, so the tank must not keep its old steering
+      const tank = this.tankRuntime?.tanks[clientId];
+      if (tank) {
+        tank.mx = 0;
+        tank.my = 0;
+      }
 
       this.sendWs(ws, EVENTS.ROOM_STATE_SYNC, this.buildClientSnapshot(room, clientId));
       await this.restoreLostActionRound(room);
@@ -1047,12 +1064,13 @@ export class GameRoom extends DurableObject {
     }
 
     if (event === EVENTS.CANCEL_ROOM) {
-      await this.cleanupRoom();
+      // A guest may have joined just before the host pressed cancel: they need to be told
+      await this.removePlayerFromRoom(room, clientId, 'left');
       ws.close(1000, 'cancelled_room');
     }
   }
 
-  // ── WebSocket Disconnect with 25s Grace Window ─────────────────
+  // ── WebSocket Disconnect with Grace Window ─────────────────
   async handleUnexpectedDisconnect(ws) {
     const att = ws.deserializeAttachment();
     if (!att) return;
@@ -1068,17 +1086,18 @@ export class GameRoom extends DurableObject {
     });
     if (hasNewerSocket) return;
 
-    // Start 25s grace period instead of instantly destroying the room!
-    room.disconnectedPlayers = { ...(room.disconnectedPlayers || {}), [clientId]: Date.now() + RECONNECT_GRACE_MS };
+    // Start a grace period instead of instantly destroying the room!
+    const graceMs = room.status === 'waiting' ? WAITING_GRACE_MS : RECONNECT_GRACE_MS;
+    room.disconnectedPlayers = { ...(room.disconnectedPlayers || {}), [clientId]: Date.now() + graceMs };
     this.saveRoom(room);
 
     const playerName = room.players[clientId].name;
     this.broadcast(
       EVENTS.OPPONENT_RECONNECTING,
-      { clientId, playerName, timeoutMs: RECONNECT_GRACE_MS },
+      { clientId, playerName, timeoutMs: graceMs },
       clientId
     );
-    await this.scheduleNamedTimer(`reconnect:${clientId}`, RECONNECT_GRACE_MS, { clientId });
+    await this.scheduleNamedTimer(`reconnect:${clientId}`, graceMs, { clientId });
   }
 
   async webSocketClose(ws, code, reason) {

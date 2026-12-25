@@ -2,6 +2,7 @@ import { EVENTS } from './constants';
 
 const CLIENT_ID_KEY = 'cf_game_client_id';
 const SESSION_KEY = 'cf_game_session';
+const MAX_UNANSWERED_PINGS = 4; // One ping every 4s: about 16s of silence means the connection is dead
 
 function hasInviteRoomParam() {
   try {
@@ -215,6 +216,12 @@ class CloudflareGameSocket {
     return this;
   }
 
+  _endSession(reason) {
+    this.clearSavedSession();
+    this._trigger('reconnect'); // Clears the "reconnecting" banner
+    this._trigger(EVENTS.OPPONENT_DISCONNECTED, { reason });
+  }
+
   _scheduleRoomReconnect() {
     if (!this.activeSession) {
       this._checkHealth(true);
@@ -257,13 +264,18 @@ class CloudflareGameSocket {
       // Heartbeat + fast initial RTT calibration using monotonic performance.now()
       this.pendingPings.clear();
       const sendPing = () => {
+        if (this.ws !== ws) return;
+        if (this.pendingPings.size >= MAX_UNANSWERED_PINGS) {
+          // Switching Wi-Fi/4G can leave a socket "open" that never delivers anything again
+          clearInterval(this.heartbeatTimer);
+          this.ws = null;
+          ws.close();
+          this._scheduleRoomReconnect();
+          return;
+        }
         if (ws.readyState === WebSocket.OPEN) {
           const clientTime = Date.now();
           this.pendingPings.set(clientTime, performance.now());
-          if (this.pendingPings.size > 16) {
-            const oldestKey = this.pendingPings.keys().next().value;
-            this.pendingPings.delete(oldestKey);
-          }
           ws.send(JSON.stringify({ event: EVENTS.PING, payload: { t: clientTime } }));
         }
       };
@@ -323,6 +335,11 @@ class CloudflareGameSocket {
           this.clearSavedSession();
           return;
         }
+        if (this.activeSession) {
+          // Dropped mid-game and the room is gone: say so instead of showing "reconnecting" forever
+          this._endSession('self_timeout');
+          return;
+        }
       } else if (msg.event === EVENTS.OPPONENT_DISCONNECTED) {
         this.intentionalClose = true;
         this.clearSavedSession();
@@ -331,13 +348,16 @@ class CloudflareGameSocket {
       this._trigger(msg.event, msg.payload);
     });
 
-    ws.addEventListener('close', () => {
+    ws.addEventListener('close', (evt) => {
       if (this.ws !== ws) return;
       clearInterval(this.heartbeatTimer);
       this.heartbeatTimer = null;
       this.ws = null;
 
-      if (!this.intentionalClose && this.activeSession) {
+      if (evt.reason === 'replaced') {
+        // The same player opened the room in another tab; fighting over the seat would drop both forever
+        this._endSession('replaced');
+      } else if (!this.intentionalClose && this.activeSession) {
         this._scheduleRoomReconnect();
       } else if (!this.intentionalClose) {
         this._trigger('disconnect');

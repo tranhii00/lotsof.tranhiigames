@@ -786,6 +786,14 @@ function runTankTick(ctx) {
     return;
   }
 
+  // Someone who lost connection stops driving instead of running off with their last input
+  for (const id of Object.keys(room.disconnectedPlayers || {})) {
+    if (rt.tanks[id]) {
+      rt.tanks[id].mx = 0;
+      rt.tanks[id].my = 0;
+    }
+  }
+
   const now = Date.now();
   const dtSec = Math.min(0.1, Math.max(0.001, (now - rt.lastTickAt) / 1000));
   rt.lastTickAt = now;
