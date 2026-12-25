@@ -202,6 +202,11 @@
   align-items: start;
 }
 
+/* For pitches that are much wider than high */
+.wideStage {
+  max-width: 1760px;
+}
+
 .stage {
   min-width: 0;
   width: 100%;
@@ -452,6 +457,13 @@
   }
 }
 
+/* Two players: buttons, session score, chat and sound need the whole row */
+@media (max-width: 720px) {
+  .topBarWithForfeit .roomTag {
+    display: none;
+  }
+}
+
 @media (max-width: 640px) {
   .topBar {
     padding: 8px 10px;
@@ -559,6 +571,13 @@
   .topBarWithForfeit .centerGroup {
     grid-area: center;
     padding-top: 2px;
+  }
+}
+
+/* Smallest phones: the match has its own score, the session score is in the result dialog */
+@media (max-width: 350px) {
+  .topBarWithForfeit .sessionScore {
+    display: none;
   }
 }
 

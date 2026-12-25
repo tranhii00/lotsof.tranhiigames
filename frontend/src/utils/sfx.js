@@ -433,6 +433,66 @@ class SoundEngine {
     this._sweep('sine', 110, 42, 0.26, 0.15);
   }
 
+  playBallKick(power = 13) {
+    const k = Math.min(1, power / 18);
+    this._sweep('sine', 210, 62, 0.3 + 0.2 * k, 0.11);
+    this._noise(2200, 420, 0.16 + 0.14 * k, 0.06);
+  }
+
+  playBallHead() {
+    this._sweep('triangle', 420, 190, 0.2, 0.08);
+  }
+
+  playBallBounce(power = 6) {
+    this._sweep('sine', 170, 80, Math.min(0.24, power * 0.02), 0.08);
+  }
+
+  playBallPost() {
+    this._sweep('triangle', 1180, 1090, 0.2, 0.4);
+    this._sweep('sine', 2360, 2200, 0.09, 0.28);
+  }
+
+  playWhistle(long = false) {
+    const blow = (at, dur) => {
+      this._sweep('square', 2350, 2480, 0.05, dur, at);
+      this._sweep('sine', 2290, 2420, 0.09, dur, at);
+    };
+    blow(0, long ? 0.22 : 0.3);
+    if (long) {
+      blow(0.28, 0.22);
+      blow(0.56, 0.7);
+    }
+  }
+
+  playCrowd() {
+    this._noise(900, 1500, 0.3, 1.5);
+    this._noise(1500, 700, 0.16, 2, 0.15);
+  }
+
+  playSoccerSkill(kind) {
+    if (kind === 'fire') {
+      this._noise(700, 3200, 0.3, 0.4);
+      this._sweep('sawtooth', 120, 420, 0.1, 0.35);
+    } else if (kind === 'ice') {
+      [1900, 2400, 3000].forEach((f, i) => this._sweep('triangle', f, f * 0.7, 0.12, 0.22, i * 0.05));
+    } else if (kind === 'giant') {
+      this._sweep('sawtooth', 70, 230, 0.2, 0.45);
+    } else if (kind === 'blink') {
+      this._sweep('square', 300, 2400, 0.08, 0.14);
+      this._sweep('sine', 2400, 500, 0.12, 0.2, 0.1);
+    } else if (kind === 'magnet') {
+      [0, 0.12, 0.24].forEach((t) => this._sweep('sine', 260, 520, 0.18, 0.12, t));
+    } else {
+      this.playStoneDrop();
+      this._sweep('sine', 90, 60, 0.3, 0.2, 0.1);
+    }
+  }
+
+  playSoccerBlast() {
+    this._noise(3000, 160, 0.42, 0.35);
+    this._sweep('sine', 200, 45, 0.36, 0.3);
+  }
+
   playOthelloPlace() {
     if (!this._canPlay()) return;
     try {

@@ -16,6 +16,7 @@ export default function GameShell({
   onLeave,
   onForfeit,
   canForfeit = true,
+  wideStage = false,
   compactLandscape = false,
   headerCenter = null,
   children,
@@ -125,7 +126,7 @@ export default function GameShell({
       </header>
 
       {/* Main Responsive Arena + Desktop Sidebar Chat */}
-      <div className={styles.workspace}>
+      <div className={`${styles.workspace} ${wideStage ? styles.wideStage : ''}`}>
         <main className={styles.stage}>{children}</main>
 
         <aside className={styles.desktopSidebar} aria-label="Trò chuyện phòng">

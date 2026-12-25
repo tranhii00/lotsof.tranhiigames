@@ -38,6 +38,9 @@ function summarizeSettings(gameType, s) {
   if (gameType === GAME_TYPES.BOMB_ARENA) {
     return `Đích ${s.targetScore}đ • 5 loại đồ`;
   }
+  if (gameType === GAME_TYPES.HEAD_SOCCER) {
+    return `${s.targetScore} bàn • ${s.matchS} giây`;
+  }
   return '';
 }
 
@@ -252,8 +255,8 @@ export default function LobbyScreen({
                 Mời thêm bạn bè vào phòng #{roomId} (tối đa {MAX_PLAYERS} người)
               </div>
               <p className={styles.inviteSub}>
-                Người thứ 3 và 4 có thể vào thẳng Sảnh Chờ này để chơi <strong>Đặt Bom</strong>,{' '}
-                <strong>Sumo Rớt Đài</strong> và <strong>Xe Tăng Nảy Đạn</strong>!
+                Người thứ 3 và 4 có thể vào thẳng Sảnh Chờ này để chơi <strong>Bóng Đá Đầu To</strong>,{' '}
+                <strong>Đặt Bom</strong>, <strong>Sumo Rớt Đài</strong> và <strong>Xe Tăng Nảy Đạn</strong>!
               </p>
               <div className={styles.inviteBtnRow}>
                 <button

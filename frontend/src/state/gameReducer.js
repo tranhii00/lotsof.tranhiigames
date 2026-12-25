@@ -158,10 +158,38 @@ function bombRoundFromPayload(prev, p) {
   };
 }
 
+export const initialSoccerState = () => ({
+  targetScore: DEFAULT_SETTINGS.head_soccer.targetScore,
+  scores: { A: 0, B: 0 },
+  roster: [], // [{ id, team, skill, name, avatar, bot }]
+  goals: {}, // { [playerId]: number }
+  quit: {},
+  theme: 0,
+  phase: 'fighting', // 'fighting' | 'game_over'
+  packed: null, // Match state at the moment of (re)joining; the live one goes straight to the canvas
+  lastGoal: null,
+  syncToken: 0,
+});
+
+function soccerFromPayload(prev, p) {
+  return {
+    ...initialSoccerState(),
+    targetScore: p.targetScore ?? prev.targetScore,
+    scores: p.scores || prev.scores,
+    roster: p.roster || prev.roster,
+    goals: p.goals || {},
+    quit: p.quit || {},
+    theme: p.theme || 0,
+    phase: p.phase || 'fighting',
+    packed: p.state || null,
+    syncToken: prev.syncToken + 1,
+  };
+}
+
 export function createInitialState() {
   return {
     connStatus: 'connecting',
-    screen: 'menu', // 'menu' | 'waiting' | 'lobby' | 'rules_ready' | 'caro' | 'othello' | 'sentence_scramble' | 'word_chain' | 'english_word_builder' | 'ricochet_tanks' | 'sumo_arena' | 'bomb_arena'
+    screen: 'menu', // 'menu' | 'waiting' | 'lobby' | 'rules_ready' | 'caro' | 'othello' | 'sentence_scramble' | 'word_chain' | 'english_word_builder' | 'ricochet_tanks' | 'sumo_arena' | 'bomb_arena' | 'head_soccer'
     roomId: '',
     roomRole: null, // 'host' | 'guest'
     hostId: null,
@@ -175,6 +203,7 @@ export function createInitialState() {
       [GAME_TYPES.RICOCHET_TANKS]: { ...DEFAULT_SETTINGS.ricochet_tanks },
       [GAME_TYPES.SUMO_ARENA]: { ...DEFAULT_SETTINGS.sumo_arena },
       [GAME_TYPES.BOMB_ARENA]: { ...DEFAULT_SETTINGS.bomb_arena },
+      [GAME_TYPES.HEAD_SOCCER]: { ...DEFAULT_SETTINGS.head_soccer },
     },
     pendingAction: null, // 'create' | 'join' | null
     joinError: '',
@@ -191,6 +220,7 @@ export function createInitialState() {
     tank: initialTankState(),
     sumo: initialSumoState(),
     bomb: initialBombState(),
+    soccer: initialSoccerState(),
     chatMsgs: [],
     modal: null,
     reviewingBoard: false,
@@ -509,6 +539,29 @@ export function buildResultModal({
     };
   }
 
+  if (gameType === GAME_TYPES.HEAD_SOCCER) {
+    const detail = scores ? `${TEAM_LABELS.A} ${scores.A} – ${scores.B} ${TEAM_LABELS.B}` : null;
+    const myTeam = teamMap?.[myId];
+    if (stats?.quit?.[myId]) {
+      return { title: 'Đã đầu hàng', msg: 'Bạn đã đầu hàng trận này.', detail, type: 'lose' };
+    }
+    if (!winnerTeam) {
+      return { title: 'Trận hòa!', msg: 'Đá hết cả hiệp phụ vẫn ngang tài ngang sức.', detail, type: 'draw' };
+    }
+    const won = winnerTeam === myTeam;
+    const isTeam = Object.values(teamMap || {}).filter((t) => t === winnerTeam).length > 1;
+    return {
+      title: won ? (isTeam ? 'Đội bạn thắng!' : 'Chiến thắng!') : 'Thất bại',
+      msg: won
+        ? reason === 'win'
+          ? 'Tiếng còi mãn cuộc vang lên — chiến thắng xứng đáng!'
+          : 'Đối thủ đã bỏ cuộc — chiến thắng thuộc về bạn!'
+        : `${winnerName || TEAM_LABELS[winnerTeam]} đã thắng trận bóng này.`,
+      detail,
+      type: won ? 'win' : 'lose',
+    };
+  }
+
   return {
     title: isWin ? 'Chiến thắng!' : isDraw ? 'Hòa!' : 'Thất bại',
     msg:
@@ -553,6 +606,7 @@ function resetPerMatchSlices(state) {
     tank: initialTankState(),
     sumo: initialSumoState(),
     bomb: initialBombState(),
+    soccer: initialSoccerState(),
   };
 }
 
@@ -785,6 +839,13 @@ export function gameReducer(state, action) {
           },
         };
       }
+      if (p.gameType === GAME_TYPES.HEAD_SOCCER) {
+        return {
+          ...base,
+          screen: GAME_TYPES.HEAD_SOCCER,
+          soccer: { ...initialSoccerState(), targetScore: p.targetScore, syncToken: state.soccer.syncToken + 1 },
+        };
+      }
       return base;
     }
 
@@ -923,6 +984,8 @@ export function gameReducer(state, action) {
           next.sumo = sumoRoundFromPayload(state.sumo, gs);
         } else if (gs && snap.selectedGame === GAME_TYPES.BOMB_ARENA) {
           next.bomb = bombRoundFromPayload(state.bomb, gs);
+        } else if (gs && snap.selectedGame === GAME_TYPES.HEAD_SOCCER) {
+          next.soccer = soccerFromPayload(state.soccer, gs);
         }
 
         if (snap.status === 'finished' && snap.finishedInfo) {
@@ -1352,6 +1415,38 @@ export function gameReducer(state, action) {
           ...state.bomb,
           phase: 'game_over',
           scores: action.payload.scores || state.bomb.scores,
+        },
+      };
+
+    // ── Head Soccer (30Hz state goes straight to the canvas, not through React) ──
+    case 'SOCCER_MATCH':
+      return { ...state, soccer: soccerFromPayload(state.soccer, action.payload || {}) };
+
+    case 'SOCCER_GOAL': {
+      const p = action.payload || {};
+      return {
+        ...state,
+        soccer: {
+          ...state.soccer,
+          scores: p.scores || state.soccer.scores,
+          goals: p.goals || state.soccer.goals,
+          lastGoal: { team: p.team, by: p.by, own: p.own, assist: p.assist, id: p.tick },
+        },
+      };
+    }
+
+    case 'SOCCER_QUIT':
+      return { ...state, soccer: { ...state.soccer, quit: action.payload?.quit || {} } };
+
+    case 'SOCCER_OVER_MARK':
+      return {
+        ...state,
+        players: action.payload.players || state.players,
+        soccer: {
+          ...state.soccer,
+          phase: 'game_over',
+          winnerTeam: action.payload.winnerTeam,
+          scores: action.payload.scores || state.soccer.scores,
         },
       };
 

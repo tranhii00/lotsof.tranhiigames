@@ -22,6 +22,8 @@ const loadSumoArena = () => import('./components/SumoArenaScreen');
 const SumoArenaScreen = lazy(loadSumoArena);
 const loadBombArena = () => import('./components/BombArenaScreen');
 const BombArenaScreen = lazy(loadBombArena);
+const loadSoccer = () => import('./components/SoccerScreen');
+const SoccerScreen = lazy(loadSoccer);
 
 export default function App() {
   const {
@@ -52,6 +54,7 @@ export default function App() {
     tank,
     sumo,
     bomb,
+    soccer,
     chatMsgs,
     modal,
     reviewingBoard,
@@ -68,6 +71,7 @@ export default function App() {
   useEffect(() => {
     if (rulesGameType === GAME_TYPES.SUMO_ARENA) loadSumoArena().catch(() => {});
     if (rulesGameType === GAME_TYPES.BOMB_ARENA) loadBombArena().catch(() => {});
+    if (rulesGameType === GAME_TYPES.HEAD_SOCCER) loadSoccer().catch(() => {});
   }, [rulesGameType]);
 
   return (
@@ -143,6 +147,7 @@ export default function App() {
           chatMsgs={chatMsgs}
           onToggleReady={actions.toggleReady}
           onUpdateSettings={actions.updateSettings}
+          onPickSoccer={actions.pickSoccer}
           onBackToLobby={actions.cancelGameSelect}
           onChat={actions.sendChat}
           onLeave={actions.leaveRoom}
@@ -288,6 +293,25 @@ export default function App() {
             chatMsgs={chatMsgs}
             onSendInput={actions.sendBombInput}
             onPlaceBomb={actions.placeBomb}
+            onChat={actions.sendChat}
+            onForfeit={actions.forfeitGame}
+            onLeave={actions.leaveRoom}
+          />
+        </Suspense>
+      )}
+
+      {screen === 'head_soccer' && (
+        <Suspense fallback={<div className={styles.loading3d}>Đang tải sân bóng...</div>}>
+          <SoccerScreen
+            roomId={roomId}
+            soccer={soccer}
+            players={players}
+            playersList={playersList}
+            mePlayer={mePlayer}
+            oppPlayer={oppPlayer}
+            socketId={socketId}
+            chatMsgs={chatMsgs}
+            onSendInput={actions.sendSoccerInput}
             onChat={actions.sendChat}
             onForfeit={actions.forfeitGame}
             onLeave={actions.leaveRoom}

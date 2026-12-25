@@ -1,4 +1,5 @@
 import { BOARD_SIZE, BOMB_CONFIG, DEFAULT_SETTINGS, GAME_TYPES, sanitizeAvatar } from '../shared/protocol.js';
+import { ALL_KEYS } from '../shared/soccerRules.js';
 import { clampInput } from '../shared/sumoPhysics.js';
 
 function err(msg) {
@@ -80,6 +81,10 @@ export function sanitizeSettings(gameType, incoming = {}) {
     if (['ffa', '2v2'].includes(incoming.teamMode)) base.teamMode = incoming.teamMode;
   } else if (gameType === GAME_TYPES.SUMO_ARENA || gameType === GAME_TYPES.BOMB_ARENA) {
     if ([3, 5].includes(incoming.targetScore)) base.targetScore = incoming.targetScore;
+  } else if (gameType === GAME_TYPES.HEAD_SOCCER) {
+    if ([3, 5, 7].includes(incoming.targetScore)) base.targetScore = incoming.targetScore;
+    if ([90, 120, 180].includes(incoming.matchS)) base.matchS = incoming.matchS;
+    if (['auto', 'on', 'off'].includes(incoming.bots)) base.bots = incoming.bots;
   }
   return base;
 }
@@ -119,6 +124,12 @@ export function validateSumoDash(payload) {
   if (!isValidSeq(payload?.seq)) return err('Dữ liệu điều khiển không hợp lệ');
   const { mx: dx, my: dy } = clampInput(payload.dx, payload.dy);
   return { ok: true, dx, dy, seq: payload.seq };
+}
+
+export function validateSoccerInput(payload) {
+  const k = payload?.k;
+  if (!Number.isInteger(k) || k < 0 || k > ALL_KEYS) return err('Dữ liệu điều khiển không hợp lệ');
+  return { ok: true, k };
 }
 
 export function validateBombInput(payload) {

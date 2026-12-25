@@ -68,6 +68,16 @@ import {
   initBombArena,
   startBombRound,
 } from './games/bombArena.js';
+import {
+  applySoccerPick,
+  buildSoccerClientSnapshot,
+  eliminateSoccerPlayer,
+  forfeitHeadSoccer,
+  handleSoccerEvent,
+  initHeadSoccer,
+  refreshSoccerPicks,
+  startSoccerMatch,
+} from './games/headSoccer.js';
 
 function vnTime() {
   return new Date().toLocaleTimeString('vi-VN', {
@@ -87,6 +97,7 @@ function defaultAllSettings() {
     [GAME_TYPES.RICOCHET_TANKS]: { ...DEFAULT_SETTINGS.ricochet_tanks },
     [GAME_TYPES.SUMO_ARENA]: { ...DEFAULT_SETTINGS.sumo_arena },
     [GAME_TYPES.BOMB_ARENA]: { ...DEFAULT_SETTINGS.bomb_arena },
+    [GAME_TYPES.HEAD_SOCCER]: { ...DEFAULT_SETTINGS.head_soccer },
   };
 }
 
@@ -97,6 +108,7 @@ export class GameRoom extends DurableObject {
     this.tankRuntime = null;
     this.sumoRuntime = null;
     this.bombRuntime = null;
+    this.soccerRuntime = null;
     this.tankTickInterval = null;
     ctx.blockConcurrencyWhile(async () => {
       this.ctx.storage.sql.exec(`
@@ -199,6 +211,7 @@ export class GameRoom extends DurableObject {
     this.tankRuntime = null;
     this.sumoRuntime = null;
     this.bombRuntime = null;
+    this.soccerRuntime = null;
     this.saveRoom(null);
     await this.saveTimers([]);
   }
@@ -356,6 +369,8 @@ export class GameRoom extends DurableObject {
       gameSnapshot = buildSumoClientSnapshot(this, room);
     } else if (gs && room.selectedGame === GAME_TYPES.BOMB_ARENA) {
       gameSnapshot = buildBombClientSnapshot(this, room);
+    } else if (gs && room.selectedGame === GAME_TYPES.HEAD_SOCCER) {
+      gameSnapshot = buildSoccerClientSnapshot(this, room);
     }
 
     const finishedInfo =
@@ -450,6 +465,8 @@ export class GameRoom extends DurableObject {
       await initSumoArena(this, room);
     } else if (room.selectedGame === GAME_TYPES.BOMB_ARENA) {
       await initBombArena(this, room);
+    } else if (room.selectedGame === GAME_TYPES.HEAD_SOCCER) {
+      await initHeadSoccer(this, room);
     }
   }
 
@@ -480,6 +497,8 @@ export class GameRoom extends DurableObject {
       startSumoRound(this, room);
     } else if (room.selectedGame === GAME_TYPES.BOMB_ARENA && !this.bombRuntime) {
       startBombRound(this, room);
+    } else if (room.selectedGame === GAME_TYPES.HEAD_SOCCER && !this.soccerRuntime) {
+      startSoccerMatch(this, room);
     } else if (room.selectedGame === GAME_TYPES.RICOCHET_TANKS && !this.tankRuntime) {
       await startTankRound(this, room);
     }
@@ -514,6 +533,7 @@ export class GameRoom extends DurableObject {
         this.tankRuntime = null;
         this.sumoRuntime = null;
         this.bombRuntime = null;
+        this.soccerRuntime = null;
         await this.clearAlarm();
         room.status = 'lobby';
         room.selectedGame = null;
@@ -619,6 +639,7 @@ export class GameRoom extends DurableObject {
           settings: room.settings[GAME_TYPES.RICOCHET_TANKS],
         });
       }
+      if (room.selectedGame === GAME_TYPES.HEAD_SOCCER) this.publishSoccerPicks(room, refreshSoccerPicks(room));
       this.broadcast(EVENTS.READY_UPDATE, { readyStatus: room.readyStatus || {} });
       await this.maybeStartCountdown(room);
     } else if (room.status === 'playing' && room.selectedGame === GAME_TYPES.RICOCHET_TANKS) {
@@ -627,6 +648,8 @@ export class GameRoom extends DurableObject {
       await eliminateSumoPlayer(this, room, leavingId, reason);
     } else if (room.status === 'playing' && room.selectedGame === GAME_TYPES.BOMB_ARENA) {
       await eliminateBombPlayer(this, room, leavingId, reason);
+    } else if (room.status === 'playing' && room.selectedGame === GAME_TYPES.HEAD_SOCCER) {
+      await eliminateSoccerPlayer(this, room, leavingId, reason);
     } else if (room.status === 'finished' && room.gameState) {
       if (room.gameState.rematchRequests) delete room.gameState.rematchRequests[leavingId];
       if (room.gameState.lobbyRequests) delete room.gameState.lobbyRequests[leavingId];
@@ -635,6 +658,11 @@ export class GameRoom extends DurableObject {
         await this.broadcastVoteProgress(room, 'lobby', room.gameState.lobbyRequests);
       }
     }
+  }
+
+  publishSoccerPicks(room, settings) {
+    this.saveRoom(room);
+    this.broadcast(EVENTS.SETTINGS_UPDATED, { gameType: GAME_TYPES.HEAD_SOCCER, settings });
   }
 
   // ── Durable Object Alarm Dispatcher ────────────────────────────
@@ -878,6 +906,8 @@ export class GameRoom extends DurableObject {
       if (steered) Object.assign(steered, { mx: 0, my: 0 });
       const bomber = this.bombRuntime?.players[clientId];
       if (bomber) Object.assign(bomber, { d: 0, d2: 0 });
+      const footballer = this.soccerRuntime?.state.players[clientId];
+      if (footballer) Object.assign(footballer, { held: 0, press: 0 });
 
       this.sendWs(ws, EVENTS.ROOM_STATE_SYNC, this.buildClientSnapshot(room, clientId));
       await this.restoreLostActionRound(room);
@@ -907,6 +937,8 @@ export class GameRoom extends DurableObject {
       ) {
         sanitized.teamMode = 'ffa';
       }
+      // Teams and skills belong to each player and never travel with the shared settings
+      if (gameType === GAME_TYPES.HEAD_SOCCER) sanitized.picks = refreshSoccerPicks(room).picks;
       room.settings = { ...(room.settings || defaultAllSettings()), [gameType]: sanitized };
 
       // Reset ready flags if settings changed during rules_ready so everyone confirms updated rules
@@ -921,6 +953,18 @@ export class GameRoom extends DurableObject {
         EVENTS.SYSTEM_MSG,
         this.sysMsg(`${room.players[clientId].name} đã cập nhật cài đặt trận đấu.`)
       );
+      return;
+    }
+
+    // ── HEAD SOCCER: pick my skill or change sides ─────────────
+    if (event === EVENTS.SOCCER_PICK) {
+      if (room.status !== 'rules_ready' || room.selectedGame !== GAME_TYPES.HEAD_SOCCER) return;
+      const teamsChanged = applySoccerPick(room, clientId, payload);
+      if (teamsChanged) {
+        room.readyStatus = Object.fromEntries(Object.keys(room.players).map((id) => [id, false]));
+        this.broadcast(EVENTS.READY_UPDATE, { readyStatus: room.readyStatus });
+      }
+      this.publishSoccerPicks(room, room.settings[GAME_TYPES.HEAD_SOCCER]);
       return;
     }
 
@@ -952,6 +996,7 @@ export class GameRoom extends DurableObject {
         };
       }
 
+      if (gameType === GAME_TYPES.HEAD_SOCCER) refreshSoccerPicks(room);
       room.selectedGame = gameType;
       room.status = 'rules_ready';
       room.readyStatus = {};
@@ -1013,6 +1058,10 @@ export class GameRoom extends DurableObject {
         await forfeitBombArena(this, room, clientId);
         return;
       }
+      if (room.selectedGame === GAME_TYPES.HEAD_SOCCER) {
+        await forfeitHeadSoccer(this, room, clientId);
+        return;
+      }
       await this.clearAlarm();
       if (room.selectedGame === GAME_TYPES.CARO) forfeitCaro(this, room, clientId);
       else if (room.selectedGame === GAME_TYPES.OTHELLO) forfeitOthello(this, room, clientId);
@@ -1040,6 +1089,8 @@ export class GameRoom extends DurableObject {
         if (await handleSumoEvent(this, room, clientId, event, payload)) return;
       } else if (room.selectedGame === GAME_TYPES.BOMB_ARENA) {
         if (await handleBombEvent(this, room, clientId, event, payload)) return;
+      } else if (room.selectedGame === GAME_TYPES.HEAD_SOCCER) {
+        if (await handleSoccerEvent(this, room, clientId, event, payload)) return;
       }
     }
 

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { DEFAULT_SETTINGS, GAME_META, GAME_TYPES, sanitizeAvatar } from '../constants';
 import GameShell from './GameShell';
+import SoccerPicks from './SoccerPicks';
 import styles from './RulesReadyScreen.module.css';
 
 function SettingGroup({ label, options, value, onChange }) {
@@ -44,6 +45,7 @@ export default function RulesReadyScreen({
   chatMsgs,
   onToggleReady,
   onUpdateSettings,
+  onPickSoccer,
   onBackToLobby,
   onChat,
   onLeave,
@@ -61,7 +63,8 @@ export default function RulesReadyScreen({
     gameType === GAME_TYPES.ENGLISH_WORD_BUILDER ||
     gameType === GAME_TYPES.RICOCHET_TANKS ||
     gameType === GAME_TYPES.SUMO_ARENA ||
-    gameType === GAME_TYPES.BOMB_ARENA;
+    gameType === GAME_TYPES.BOMB_ARENA ||
+    gameType === GAME_TYPES.HEAD_SOCCER;
 
   // Enter key toggles Ready when not focused on an input or button
   useEffect(() => {
@@ -123,6 +126,18 @@ export default function RulesReadyScreen({
             </ul>
           </div>
 
+          {gameType === GAME_TYPES.HEAD_SOCCER && (
+            <div className={styles.section}>
+              <h2 className={styles.sectionTitle}>Đội và skill của bạn</h2>
+              <SoccerPicks
+                settings={currentSettings}
+                playersList={playerEntries}
+                socketId={socketId}
+                onPick={onPickSoccer}
+              />
+            </div>
+          )}
+
           {/* Minimal Essential Room Settings (only shown for games with active choices) */}
           {hasSettings && (
             <div className={styles.section}>
@@ -183,6 +198,49 @@ export default function RulesReadyScreen({
                       { label: '5 điểm', value: 5 },
                     ]}
                   />
+                )}
+
+                {gameType === GAME_TYPES.HEAD_SOCCER && (
+                  <>
+                    <SettingGroup
+                      label="Số bàn thắng"
+                      value={currentSettings.targetScore ?? 5}
+                      onChange={(v) => patch({ targetScore: v })}
+                      options={[3, 5, 7].map((n) => ({ label: `${n} bàn`, value: n }))}
+                    />
+                    <SettingGroup
+                      label="Thời gian"
+                      value={currentSettings.matchS ?? 120}
+                      onChange={(v) => patch({ matchS: v })}
+                      options={[
+                        { label: '1,5 phút', value: 90 },
+                        { label: '2 phút', value: 120 },
+                        { label: '3 phút', value: 180 },
+                      ]}
+                    />
+                    {playerEntries.length < 4 && (
+                      <SettingGroup
+                        label="Máy đá cùng"
+                        value={
+                          playerEntries.length === 2
+                            ? currentSettings.bots === 'on' ? 'on' : 'auto'
+                            : currentSettings.bots === 'off' ? 'off' : 'auto'
+                        }
+                        onChange={(v) => patch({ bots: v })}
+                        options={
+                          playerEntries.length === 2
+                            ? [
+                                { label: 'Không, đá 1v1', value: 'auto' },
+                                { label: 'Mỗi đội thêm 1 máy', value: 'on' },
+                              ]
+                            : [
+                                { label: 'Thêm 1 máy cho đủ 2v2', value: 'auto' },
+                                { label: 'Không, đá 2v1', value: 'off' },
+                              ]
+                        }
+                      />
+                    )}
+                  </>
                 )}
 
                 {gameType === GAME_TYPES.RICOCHET_TANKS && (

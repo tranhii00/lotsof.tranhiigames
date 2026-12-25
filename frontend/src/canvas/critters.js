@@ -137,6 +137,84 @@ function drawFace(g, look, { side, blink, scared, charred }) {
   g.restore();
 }
 
+const CHARRED = {
+  fur: '#3b3646', light: '#544e62', earIn: '#544e62', earCol: '#2b2734', tailTip: '#544e62', spikes: '#544e62', mane: '#2b2734', stripes: null, spots: null,
+};
+
+function drawHead(g, look, outfit, { side, back, ...pose }) {
+  drawEars(g, look, back);
+  shape(g, look.fur, () => oval(g, 0, -35, 21, 18.5));
+  shape(g, 'rgba(255, 255, 255, 0.28)', () => oval(g, -7, -45, 8, 4.2, -0.4), 0);
+
+  if (look.stripes) {
+    g.lineWidth = 2.6;
+    g.strokeStyle = look.stripes;
+    g.beginPath();
+    for (const x of [-5, 0, 5]) {
+      g.moveTo(x + side * 3, -52);
+      g.lineTo(x * 0.9 + side * 3, -47);
+    }
+    g.stroke();
+  }
+  if (look.spots) for (const [x, y, r] of [[-11, -46, 2.6], [12, -44, 2], [3, -50, 1.8]]) shape(g, look.spots, () => oval(g, x, y, r, r), 0);
+  if (look.mane) {
+    const mx = side ? -side * 13 : 0;
+    shape(g, look.mane, () => {
+      if (side) {
+        g.moveTo(mx + side * 9, -54);
+        g.quadraticCurveTo(mx - side * 12, -50, mx - side * 8, -24);
+        g.quadraticCurveTo(mx + side * 1, -34, mx + side * 9, -54);
+      } else if (back) {
+        g.moveTo(-8, -53);
+        g.quadraticCurveTo(-13, -30, 0, -21);
+        g.quadraticCurveTo(13, -30, 8, -53);
+      } else {
+        g.moveTo(-9, -53);
+        g.quadraticCurveTo(0, -38, 9, -53);
+      }
+      g.closePath();
+    }, 1.8);
+  }
+  if (look.horn) {
+    shape(g, pose.charred ? '#544e62' : '#fcd34d', () => {
+      g.moveTo(side * 6 - 4, -51);
+      g.lineTo(side * 9, -69);
+      g.lineTo(side * 6 + 4, -51);
+      g.closePath();
+    }, 1.8);
+  }
+  if (look.spikes && look.ears === 'horns') {
+    shape(g, look.spikes, () => {
+      g.moveTo(-4, -52);
+      g.lineTo(0, -60);
+      g.lineTo(4, -52);
+      g.closePath();
+    }, 1.8);
+  }
+  if (!back) drawFace(g, look, { side, ...pose });
+
+  // Headband in the player's color, readable from every side
+  if (!look.mane && look.ears !== 'eyes' && !pose.charred) {
+    g.beginPath();
+    g.ellipse(0, -39, 20.6, 10, 0, Math.PI * 1.12, Math.PI * 1.88);
+    g.lineWidth = 4.2;
+    g.strokeStyle = outfit;
+    g.stroke();
+  }
+}
+
+/** Only the head, centered on the origin and about 21 units wide to each side. side: -1 | 0 | 1. */
+export function drawCritterHead(g, kind, color, { side = 0, ...pose } = {}) {
+  g.save();
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+  g.translate(0, 35);
+  drawHead(g, LOOKS[kind] || LOOKS.fox, color, { side, back: false, ...pose });
+  g.restore();
+}
+
+export const critterLook = (kind) => LOOKS[kind] || LOOKS.fox;
+
 /**
  * pose: { face, walk (radians), moving, blink, scared, charred, cheer }
  * color is the player's color, worn as an outfit so two foxes can still be told apart.
@@ -144,7 +222,7 @@ function drawFace(g, look, { side, blink, scared, charred }) {
 export function drawCritter(g, kind, color, pose) {
   const base = LOOKS[kind] || LOOKS.fox;
   const look = pose.charred
-    ? { ...base, fur: '#3b3646', light: '#544e62', earIn: '#544e62', earCol: '#2b2734', tail: base.tail && '#3b3646', tailTip: '#544e62', spikes: '#544e62', mane: '#2b2734', stripes: null, spots: null }
+    ? { ...base, ...CHARRED, tail: base.tail && '#3b3646', mane: base.mane && CHARRED.mane, spikes: base.spikes && CHARRED.spikes }
     : base;
   const outfit = pose.charred ? '#2b2734' : color;
   const side = pose.face === RIGHT ? 1 : pose.face === LEFT ? -1 : 0;
@@ -216,65 +294,7 @@ export function drawCritter(g, kind, color, pose) {
   // Head
   g.save();
   g.translate(0, pose.moving ? swing * 0.6 : 0);
-  drawEars(g, look, back);
-  shape(g, look.fur, () => oval(g, 0, -35, 21, 18.5));
-  shape(g, 'rgba(255, 255, 255, 0.28)', () => oval(g, -7, -45, 8, 4.2, -0.4), 0);
-
-  if (look.stripes) {
-    g.lineWidth = 2.6;
-    g.strokeStyle = look.stripes;
-    g.beginPath();
-    for (const x of [-5, 0, 5]) {
-      g.moveTo(x + side * 3, -52);
-      g.lineTo(x * 0.9 + side * 3, -47);
-    }
-    g.stroke();
-  }
-  if (look.spots) for (const [x, y, r] of [[-11, -46, 2.6], [12, -44, 2], [3, -50, 1.8]]) shape(g, look.spots, () => oval(g, x, y, r, r), 0);
-  if (look.mane) {
-    const mx = side ? -side * 13 : 0;
-    shape(g, look.mane, () => {
-      if (side) {
-        g.moveTo(mx + side * 9, -54);
-        g.quadraticCurveTo(mx - side * 12, -50, mx - side * 8, -24);
-        g.quadraticCurveTo(mx + side * 1, -34, mx + side * 9, -54);
-      } else if (back) {
-        g.moveTo(-8, -53);
-        g.quadraticCurveTo(-13, -30, 0, -21);
-        g.quadraticCurveTo(13, -30, 8, -53);
-      } else {
-        g.moveTo(-9, -53);
-        g.quadraticCurveTo(0, -38, 9, -53);
-      }
-      g.closePath();
-    }, 1.8);
-  }
-  if (look.horn) {
-    shape(g, pose.charred ? '#544e62' : '#fcd34d', () => {
-      g.moveTo(side * 6 - 4, -51);
-      g.lineTo(side * 9, -69);
-      g.lineTo(side * 6 + 4, -51);
-      g.closePath();
-    }, 1.8);
-  }
-  if (look.spikes && look.ears === 'horns') {
-    shape(g, look.spikes, () => {
-      g.moveTo(-4, -52);
-      g.lineTo(0, -60);
-      g.lineTo(4, -52);
-      g.closePath();
-    }, 1.8);
-  }
-  if (!back) drawFace(g, look, { side, ...pose });
-
-  // Headband in the player's color, readable from every side
-  if (!look.mane && look.ears !== 'eyes' && !pose.charred) {
-    g.beginPath();
-    g.ellipse(0, -39, 20.6, 10, 0, Math.PI * 1.12, Math.PI * 1.88);
-    g.lineWidth = 4.2;
-    g.strokeStyle = outfit;
-    g.stroke();
-  }
+  drawHead(g, look, outfit, { side, back, ...pose });
   g.restore();
   g.restore();
 }

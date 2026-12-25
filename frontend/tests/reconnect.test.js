@@ -165,6 +165,40 @@ describe('Dropping out mid-game', () => {
     expect(after.bomb.phase).toBe('game_over');
   });
 
+  it('restores the football match after F5 with released keys, score and clock', async () => {
+    const { room, connect, b, tokenOf } = await startGame(GAME_TYPES.HEAD_SOCCER);
+    room.soccerRuntime.state.scores.A = 1;
+    room.loadRoom().gameState.scores = { A: 1, B: 0 };
+    await b.emit(EVENTS.SOCCER_INPUT, { k: 1 });
+    expect(room.soccerRuntime.state.players.b.held).toBe(1);
+    const back = await connect('b', EVENTS.RESUME_ROOM, { sessionToken: tokenOf(b) });
+    expect(room.soccerRuntime.state.players.b.held).toBe(0);
+    const after = gameReducer(createInitialState(), {
+      type: 'ROOM_STATE_SYNC',
+      myId: 'b',
+      payload: back.last(EVENTS.ROOM_STATE_SYNC),
+    });
+    expect(after.screen).toBe(GAME_TYPES.HEAD_SOCCER);
+    expect(after.soccer.roster.map((r) => r.id)).toEqual(['a', 'b']);
+    expect(after.soccer.scores).toEqual({ A: 1, B: 0 });
+    expect(after.soccer.packed).toBeTruthy();
+  });
+
+  it('shows the result box when I come back after the football match is over', async () => {
+    const { a, b, connect, tokenOf } = await startGame(GAME_TYPES.HEAD_SOCCER);
+    await a.emit(EVENTS.FORFEIT_GAME);
+    for (const [ws, id, type] of [[b, 'b', 'win'], [a, 'a', 'lose']]) {
+      const back = await connect(id, EVENTS.RESUME_ROOM, { sessionToken: tokenOf(ws) });
+      const after = gameReducer(createInitialState(), {
+        type: 'ROOM_STATE_SYNC',
+        myId: id,
+        payload: back.last(EVENTS.ROOM_STATE_SYNC),
+      });
+      expect(after.modal).toMatchObject({ type });
+      expect(after.soccer.phase).toBe('game_over');
+    }
+  });
+
   it('gives back only my own secret letter after F5', async () => {
     const { connect, a, b, tokenOf } = await startGame(GAME_TYPES.ENGLISH_WORD_BUILDER);
     await a.emit(EVENTS.EWB_SUBMIT_LETTER, { letter: 'k' });
@@ -248,6 +282,19 @@ describe('Page state after reconnecting', () => {
     expect(box('b', 'forfeit').msg).toBe('Bạn đã đầu hàng trận này.');
     expect(box('b', 'win').msg).toContain('An');
     expect(box('a', 'forfeit').type).toBe('win');
+  });
+
+  it('gives every football player the right result text', () => {
+    const over = {
+      gameType: 'head_soccer', teamMap: { a: 'A', b: 'B', c: 'A' }, scores: { A: 5, B: 2 },
+      winnerTeam: 'A', winnerName: 'An & Chi', reason: 'win',
+    };
+    const box = (myId, more) => buildResultModal({ ...over, myId, ...more });
+    expect(box('a')).toMatchObject({ type: 'win', title: 'Đội bạn thắng!', detail: 'Đội Xanh 5 – 2 Đội Đỏ' });
+    expect(box('b')).toMatchObject({ type: 'lose' });
+    expect(box('b').msg).toContain('An & Chi');
+    expect(box('c', { stats: { quit: { c: true } } })).toMatchObject({ type: 'lose', msg: 'Bạn đã đầu hàng trận này.' });
+    expect(box('b', { winnerTeam: null })).toMatchObject({ type: 'draw' });
   });
 
   it('ends the tank match on the page and shows the final score', () => {

@@ -1,0 +1,739 @@
+.wrap {
+  /* The space left next to the chat decides the layout, not the window: see the @container rules */
+  container: soccer-page / inline-size;
+  width: 100%;
+  max-width: 1400px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* ── Scoreboard ─────────────────────────────────────────────── */
+.hud {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: stretch;
+  gap: 8px;
+  position: relative;
+}
+
+.side {
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 5px 8px 5px 12px;
+  border-radius: var(--r-lg);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-bottom: 3px solid var(--team);
+}
+
+.sideB {
+  grid-column: 3;
+  flex-direction: row-reverse;
+  padding: 5px 12px 5px 8px;
+}
+
+.crew {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+
+.sideB .crew {
+  justify-content: flex-end;
+}
+
+.mate {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.mateOut {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+
+.mateName {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mateGoals {
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.score {
+  min-width: 42px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 1.7rem;
+  line-height: 1.2;
+  color: var(--team);
+  animation: scorePop 420ms ease-out;
+}
+
+@keyframes scorePop {
+  35% {
+    transform: scale(1.5);
+  }
+}
+
+.middle {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 92px;
+}
+
+.clock {
+  font-family: var(--font-mono);
+  font-size: 1.25rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.clock:empty::before {
+  content: '–:––';
+}
+
+.clock[data-urgent='true'] {
+  color: var(--rose);
+}
+
+.target {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.touchToggle {
+  grid-column: 1 / -1;
+  justify-self: center;
+  padding: 3px 12px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+/* ── Pitch ──────────────────────────────────────────────────── */
+.stage {
+  position: relative;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.arena {
+  position: relative;
+  /* --arena-h is the measured free height, set by SoccerScreen.jsx */
+  width: min(100%, calc(var(--arena-h, 360px) * var(--ratio)));
+  aspect-ratio: var(--ratio);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  background: #2b3560;
+  box-shadow: var(--shadow-float), 0 0 0 1.5px var(--border-strong);
+}
+
+.canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.tagLayer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.tag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  opacity: 0;
+  max-width: 110px;
+  padding: 0 7px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.7rem;
+  font-weight: 800;
+  line-height: 1.5;
+  color: #fff;
+  border-radius: var(--r-pill);
+  background: rgba(8, 11, 20, 0.62);
+  box-shadow: inset 0 -2px 0 var(--team);
+  will-change: transform;
+}
+
+.feed {
+  position: absolute;
+  top: 8px;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  pointer-events: none;
+}
+
+.feedItem {
+  padding: 3px 12px;
+  border-radius: var(--r-pill);
+  background: rgba(8, 11, 20, 0.78);
+  font-size: 0.78rem;
+  font-weight: 700;
+  animation: feedIn 180ms ease-out;
+}
+
+@keyframes feedIn {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+
+.cue,
+.goal {
+  position: absolute;
+  top: 27%;
+  left: 0;
+  right: 0;
+  padding: 0 12px;
+  text-align: center;
+  font-size: clamp(1.3rem, 5vw, 2.3rem);
+  font-weight: 900;
+  color: #fff;
+  text-shadow: 0 3px 0 rgba(8, 11, 20, 0.6), 0 0 22px rgba(8, 11, 20, 0.8);
+  pointer-events: none;
+}
+
+.cue_go {
+  font-size: clamp(2.4rem, 10vw, 4.6rem);
+  color: var(--amber-soft);
+  animation: cuePop 750ms cubic-bezier(0.2, 1.4, 0.4, 1) forwards;
+}
+
+.cue_golden {
+  color: #ffd84a;
+}
+
+@keyframes cuePop {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  25%,
+  65% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.15);
+  }
+}
+
+.goal {
+  top: 16%;
+  display: flex;
+  flex-direction: column;
+  animation: goalShow var(--pause) ease-out forwards;
+}
+
+.goal strong {
+  font-size: clamp(2.2rem, 10vw, 5rem);
+  line-height: 1.05;
+  color: var(--team);
+  -webkit-text-stroke: 1.5px rgba(255, 255, 255, 0.9);
+}
+
+.goal span {
+  font-size: clamp(0.85rem, 2.8vw, 1.25rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@keyframes goalShow {
+  0% {
+    opacity: 0;
+    transform: scale(0.3) rotate(-6deg);
+  }
+  12% {
+    opacity: 1;
+    transform: scale(1.12) rotate(2deg);
+  }
+  20%,
+  88% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+.outPill {
+  position: absolute;
+  bottom: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 13px;
+  border-radius: var(--r-pill);
+  background: rgba(8, 11, 20, 0.84);
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* ── Skill (mouse and keyboard) ─────────────────────────────── */
+.bottom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 22px;
+}
+
+.skillBar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 190px;
+  padding: 5px 12px;
+  border-radius: var(--r-pill);
+  border: 2px solid color-mix(in srgb, var(--skill) 60%, transparent);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--skill) 55%, transparent) var(--energy, 0%),
+    var(--bg-elevated) var(--energy, 0%)
+  );
+  color: var(--text);
+  font-size: 0.86rem;
+  font-weight: 800;
+}
+
+.skillBar kbd {
+  margin-left: auto;
+  padding: 0 7px;
+  border-radius: 5px;
+  background: rgba(8, 11, 20, 0.55);
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+}
+
+.skillBar[data-full='true'],
+.skillBtn[data-full='true'] {
+  border-color: #fff;
+  animation: skillReady 700ms ease-in-out infinite alternate;
+}
+
+@keyframes skillReady {
+  to {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--skill) 45%, transparent), 0 0 24px var(--skill);
+  }
+}
+
+.hint {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 16px;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.hint strong {
+  color: var(--text-secondary);
+}
+
+/* ── Touch controls ─────────────────────────────────────────── */
+.controls {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 8px;
+  margin-bottom: env(safe-area-inset-bottom);
+}
+
+.pad,
+.act,
+.skillBtn {
+  touch-action: none;
+}
+
+.pad {
+  flex: 0 1 172px;
+  height: 104px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  place-items: center;
+  border-radius: 30px;
+  background: linear-gradient(90deg, transparent calc(50% - 1px), var(--border-strong) 0 calc(50% + 1px), transparent 0),
+    rgba(10, 15, 28, 0.6);
+  border: 2px solid var(--cyan-ring);
+  color: var(--cyan);
+  font-size: 1.7rem;
+}
+
+.pad span {
+  pointer-events: none;
+}
+
+.actions {
+  flex: 0 1 178px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.act {
+  aspect-ratio: 1;
+  max-height: 84px;
+  width: 100%;
+  border-radius: 24px;
+  border: 4px solid rgba(255, 255, 255, 0.22);
+  color: #fff;
+  font-size: 1.05rem;
+  font-weight: 900;
+}
+
+.jump {
+  background: linear-gradient(160deg, #38bdf8, #2563eb);
+}
+
+.kick {
+  background: linear-gradient(160deg, #ff9a6b, var(--rose-strong));
+}
+
+.act:active,
+.pad:active {
+  filter: brightness(1.2);
+}
+
+.skillBtn {
+  grid-column: 1 / -1;
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-radius: 18px;
+  border: 2px solid color-mix(in srgb, var(--skill) 60%, transparent);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--skill) 60%, transparent) var(--energy, 0%),
+    rgba(10, 15, 28, 0.72) var(--energy, 0%)
+  );
+  color: #fff;
+  font-size: 0.84rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.rotate {
+  display: none;
+}
+
+.skillIcon {
+  font-size: 1.2rem;
+  line-height: 1;
+}
+
+/* ── Narrow space ───────────────────────────────────────────── */
+@container soccer-page (max-width: 640px) {
+  .crew {
+    flex-direction: column;
+    flex-wrap: nowrap;
+  }
+
+  .sideB .crew {
+    align-items: flex-end;
+  }
+
+  .mateName {
+    max-width: 100%;
+  }
+
+  .tag {
+    font-size: 0.62rem;
+    padding: 0 5px;
+    max-width: 78px;
+  }
+}
+
+@container soccer-page (max-width: 440px) {
+  .side {
+    gap: 4px;
+    padding: 3px 4px 3px 8px;
+  }
+
+  .sideB {
+    padding: 3px 8px 3px 4px;
+  }
+
+  .hud {
+    gap: 4px;
+  }
+
+  .middle {
+    min-width: 66px;
+  }
+
+  .mate {
+    font-size: 0.74rem;
+    gap: 4px;
+  }
+
+  .mateGoals {
+    display: none;
+  }
+
+  .score {
+    min-width: 26px;
+    font-size: 1.4rem;
+  }
+
+  .clock {
+    font-size: 1.05rem;
+  }
+
+  .target {
+    font-size: 0.62rem;
+  }
+
+  .tag {
+    font-size: 0.56rem;
+    max-width: 60px;
+  }
+
+  .feedItem {
+    font-size: 0.66rem;
+    padding: 2px 8px;
+  }
+}
+
+/* Upright phones: tell people the pitch gets bigger, and use spare room for bigger buttons */
+@media (orientation: portrait) and (max-width: 560px) {
+  .rotate {
+    display: block;
+    text-align: center;
+    font-size: 0.74rem;
+    line-height: 1.3;
+    color: var(--muted);
+  }
+}
+
+@media (orientation: portrait) and (max-width: 560px) and (min-height: 780px) {
+  .controls {
+    padding-top: 12px;
+  }
+
+  .pad {
+    height: 160px;
+  }
+
+  .actions {
+    flex-basis: 200px;
+  }
+
+  .act {
+    max-height: 110px;
+  }
+}
+
+/* Room beside the pitch: run on the left, one column of buttons on the right */
+@media (orientation: landscape) and (max-height: 560px), (orientation: landscape) and (min-width: 1240px) {
+  .wrap {
+    --side: 138px;
+  }
+
+  .wrapTouch .arena {
+    width: min(100% - 2 * var(--side) - 12px, calc(var(--arena-h, 260px) * var(--ratio)));
+  }
+
+  .controls {
+    position: absolute;
+    inset: auto 0 0;
+    padding: 0;
+    margin-bottom: 0;
+    pointer-events: none;
+  }
+
+  .controls > * {
+    pointer-events: auto;
+  }
+
+  .pad {
+    flex: 0 0 var(--side);
+  }
+
+  .actions {
+    flex: 0 0 var(--side);
+    grid-template-columns: 1fr;
+  }
+
+  .act {
+    aspect-ratio: auto;
+    height: 84px;
+  }
+}
+
+/* Phone held sideways: the pitch keeps clear of the buttons, both goals stay visible */
+@media (orientation: landscape) and (max-height: 560px) {
+  .wrap {
+    --side: clamp(88px, 15.5vw, 138px);
+    max-width: none;
+    height: 100%;
+    min-height: 0;
+    gap: 4px;
+  }
+
+  .side {
+    padding: 0 6px 0 10px;
+  }
+
+  .sideB {
+    padding: 0 10px 0 6px;
+  }
+
+  .crew {
+    flex-direction: row;
+  }
+
+  .sideB .crew {
+    justify-content: flex-end;
+  }
+
+  .mate {
+    font-size: 0.7rem;
+  }
+
+  .mateName {
+    max-width: 76px;
+  }
+
+  .score {
+    font-size: 1.15rem;
+    min-width: 28px;
+  }
+
+  .middle {
+    flex-direction: row;
+    gap: 8px;
+  }
+
+  .clock {
+    font-size: 0.95rem;
+  }
+
+  .target {
+    font-size: 0.6rem;
+  }
+
+  .touchToggle {
+    display: none;
+  }
+
+  .stage {
+    flex: 1;
+    min-height: 0;
+    justify-content: center;
+    gap: 5px;
+  }
+
+  /* A low window on a computer keeps the skill bar; only the key list goes */
+  .hint {
+    display: none;
+  }
+
+  .skillBar {
+    padding: 2px 12px;
+    font-size: 0.78rem;
+  }
+
+  .pad {
+    height: min(104px, 34dvh);
+    border-radius: 24px;
+    font-size: 1.35rem;
+  }
+
+  .actions {
+    gap: min(6px, 1.6dvh);
+  }
+
+  .act {
+    height: min(74px, 21dvh);
+    border-width: 3px;
+    border-radius: 18px;
+    font-size: 0.95rem;
+  }
+
+  /* The thumb rests on the lowest button, so shooting goes there */
+  .skillBtn {
+    min-height: 0;
+    height: min(46px, 14dvh);
+    font-size: 0.66rem;
+    gap: 4px;
+  }
+
+  .skillIcon {
+    font-size: 1rem;
+  }
+
+  .tag {
+    font-size: 0.56rem;
+    padding: 0 5px;
+    max-width: 70px;
+  }
+
+  .feedItem {
+    font-size: 0.66rem;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 560px) and (max-width: 640px) {
+  .skillBtn {
+    padding: 0 3px;
+    font-size: 0.58rem;
+    gap: 2px;
+  }
+}

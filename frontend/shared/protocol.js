@@ -101,6 +101,82 @@ export const BOMB_CONFIG = {
   ROUND_PAUSE_MS: 3_200,
 };
 
+// Football units: a player is about 1.7 tall, x runs along the pitch, y = 0 is the grass
+export const SOCCER_CONFIG = {
+  TICK_MS: 33,
+  STEPS_PER_S: 60, // Physics steps; the server does about two per broadcast
+  WIDTH: 18,
+  CEILING: 8.4,
+  GOAL_DEPTH: 1.35,
+  GOAL_HEIGHT: 2.75,
+  GOLDEN_GOAL_HEIGHT: 4.2, // Bigger goals in extra time so it ends quickly
+  POST_R: 0.1,
+  MATCH_S: 120,
+  GOLDEN_S: 45,
+  FIRST_READY_S: 2.4,
+  READY_S: 1.3,
+  GOAL_PAUSE_S: 2.4,
+  SPAWN_X: [5.6, 3],
+
+  PLAYER_R: 0.52,
+  PLAYER_TALL: 1.74,
+  HEAD_R: 0.62,
+  HEAD_Y: 1.12,
+  BODY_R: 0.42,
+  BODY_Y: 0.42,
+  RUN_SPEED: 5.8,
+  RUN_ACCEL: 52,
+  AIR_ACCEL: 30,
+  JUMP_SPEED: 9.6,
+  PLAYER_GRAVITY: 25,
+  HEAD_HOP: 7,
+  PLAYER_BOUNCE: 0.55,
+  HEAD_POP: 5.2,
+
+  BALL_R: 0.32,
+  BALL_DROP_Y: 5.4,
+  BALL_GRAVITY: 14.5,
+  BALL_DRAG: 0.22,
+  BALL_MAX: 22,
+  GROUND_BOUNCE: 0.68,
+  SQUEEZE_POP: 8.5,
+  DUEL_POP: 9.5,
+
+  KICK_REACH: 0.78,
+  KICK_ACTIVE_S: 0.16,
+  KICK_COOLDOWN_S: 0.36,
+  SHOT_DRIVE: [15, 13], // [speed, degrees] while running forwards
+  SHOT_LIFT: [13.5, 36],
+  SHOT_LOB: [12.5, 60],
+
+  ENERGY_START: 35,
+  ENERGY_PER_S: 5,
+  ENERGY_KICK: 6,
+  ENERGY_HEADER: 4,
+  ENERGY_CONCEDED: 25,
+  // Somebody facing two opponents alone
+  SOLO_ENERGY: 2.8,
+  SOLO_SPEED: 1.22,
+  SOLO_SIZE: 1.35,
+
+  FIRE_READY_S: 5,
+  FIRE_SPEED: 19,
+  FIRE_FLY_S: 1.1,
+  FIRE_STUN_S: 0.9,
+  FREEZE_S: 2,
+  GIANT_S: 7,
+  GIANT_SIZE: 1.5,
+  GIANT_POWER: 1.35,
+  MAGNET_S: 3.5,
+  MAGNET_RANGE: 7,
+  MAGNET_PULL: 65,
+  WALL_S: 4,
+  WALL_HIT_S: 1.4, // Every hit wears the wall down
+  WALL_GAP: 0.35,
+  WALL_HEIGHT: 2.1, // Leaves a gap under the crossbar for lobs
+  BLINK_GAP: 0.95,
+};
+
 export const GAME_TYPES = {
   CARO: 'caro',
   OTHELLO: 'othello',
@@ -110,6 +186,7 @@ export const GAME_TYPES = {
   RICOCHET_TANKS: 'ricochet_tanks',
   SUMO_ARENA: 'sumo_arena',
   BOMB_ARENA: 'bomb_arena',
+  HEAD_SOCCER: 'head_soccer',
 };
 
 export const AVATARS = [
@@ -159,6 +236,12 @@ export const DEFAULT_SETTINGS = {
   [GAME_TYPES.BOMB_ARENA]: {
     targetScore: 3,
   },
+  [GAME_TYPES.HEAD_SOCCER]: {
+    targetScore: 5,
+    matchS: 120,
+    bots: 'auto', // 'auto' (only when the teams are uneven) | 'on' (always 2v2) | 'off'
+    picks: {}, // { [playerId]: { team, skill } }, changed through SOCCER_PICK only
+  },
 };
 
 export const GAME_CATEGORIES = [
@@ -174,7 +257,7 @@ export const GAME_CATEGORIES = [
     title: 'Hành Động',
     subtitle: '2–4 người chơi',
     accent: 'violet',
-    games: [GAME_TYPES.BOMB_ARENA, GAME_TYPES.SUMO_ARENA, GAME_TYPES.RICOCHET_TANKS],
+    games: [GAME_TYPES.HEAD_SOCCER, GAME_TYPES.BOMB_ARENA, GAME_TYPES.SUMO_ARENA, GAME_TYPES.RICOCHET_TANKS],
   },
   {
     id: 'english',
@@ -298,6 +381,20 @@ export const GAME_META = {
   },
 };
 
+GAME_META[GAME_TYPES.HEAD_SOCCER] = {
+  id: GAME_TYPES.HEAD_SOCCER,
+  title: 'Bóng Đá Đầu To',
+  badge: '2–4 NGƯỜI • 6 SKILL',
+  tagline: 'Đánh đầu, sút xoáy, tung skill — đá 1v1 hoặc chia đội 2v2, thiếu người có máy đá cùng.',
+  accent: 'emerald',
+  minPlayers: 2,
+  maxPlayers: 4,
+  getRules: (s = DEFAULT_SETTINGS.head_soccer) => [
+    'Chạy, nhảy, đánh đầu và sút bóng vào gôn đối thủ. Đầy thanh năng lượng thì tung skill đã chọn.',
+    `Đội nào ghi ${s.targetScore} bàn trước, hoặc dẫn bàn khi hết ${s.matchS} giây, sẽ thắng. Hòa thì đá thêm với gôn to hơn.`,
+  ],
+};
+
 export const EVENTS = {
   // Heartbeat & Sync
   PING: 'ping',
@@ -334,6 +431,8 @@ export const EVENTS = {
   SUMO_DASH: 'sumo_dash',
   BOMB_INPUT: 'bomb_input',
   BOMB_PLACE: 'bomb_place',
+  SOCCER_PICK: 'soccer_pick',
+  SOCCER_INPUT: 'soccer_input',
 
   // Server -> Client
   ROOM_CREATED: 'room_created',
@@ -408,6 +507,13 @@ export const EVENTS = {
   BOMB_EVENT: 'bomb_event',
   BOMB_ROUND_END: 'bomb_round_end',
   BOMB_GAME_OVER: 'bomb_game_over',
+
+  // Head Soccer Server -> Client
+  SOCCER_MATCH: 'soccer_match',
+  SOCCER_STATE: 'soccer_state',
+  SOCCER_GOAL: 'soccer_goal',
+  SOCCER_QUIT: 'soccer_quit',
+  SOCCER_GAME_OVER: 'soccer_game_over',
 };
 
 export function sanitizeAvatar(avatar) {
