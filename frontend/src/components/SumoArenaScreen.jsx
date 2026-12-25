@@ -33,7 +33,7 @@ function isUiFocused() {
     el.tagName === 'INPUT' ||
     el.tagName === 'TEXTAREA' ||
     el.isContentEditable ||
-    Boolean(el.closest('[role="dialog"]'))
+    Boolean(document.querySelector('[role="dialog"]'))
   );
 }
 
@@ -42,6 +42,11 @@ function detectTouch() {
     window.matchMedia?.('(pointer: coarse)')?.matches ||
     (navigator.maxTouchPoints > 0 && window.innerWidth <= 1024)
   );
+}
+
+// Laptops with a touch screen can use either input, so let the player choose
+function detectHybrid() {
+  return navigator.maxTouchPoints > 0 && Boolean(window.matchMedia?.('(any-pointer: fine)')?.matches);
 }
 
 export default function SumoArenaScreen({
@@ -59,6 +64,7 @@ export default function SumoArenaScreen({
   onForfeit,
   onLeave,
 }) {
+  const wrapRef = useRef(null);
   const viewportRef = useRef(null);
   const joyBaseRef = useRef(null);
   const joyKnobRef = useRef(null);
@@ -88,6 +94,7 @@ export default function SumoArenaScreen({
 
   const [webglFailed, setWebglFailed] = useState(false);
   const [touchUi, setTouchUi] = useState(detectTouch);
+  const [isHybrid] = useState(detectHybrid);
   const [aliveMap, setAliveMap] = useState({});
   const [feed, setFeed] = useState([]);
   const [startCue, setStartCue] = useState(null); // 'ready' | 'go' | null
@@ -351,12 +358,14 @@ export default function SumoArenaScreen({
       if (isUiFocused() || e.ctrlKey || e.metaKey || e.altKey) return;
       if (MOVE_KEYS[e.code]) {
         e.preventDefault();
-        if (e.repeat) return;
-        release(e.code);
+        // Key repeats re-press a key that was dropped while clicking outside the arena
+        if (inp.keys.includes(e.code)) return;
         inp.keys.push(e.code);
         syncInput();
       } else if (DASH_KEYS.has(e.code)) {
         e.preventDefault();
+        // Space must dash, not re-click the header button that was used last
+        if (document.activeElement?.tagName === 'BUTTON') document.activeElement.blur();
         if (!e.repeat) tryDash();
       }
     };
@@ -368,16 +377,27 @@ export default function SumoArenaScreen({
       inp.keys = [];
       syncInput(); // Frames stop in a background tab, so tell the server right away
     };
+    // Clicking into the chat or the header while holding a key must not leave the player sliding
+    const onPointerDown = (e) => {
+      if (!wrapRef.current?.contains(e.target)) releaseAll();
+    };
+    const onFocusIn = () => {
+      if (isUiFocused()) releaseAll();
+    };
     const onFirstTouch = () => setTouchUi(true);
 
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', releaseAll);
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('focusin', onFocusIn);
     window.addEventListener('touchstart', onFirstTouch, { once: true, passive: true });
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', releaseAll);
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('focusin', onFocusIn);
       window.removeEventListener('touchstart', onFirstTouch);
     };
   }, [syncInput, tryDash]);
@@ -427,11 +447,24 @@ export default function SumoArenaScreen({
       canForfeit={!sumo.eliminated?.[socketId]}
       compactLandscape
     >
-      <div className={styles.wrap}>
+      <div ref={wrapRef} className={styles.wrap}>
         <div className={styles.hud}>
           <span className={`${styles.roundBadge} tabular-nums`}>
             Round {sumo.round} • Đích {sumo.targetScore}đ
           </span>
+          {isHybrid && (
+            <button
+              type="button"
+              className={styles.touchToggle}
+              onClick={() => {
+                inputRef.current.joy = null;
+                setTouchUi((v) => !v);
+              }}
+              aria-pressed={touchUi}
+            >
+              {touchUi ? 'Ẩn tay cầm' : 'Tay cầm'}
+            </button>
+          )}
           <div className={styles.scoreRow}>
             {activePlayers.map((p, idx) => {
               const av = sanitizeAvatar(p.avatar);

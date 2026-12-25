@@ -362,6 +362,15 @@ describe('Sumo client prediction', () => {
     return { maxStep, maxError };
   }
 
+  it('replays exactly the inputs the server had not received yet', () => {
+    // Constant 100 ms each way: the state for server time t arrives at t + 100 and contains inputs sent before t - 100
+    const predictor = new SumoPredictor('a');
+    predictor.reset({ a: body('a') });
+    for (let now = 0; now <= 1000; now += 10) predictor.step(now, 0.01, 1, 0);
+    predictor.onServerState({ t: 900, players: { a: body('a') } }, 1000, 200);
+    expect(predictor.pending[0].at).toBe(810);
+  });
+
   // The fastest legitimate motion (dash on top of full speed) covers ~0.23 per 60 Hz frame
   it.each([
     { rttMs: 20, jitterMs: 4 },

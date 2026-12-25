@@ -36,6 +36,10 @@ export default function Modal({
   const lobbyClickedByMe = Boolean(lobbyStatus?.byMe);
   const lobbyRequestedByOpp = Boolean(lobbyStatus?.requested && !lobbyStatus?.byMe);
   const isMultiplayer = playersList.length > 2;
+  // Once I voted, the button itself shows the waiting state, so the notice would only repeat it
+  const rematchNotice = rematchClickedByMe ? null : rematchStatus?.msg;
+  const lobbyNotice = lobbyClickedByMe ? null : lobbyStatus?.msg;
+  const voteCount = (status) => (status?.count && status?.total ? ` (${status.count}/${status.total})` : '');
   const rankedPlayers = isMultiplayer
     ? [...playersList].sort((a, b) => (b.score || 0) - (a.score || 0))
     : [];
@@ -149,18 +153,18 @@ export default function Modal({
           </div>
         )}
 
-        {(rematchStatus?.msg || lobbyStatus?.msg) && (
+        {(rematchNotice || lobbyNotice) && (
           <div className={styles.noticeStack}>
-            {rematchStatus?.msg && (
+            {rematchNotice && (
               <div className={styles.statusNotice}>
                 <span className={styles.statusDot} aria-hidden="true" />
-                <span>{rematchStatus.msg}</span>
+                <span>{rematchNotice}</span>
               </div>
             )}
-            {lobbyStatus?.msg && (
+            {lobbyNotice && (
               <div className={styles.statusNotice}>
                 <span className={styles.statusDot} aria-hidden="true" />
-                <span>{lobbyStatus.msg}</span>
+                <span>{lobbyNotice}</span>
               </div>
             )}
           </div>
@@ -176,7 +180,7 @@ export default function Modal({
             >
               {rematchClickedByMe
                 ? isMultiplayer
-                  ? 'Đã đồng ý chơi lại — đang đợi...'
+                  ? `Đang đợi người khác chơi lại${voteCount(rematchStatus)}...`
                   : 'Đang đợi đối thủ chơi lại...'
                 : rematchRequestedByOpp
                   ? 'Đồng ý chơi ván nữa'
@@ -193,7 +197,7 @@ export default function Modal({
             >
               {lobbyClickedByMe
                 ? isMultiplayer
-                  ? 'Đã đồng ý về Sảnh — đang đợi...'
+                  ? `Đang đợi người khác về Sảnh${voteCount(lobbyStatus)}...`
                   : 'Đang chờ đối thủ về Sảnh...'
                 : lobbyRequestedByOpp
                   ? 'Đồng ý chọn game khác'

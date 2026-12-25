@@ -542,6 +542,11 @@
     font-size: 0.73rem;
   }
 
+  /* 3-4 players do not fit next to the buttons; the result dialog lists the same session scores */
+  .multiScoreStrip {
+    display: none;
+  }
+
   .topBarWithForfeit {
     grid-template-columns: auto minmax(0, 1fr);
     grid-template-areas:

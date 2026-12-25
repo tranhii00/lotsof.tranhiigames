@@ -63,7 +63,7 @@ export class SumoScene {
     this.cameraTarget = new Vector3();
     this.animals = new AnimalFactory();
 
-    this._buildLights(lowPower);
+    this._buildLights();
     this._buildSea();
     this._buildTiles();
     this._buildParticles();
@@ -75,13 +75,13 @@ export class SumoScene {
     return resource;
   }
 
-  _buildLights(lowPower) {
+  _buildLights() {
     this.scene.add(new HemisphereLight('#dff1ff', '#2a4a78', 1.9));
     const sun = new DirectionalLight('#fff3dc', 2.3);
     sun.position.set(-9, 19, 8);
     sun.castShadow = true;
-    sun.shadow.mapSize.setScalar(lowPower ? 1024 : 2048);
-    Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, near: 4, far: 42 });
+    sun.shadow.mapSize.setScalar(1024);
+    Object.assign(sun.shadow.camera, { left: -10.5, right: 10.5, top: 10.5, bottom: -10.5, near: 4, far: 42 });
     sun.shadow.bias = -0.0006;
     sun.shadow.normalBias = 0.03;
     this.scene.add(sun);
@@ -127,12 +127,12 @@ export class SumoScene {
       vy: 0,
       introDelay: 0,
       hidden: false,
+      settled: false, // Matrix already uploaded and nothing left to animate
     }));
     const geo = this._track(new CylinderGeometry(0.965, 0.86, TILE_HEIGHT, 6));
     const mat = this._track(new MeshLambertMaterial({ flatShading: true }));
     this.tileMesh = new InstancedMesh(geo, mat, this.tiles.length);
-    this.tileMesh.receiveShadow = true;
-    this.tileMesh.castShadow = true;
+    this.tileMesh.receiveShadow = true; // Only players cast shadows: nothing below the ice shows them
     this.tileMesh.frustumCulled = false;
     this.scene.add(this.tileMesh);
     this.tiles.forEach((t, i) => this.tileMesh.setColorAt(i, t.tone));
@@ -221,6 +221,7 @@ export class SumoScene {
       t.y = intro ? -4 : 0;
       t.vy = 0;
       t.introDelay = intro ? t.ring * 0.05 : 0;
+      t.settled = false;
       this.tileMesh.setColorAt(i, t.tone);
     });
     this.tileMesh.instanceColor.needsUpdate = true;
@@ -244,6 +245,7 @@ export class SumoScene {
         this.puff(t.x, 0, t.z, { count: 3, color: '#e8f7ff', speed: 1.8, size: 0.14 });
       }
       t.state = next;
+      t.settled = false;
     }
     return cracked;
   }
@@ -322,9 +324,12 @@ export class SumoScene {
 
   _updateTiles(dt) {
     const d = this.dummy;
+    let moved = false;
     let colorsDirty = false;
     for (let i = 0; i < this.tiles.length; i++) {
       const t = this.tiles[i];
+      if (t.settled) continue;
+      moved = true;
       let shakeX = 0;
       let shakeZ = 0;
       let tilt = 0;
@@ -332,7 +337,11 @@ export class SumoScene {
         t.introDelay -= dt;
       } else if (t.state !== TILE_GONE) {
         t.y = damp(t.y, 0, 13, dt);
-      } else if (!t.hidden) {
+        if (Math.abs(t.y) < 0.001) t.y = 0;
+        t.settled = t.y === 0 && t.state === TILE_SOLID;
+      } else if (t.hidden) {
+        t.settled = true;
+      } else {
         t.vy -= GRAVITY * dt;
         t.y += t.vy * dt;
         tilt = Math.min(0.8, -t.y * 0.12);
@@ -354,7 +363,7 @@ export class SumoScene {
       d.updateMatrix();
       this.tileMesh.setMatrixAt(i, d.matrix);
     }
-    this.tileMesh.instanceMatrix.needsUpdate = true;
+    if (moved) this.tileMesh.instanceMatrix.needsUpdate = true;
     if (colorsDirty) this.tileMesh.instanceColor.needsUpdate = true;
   }
 
@@ -447,9 +456,11 @@ export class SumoScene {
   _updateParticles(dt) {
     const d = this.dummy;
     d.rotation.set(0, 0, 0);
+    let moved = false;
     for (let i = 0; i < MAX_PARTICLES; i++) {
       const p = this.particles[i];
       if (p.life <= 0) continue;
+      moved = true;
       p.life -= dt;
       p.vy -= 11 * dt;
       p.x += p.vx * dt;
@@ -460,7 +471,7 @@ export class SumoScene {
       d.updateMatrix();
       this.particleMesh.setMatrixAt(i, d.matrix);
     }
-    this.particleMesh.instanceMatrix.needsUpdate = true;
+    if (moved) this.particleMesh.instanceMatrix.needsUpdate = true;
   }
 
   _updateRipples(dt) {

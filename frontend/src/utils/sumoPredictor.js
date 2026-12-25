@@ -1,6 +1,9 @@
 import { applyDash, stepSumoPlayers } from '../../shared/sumoPhysics.js';
 
-const SMOOTH_RATE = 12; // How fast a correction is blended away (1/s)
+// How fast a correction is blended away (1/s). Opponents get a gentler blend: their dashes cannot be
+// predicted, so at high ping the correction is large and would look like a teleport.
+const SMOOTH_RATE_SELF = 12;
+const SMOOTH_RATE_OTHERS = 7;
 const SNAP_DISTANCE = 4; // Corrections larger than this teleport instead of gliding
 const MAX_REPLAY_MS = 400;
 
@@ -44,8 +47,8 @@ export class SumoPredictor {
 
   /** Advance one rendered frame with the current local input. Returns the bumps it produced. */
   step(now, dt, mx, my) {
-    const fade = Math.exp(-SMOOTH_RATE * dt);
-    for (const off of Object.values(this.offsets)) {
+    for (const [id, off] of Object.entries(this.offsets)) {
+      const fade = Math.exp(-(id === this.myId ? SMOOTH_RATE_SELF : SMOOTH_RATE_OTHERS) * dt);
       off.x *= fade;
       off.y *= fade;
     }
@@ -76,6 +79,8 @@ export class SumoPredictor {
     } else {
       this.clockOffset += (sample - this.clockOffset) * (sample > this.clockOffset ? 0.14 : 0.04);
     }
+    // clockOffset already contains one downlink delay; subtracting the full round trip therefore lands on
+    // the last local input the server had received at time t (halving it replays too little)
     const cutoff = Math.max(t - this.clockOffset - rttMs, recvAt - MAX_REPLAY_MS);
     const ackSeq = players[this.myId]?.seq ?? 0;
 

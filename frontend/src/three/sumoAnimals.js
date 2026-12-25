@@ -1,5 +1,6 @@
 import {
   BoxGeometry,
+  BufferAttribute,
   Color,
   ConeGeometry,
   CylinderGeometry,
@@ -9,12 +10,14 @@ import {
   SphereGeometry,
   TorusGeometry,
 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const INK = '#1b1f2e';
 
 /**
  * Builds the 8 lobby avatars as round low-poly wrestlers out of shared primitives (no model files).
- * Models stand on y = 0 and face +z.
+ * Models stand on y = 0 and face +z. Every animal is baked into a single vertex-colored mesh, so it
+ * costs one draw call instead of ~25.
  */
 export class AnimalFactory {
   constructor() {
@@ -25,25 +28,33 @@ export class AnimalFactory {
       box: new BoxGeometry(1, 1, 1),
       belt: new TorusGeometry(0.56, 0.085, 8, 28),
     };
-    this.materials = new Map();
+    this.material = new MeshLambertMaterial({ vertexColors: true });
+    this.baked = new Map(); // avatar + belt color -> merged geometry
   }
 
-  mat(color) {
-    const key = String(color).toLowerCase();
-    if (!this.materials.has(key)) {
-      this.materials.set(key, new MeshLambertMaterial({ color: new Color(key) }));
-    }
-    return this.materials.get(key);
+  bake(group) {
+    const color = new Color();
+    const parts = group.children.map((mesh) => {
+      mesh.updateMatrix();
+      const geo = mesh.geometry.clone().applyMatrix4(mesh.matrix);
+      const count = geo.attributes.position.count;
+      const rgb = new Float32Array(count * 3);
+      color.set(mesh.userData.color);
+      for (let i = 0; i < count; i++) color.toArray(rgb, i * 3);
+      return geo.setAttribute('color', new BufferAttribute(rgb, 3));
+    });
+    const merged = mergeGeometries(parts);
+    for (const geo of parts) geo.dispose();
+    return merged;
   }
 
   part(group, geo, color, [x, y, z], [sx, sy, sz], [rx, ry, rz] = [0, 0, 0]) {
-    const mesh = new Mesh(this.geo[geo], this.mat(color));
+    const mesh = new Mesh(this.geo[geo]);
+    mesh.userData.color = color;
     mesh.position.set(x, y, z);
     mesh.scale.set(sx, sy, sz);
     mesh.rotation.set(rx, ry, rz);
-    mesh.castShadow = true;
     group.add(mesh);
-    return mesh;
   }
 
   // Mirror a part across the x axis (ears, hands, feet...)
@@ -53,6 +64,14 @@ export class AnimalFactory {
   }
 
   build(avatarId, beltColor) {
+    const key = `${avatarId}|${beltColor}`;
+    if (!this.baked.has(key)) this.baked.set(key, this.bake(this.assemble(avatarId, beltColor)));
+    const mesh = new Mesh(this.baked.get(key), this.material);
+    mesh.castShadow = true;
+    return mesh;
+  }
+
+  assemble(avatarId, beltColor) {
     const g = new Group();
     const spec = ANIMALS[avatarId] || ANIMALS.fox;
     const limb = spec.limb || spec.body;
@@ -62,8 +81,7 @@ export class AnimalFactory {
     this.pair(g, 'sphere', limb, [0.25, 0.09, 0.12], [0.19, 0.11, 0.26]);
     this.pair(g, 'sphere', limb, [0.6, 0.5, 0.2], [0.15, 0.17, 0.16]);
 
-    const belt = this.part(g, 'belt', beltColor, [0, 0.33, 0], [1, 1, 1], [Math.PI / 2, 0, 0]);
-    belt.castShadow = false;
+    this.part(g, 'belt', beltColor, [0, 0.33, 0], [1, 1, 1], [Math.PI / 2, 0, 0]);
     this.part(g, 'box', beltColor, [0, 0.22, 0.58], [0.24, 0.26, 0.07], [0.12, 0, 0]);
 
     spec.features(this, g);
@@ -81,8 +99,9 @@ export class AnimalFactory {
 
   dispose() {
     for (const geo of Object.values(this.geo)) geo.dispose();
-    for (const mat of this.materials.values()) mat.dispose();
-    this.materials.clear();
+    for (const geo of this.baked.values()) geo.dispose();
+    this.baked.clear();
+    this.material.dispose();
   }
 }
 

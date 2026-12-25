@@ -47,6 +47,7 @@ import {
   handleRicochetTanksAlarm,
   handleRicochetTanksEvent,
   initRicochetTanks,
+  startTankRound,
 } from './games/ricochetTanks.js';
 import {
   buildSumoClientSnapshot,
@@ -55,6 +56,7 @@ import {
   handleSumoAlarm,
   handleSumoEvent,
   initSumoArena,
+  startSumoRound,
 } from './games/sumoArena.js';
 
 function vnTime() {
@@ -450,6 +452,19 @@ export class GameRoom extends DurableObject {
     return true;
   }
 
+  /**
+   * Action games keep the running round in memory only. If the Durable Object was restarted mid-round
+   * (deploy, eviction), replay that round so returning players do not stare at an empty arena.
+   */
+  async restoreLostActionRound(room) {
+    if (room.status !== 'playing' || room.gameState?.phase !== 'fighting') return;
+    if (room.selectedGame === GAME_TYPES.SUMO_ARENA && !this.sumoRuntime) {
+      startSumoRound(this, room);
+    } else if (room.selectedGame === GAME_TYPES.RICOCHET_TANKS && !this.tankRuntime) {
+      await startTankRound(this, room);
+    }
+  }
+
   async broadcastVoteProgress(room, type, requestsMap, lastVoterId = null) {
     const activeIds = Object.keys(room.players);
     const total = activeIds.length;
@@ -826,6 +841,7 @@ export class GameRoom extends DurableObject {
       this.saveRoom(room);
 
       this.sendWs(ws, EVENTS.ROOM_STATE_SYNC, this.buildClientSnapshot(room, clientId));
+      await this.restoreLostActionRound(room);
 
       if (wasDisconnected) {
         const playerName = room.players[clientId].name;

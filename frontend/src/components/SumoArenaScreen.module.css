@@ -31,6 +31,17 @@
   white-space: nowrap;
 }
 
+.touchToggle {
+  flex-shrink: 0;
+  padding: 4px 11px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
 .scoreRow {
   flex: 1;
   min-width: 0;
@@ -366,6 +377,36 @@
 @media (max-width: 820px) and (orientation: portrait) {
   .arena {
     height: clamp(280px, calc(100dvh - 400px), 100vw);
+  }
+}
+
+/* Small phones (iPhone SE with the browser bars visible): keep the controls on screen */
+@media (orientation: portrait) and (max-width: 480px) and (max-height: 660px) {
+  .wrap {
+    gap: 6px;
+  }
+
+  .hud {
+    padding: 5px 8px;
+    gap: 5px;
+  }
+
+  .arena {
+    height: clamp(190px, calc(100dvh - 385px), 100vw);
+  }
+
+  .controls {
+    padding: 6px 14px 0;
+  }
+
+  .joyBase {
+    width: 112px;
+    height: 112px;
+  }
+
+  .dashBtn {
+    width: 98px;
+    height: 98px;
   }
 }
 
