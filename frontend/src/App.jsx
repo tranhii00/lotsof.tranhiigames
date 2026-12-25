@@ -20,6 +20,8 @@ import styles from './App.module.css';
 // Three.js only downloads for people who actually open the 3D game
 const loadSumoArena = () => import('./components/SumoArenaScreen');
 const SumoArenaScreen = lazy(loadSumoArena);
+const loadBombArena = () => import('./components/BombArenaScreen');
+const BombArenaScreen = lazy(loadBombArena);
 
 export default function App() {
   const {
@@ -49,6 +51,7 @@ export default function App() {
     ewb,
     tank,
     sumo,
+    bomb,
     chatMsgs,
     modal,
     reviewingBoard,
@@ -61,9 +64,10 @@ export default function App() {
   // AudioControl lives in GameShell header on Lobby/Rules/Games, and floats cleanly top-right on Menu/Waiting
   const showFloatingAudio = screen === 'menu' || screen === 'waiting';
 
-  // Fetch the 3D bundle while players read the rules so round 1 starts instantly
+  // Fetch the game's bundle while players read the rules so round 1 starts instantly
   useEffect(() => {
     if (rulesGameType === GAME_TYPES.SUMO_ARENA) loadSumoArena().catch(() => {});
+    if (rulesGameType === GAME_TYPES.BOMB_ARENA) loadBombArena().catch(() => {});
   }, [rulesGameType]);
 
   return (
@@ -264,6 +268,26 @@ export default function App() {
             chatMsgs={chatMsgs}
             onSendInput={actions.sendSumoInput}
             onDash={actions.sendSumoDash}
+            onChat={actions.sendChat}
+            onForfeit={actions.forfeitGame}
+            onLeave={actions.leaveRoom}
+          />
+        </Suspense>
+      )}
+
+      {screen === 'bomb_arena' && (
+        <Suspense fallback={<div className={styles.loading3d}>Đang tải sân đặt bom...</div>}>
+          <BombArenaScreen
+            roomId={roomId}
+            bomb={bomb}
+            players={players}
+            playersList={playersList}
+            mePlayer={mePlayer}
+            oppPlayer={oppPlayer}
+            socketId={socketId}
+            chatMsgs={chatMsgs}
+            onSendInput={actions.sendBombInput}
+            onPlaceBomb={actions.placeBomb}
             onChat={actions.sendChat}
             onForfeit={actions.forfeitGame}
             onLeave={actions.leaveRoom}

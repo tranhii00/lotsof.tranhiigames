@@ -72,6 +72,35 @@ export const SUMO_CONFIG = {
   ROUND_PAUSE_MS: 2_600,
 };
 
+// Bomb game units: 1 = one grid cell
+export const BOMB_CONFIG = {
+  TICK_MS: 33,
+  COLS: 13,
+  ROWS: 11,
+  BASE_SPEED: 3.7, // Cells per second
+  SPEED_STEP: 0.5,
+  MAX_SPEED_LEVEL: 5,
+  TURN_ASSIST: 0.75, // How far past an opening a player may be and still turn into it
+  START_BOMBS: 1,
+  MAX_BOMBS: 6,
+  START_RANGE: 2,
+  MAX_RANGE: 8,
+  FUSE_MS: 2_400,
+  CHAIN_MS: 70, // Delay between bombs setting each other off
+  FLAME_MS: 420,
+  KICK_SPEED: 8.5,
+  SHIELD_SAFE_MS: 1_600,
+  ITEM_GUARD_MS: 600, // Fresh items survive the explosion that revealed them
+  DEATH_DROPS: 3,
+  CRATE_RATE: 0.8,
+  READY_MS: 2_300, // Frozen "get ready" moment at the start of each round
+  SUDDEN_DELAY_MS: 75_000,
+  STONE_STEP_MS: 520,
+  STONE_WARN_MS: 1_100,
+  TIE_GRACE_MS: 700,
+  ROUND_PAUSE_MS: 3_200,
+};
+
 export const GAME_TYPES = {
   CARO: 'caro',
   OTHELLO: 'othello',
@@ -80,6 +109,7 @@ export const GAME_TYPES = {
   ENGLISH_WORD_BUILDER: 'english_word_builder',
   RICOCHET_TANKS: 'ricochet_tanks',
   SUMO_ARENA: 'sumo_arena',
+  BOMB_ARENA: 'bomb_arena',
 };
 
 export const AVATARS = [
@@ -126,6 +156,9 @@ export const DEFAULT_SETTINGS = {
   [GAME_TYPES.SUMO_ARENA]: {
     targetScore: 3,
   },
+  [GAME_TYPES.BOMB_ARENA]: {
+    targetScore: 3,
+  },
 };
 
 export const GAME_CATEGORIES = [
@@ -141,7 +174,7 @@ export const GAME_CATEGORIES = [
     title: 'Hành Động',
     subtitle: '2–4 người chơi',
     accent: 'violet',
-    games: [GAME_TYPES.SUMO_ARENA, GAME_TYPES.RICOCHET_TANKS],
+    games: [GAME_TYPES.BOMB_ARENA, GAME_TYPES.SUMO_ARENA, GAME_TYPES.RICOCHET_TANKS],
   },
   {
     id: 'english',
@@ -250,6 +283,19 @@ export const GAME_META = {
       `Người trụ lại cuối mỗi round ghi +1đ — đạt ${s.targetScore} điểm trước thắng.`,
     ],
   },
+  [GAME_TYPES.BOMB_ARENA]: {
+    id: GAME_TYPES.BOMB_ARENA,
+    title: 'Đặt Bom',
+    badge: '2–4 NGƯỜI • NỔ DÂY CHUYỀN',
+    tagline: 'Đặt bom phá thùng, nhặt đồ rồi gài đối thủ — cuối trận đá rơi khép dần sân.',
+    accent: 'amber',
+    minPlayers: 2,
+    maxPlayers: 4,
+    getRules: (s = DEFAULT_SETTINGS.bomb_arena) => [
+      'Đặt bom phá thùng để nhặt đồ rồi hạ đối thủ. Bom nổ hình chữ thập, lửa của chính mình cũng chết nên nhớ núp vào góc.',
+      `Sau 75 giây đá rơi khép dần từ ngoài vào. Người sống cuối ghi +1đ — đạt ${s.targetScore} điểm trước thắng.`,
+    ],
+  },
 };
 
 export const EVENTS = {
@@ -286,6 +332,8 @@ export const EVENTS = {
   TANK_FIRE: 'tank_fire',
   SUMO_INPUT: 'sumo_input',
   SUMO_DASH: 'sumo_dash',
+  BOMB_INPUT: 'bomb_input',
+  BOMB_PLACE: 'bomb_place',
 
   // Server -> Client
   ROOM_CREATED: 'room_created',
@@ -353,6 +401,13 @@ export const EVENTS = {
   SUMO_EVENT: 'sumo_event',
   SUMO_ROUND_END: 'sumo_round_end',
   SUMO_GAME_OVER: 'sumo_game_over',
+
+  // Bomb Arena Server -> Client
+  BOMB_ROUND_STARTED: 'bomb_round_started',
+  BOMB_STATE: 'bomb_state',
+  BOMB_EVENT: 'bomb_event',
+  BOMB_ROUND_END: 'bomb_round_end',
+  BOMB_GAME_OVER: 'bomb_game_over',
 };
 
 export function sanitizeAvatar(avatar) {

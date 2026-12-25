@@ -413,6 +413,33 @@ export function useGameSocket() {
       }, 1100);
     });
 
+    // ── BOMB ARENA ────────────────────────────────────────────
+    socket.on(EVENTS.BOMB_ROUND_STARTED, (payload) => {
+      dispatch({ type: 'BOMB_ROUND_STARTED', payload });
+    });
+
+    socket.on(EVENTS.BOMB_ROUND_END, (payload) => {
+      dispatch({ type: 'BOMB_ROUND_END', payload });
+      if (payload?.winnerId === myId) sfx.playWin();
+      else if (payload?.winnerId) sfx.playLose();
+      else sfx.playBuzzer();
+    });
+
+    socket.on(EVENTS.BOMB_GAME_OVER, (payload) => {
+      dispatch({ type: 'BOMB_OVER_MARK', payload });
+      const { winnerId, winnerName, reason } = payload;
+      if (winnerId === myId) sfx.playWin();
+      else if (winnerId) sfx.playLose();
+
+      // Let the winner celebrate for a moment before the result covers the arena
+      scheduleTimeout(() => {
+        dispatch({
+          type: 'SET_MODAL',
+          modal: buildResultModal({ gameType: GAME_TYPES.BOMB_ARENA, reason, winnerId, winnerName, myId }),
+        });
+      }, 1500);
+    });
+
     // ── SHARED / CHAT / RECONNECT ─────────────────────────────
     socket.on(EVENTS.REMATCH_UPDATE, (payload) => dispatch({ type: 'REMATCH_UPDATE', payload }));
     socket.on(EVENTS.LOBBY_UPDATE, (payload) => dispatch({ type: 'LOBBY_UPDATE', payload }));
@@ -551,6 +578,8 @@ export function useGameSocket() {
     (dx, dy, seq) => socket.emit(EVENTS.SUMO_DASH, { dx, dy, seq }),
     []
   );
+  const sendBombInput = useCallback((d, d2, seq) => socket.emit(EVENTS.BOMB_INPUT, { d, d2, seq }), []);
+  const placeBomb = useCallback((c, r, seq) => socket.emit(EVENTS.BOMB_PLACE, { c, r, seq }), []);
   const sendChat = useCallback((message) => socket.emit(EVENTS.CHAT_MSG, { message }), []);
   const requestRematch = useCallback(() => socket.emit(EVENTS.REQUEST_REMATCH), []);
   const requestLobby = useCallback(() => socket.emit(EVENTS.REQUEST_LOBBY), []);
@@ -599,6 +628,8 @@ export function useGameSocket() {
       fireTank,
       sendSumoInput,
       sendSumoDash,
+      sendBombInput,
+      placeBomb,
       sendChat,
       requestRematch,
       requestLobby,

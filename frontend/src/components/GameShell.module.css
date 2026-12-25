@@ -1,5 +1,5 @@
 .shell {
-  min-height: 100dvh;
+  min-height: calc(100dvh - var(--banner-h, 0px));
   width: 100%;
   display: flex;
   flex-direction: column;
@@ -8,7 +8,7 @@
 
 .topBar {
   position: sticky;
-  top: 0;
+  top: var(--banner-h, 0px);
   z-index: 400;
   display: grid;
   grid-template-columns: 1fr auto 1fr;
@@ -50,6 +50,7 @@
   border: 1px solid var(--border);
   font-size: 0.85rem;
   font-weight: 700;
+  white-space: nowrap;
   color: var(--text-secondary);
 }
 
@@ -213,7 +214,7 @@
 .desktopSidebar {
   position: sticky;
   top: 76px;
-  height: calc(100dvh - 96px);
+  height: calc(100dvh - 96px - var(--banner-h, 0px));
   max-height: 680px;
   display: flex;
   flex-direction: column;
@@ -444,6 +445,13 @@
   }
 }
 
+/* 3-4 players do not fit next to the buttons; the result dialog lists the same session scores */
+@media (max-width: 820px) {
+  .multiScoreStrip {
+    display: none;
+  }
+}
+
 @media (max-width: 640px) {
   .topBar {
     padding: 8px 10px;
@@ -483,16 +491,6 @@
     white-space: nowrap;
   }
 
-  .multiScoreStrip {
-    height: 36px;
-    padding: 0 5px;
-    gap: 3px;
-  }
-
-  .multiScoreChip {
-    padding: 1px 5px;
-    font-size: 0.72rem;
-  }
 }
 
 @media (max-width: 520px) {
@@ -542,11 +540,6 @@
     font-size: 0.73rem;
   }
 
-  /* 3-4 players do not fit next to the buttons; the result dialog lists the same session scores */
-  .multiScoreStrip {
-    display: none;
-  }
-
   .topBarWithForfeit {
     grid-template-columns: auto minmax(0, 1fr);
     grid-template-areas:
@@ -572,8 +565,8 @@
 /* Compact chrome on Landscape Mobile for action arenas (maximizes Canvas & side control wings) */
 @media (orientation: landscape) and (max-height: 560px) {
   .compactLandscape {
-    height: 100dvh;
-    max-height: 100dvh;
+    height: calc(100dvh - var(--banner-h, 0px));
+    min-height: 0;
     overflow: hidden;
   }
 

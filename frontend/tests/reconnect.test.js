@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EVENTS, GAME_TYPES, RECONNECT_GRACE_MS } from '../shared/protocol.js';
-import { createInitialState, gameReducer } from '../src/state/gameReducer.js';
+import { buildResultModal, createInitialState, gameReducer } from '../src/state/gameReducer.js';
 import { endEwbRound, forfeitWordBuilder, handleWordBuilderAlarm } from '../worker/games/wordBuilder.js';
 
 vi.mock('cloudflare:workers', () => ({
@@ -133,6 +133,38 @@ describe('Dropping out mid-game', () => {
     expect(room.tankRuntime.tanks.b.mx).toBe(0);
   });
 
+  it('stops the bomber who lost connection and restores the arena after F5', async () => {
+    const { room, connect, b, tokenOf } = await startGame(GAME_TYPES.BOMB_ARENA);
+    room.bombRuntime.fightAt = 0;
+    await b.emit(EVENTS.BOMB_PLACE, { c: 12, r: 10, seq: 1 });
+    await b.emit(EVENTS.BOMB_INPUT, { d: 4, d2: 0, seq: 2 });
+    expect(room.bombRuntime.players.b.d).toBe(4);
+    expect(room.bombRuntime.bombs).toHaveLength(1);
+
+    const back = await connect('b', EVENTS.RESUME_ROOM, { sessionToken: tokenOf(b) });
+    expect(room.bombRuntime.players.b.d).toBe(0);
+    const sync = back.last(EVENTS.ROOM_STATE_SYNC);
+    const { bomb, screen } = gameReducer(createInitialState(), { type: 'ROOM_STATE_SYNC', myId: 'b', payload: sync });
+    expect(screen).toBe(GAME_TYPES.BOMB_ARENA);
+    expect(bomb.initialBombs).toHaveLength(1);
+    expect(bomb.grid).toBe(room.bombRuntime.grid.join(''));
+    expect(bomb.initialPlayers.b.seq).toBe(2);
+  });
+
+  it('shows the result box when I come back after the bomb match is over', async () => {
+    const { a, b, connect, tokenOf } = await startGame(GAME_TYPES.BOMB_ARENA);
+    await b.drop();
+    await a.emit(EVENTS.FORFEIT_GAME);
+    const back = await connect('b', EVENTS.RESUME_ROOM, { sessionToken: tokenOf(b) });
+    const after = gameReducer(createInitialState(), {
+      type: 'ROOM_STATE_SYNC',
+      myId: 'b',
+      payload: back.last(EVENTS.ROOM_STATE_SYNC),
+    });
+    expect(after.modal).toMatchObject({ type: 'win' });
+    expect(after.bomb.phase).toBe('game_over');
+  });
+
   it('gives back only my own secret letter after F5', async () => {
     const { connect, a, b, tokenOf } = await startGame(GAME_TYPES.ENGLISH_WORD_BUILDER);
     await a.emit(EVENTS.EWB_SUBMIT_LETTER, { letter: 'k' });
@@ -209,6 +241,13 @@ describe('Page state after reconnecting', () => {
     expect(wc.wc.syncToken).not.toBe(before.wc.syncToken);
     expect(ewb.ewb.syncToken).not.toBe(before.ewb.syncToken);
     expect(ewb.ewb.myLetter).toBe('k');
+  });
+
+  it.each(['bomb_arena', 'sumo_arena'])('tells the player who gave up that they gave up (%s)', (gameType) => {
+    const box = (myId, reason) => buildResultModal({ gameType, reason, winnerId: 'a', winnerName: 'An', myId });
+    expect(box('b', 'forfeit').msg).toBe('Bạn đã đầu hàng trận này.');
+    expect(box('b', 'win').msg).toContain('An');
+    expect(box('a', 'forfeit').type).toBe('win');
   });
 
   it('ends the tank match on the page and shows the final score', () => {

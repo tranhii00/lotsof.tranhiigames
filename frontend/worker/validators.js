@@ -1,4 +1,4 @@
-import { BOARD_SIZE, DEFAULT_SETTINGS, GAME_TYPES, sanitizeAvatar } from '../shared/protocol.js';
+import { BOARD_SIZE, BOMB_CONFIG, DEFAULT_SETTINGS, GAME_TYPES, sanitizeAvatar } from '../shared/protocol.js';
 import { clampInput } from '../shared/sumoPhysics.js';
 
 function err(msg) {
@@ -78,7 +78,7 @@ export function sanitizeSettings(gameType, incoming = {}) {
     if ([1, 3].includes(incoming.maxHp)) base.maxHp = incoming.maxHp;
     if (typeof incoming.itemsEnabled === 'boolean') base.itemsEnabled = incoming.itemsEnabled;
     if (['ffa', '2v2'].includes(incoming.teamMode)) base.teamMode = incoming.teamMode;
-  } else if (gameType === GAME_TYPES.SUMO_ARENA) {
+  } else if (gameType === GAME_TYPES.SUMO_ARENA || gameType === GAME_TYPES.BOMB_ARENA) {
     if ([3, 5].includes(incoming.targetScore)) base.targetScore = incoming.targetScore;
   }
   return base;
@@ -119,4 +119,20 @@ export function validateSumoDash(payload) {
   if (!isValidSeq(payload?.seq)) return err('Dữ liệu điều khiển không hợp lệ');
   const { mx: dx, my: dy } = clampInput(payload.dx, payload.dy);
   return { ok: true, dx, dy, seq: payload.seq };
+}
+
+export function validateBombInput(payload) {
+  const isDirection = (d) => Number.isInteger(d) && d >= 0 && d <= 4;
+  if (!isValidSeq(payload?.seq) || !isDirection(payload.d) || !isDirection(payload.d2)) {
+    return err('Dữ liệu điều khiển không hợp lệ');
+  }
+  return { ok: true, d: payload.d, d2: payload.d2, seq: payload.seq };
+}
+
+export function validateBombPlace(payload) {
+  const isCell = (v, max) => Number.isInteger(v) && v >= 0 && v < max;
+  if (!isValidSeq(payload?.seq) || !isCell(payload.c, BOMB_CONFIG.COLS) || !isCell(payload.r, BOMB_CONFIG.ROWS)) {
+    return err('Dữ liệu điều khiển không hợp lệ');
+  }
+  return { ok: true, c: payload.c, r: payload.r, seq: payload.seq };
 }

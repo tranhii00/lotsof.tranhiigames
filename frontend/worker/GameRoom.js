@@ -59,6 +59,15 @@ import {
   initSumoArena,
   startSumoRound,
 } from './games/sumoArena.js';
+import {
+  buildBombClientSnapshot,
+  eliminateBombPlayer,
+  forfeitBombArena,
+  handleBombAlarm,
+  handleBombEvent,
+  initBombArena,
+  startBombRound,
+} from './games/bombArena.js';
 
 function vnTime() {
   return new Date().toLocaleTimeString('vi-VN', {
@@ -77,6 +86,7 @@ function defaultAllSettings() {
     [GAME_TYPES.ENGLISH_WORD_BUILDER]: { ...DEFAULT_SETTINGS.english_word_builder },
     [GAME_TYPES.RICOCHET_TANKS]: { ...DEFAULT_SETTINGS.ricochet_tanks },
     [GAME_TYPES.SUMO_ARENA]: { ...DEFAULT_SETTINGS.sumo_arena },
+    [GAME_TYPES.BOMB_ARENA]: { ...DEFAULT_SETTINGS.bomb_arena },
   };
 }
 
@@ -86,6 +96,7 @@ export class GameRoom extends DurableObject {
     this.room = null;
     this.tankRuntime = null;
     this.sumoRuntime = null;
+    this.bombRuntime = null;
     this.tankTickInterval = null;
     ctx.blockConcurrencyWhile(async () => {
       this.ctx.storage.sql.exec(`
@@ -187,6 +198,7 @@ export class GameRoom extends DurableObject {
     this.stopTankLoop();
     this.tankRuntime = null;
     this.sumoRuntime = null;
+    this.bombRuntime = null;
     this.saveRoom(null);
     await this.saveTimers([]);
   }
@@ -342,6 +354,8 @@ export class GameRoom extends DurableObject {
       gameSnapshot = buildTankClientSnapshot(this, room);
     } else if (gs && room.selectedGame === GAME_TYPES.SUMO_ARENA) {
       gameSnapshot = buildSumoClientSnapshot(this, room);
+    } else if (gs && room.selectedGame === GAME_TYPES.BOMB_ARENA) {
+      gameSnapshot = buildBombClientSnapshot(this, room);
     }
 
     const finishedInfo =
@@ -434,6 +448,8 @@ export class GameRoom extends DurableObject {
       await initRicochetTanks(this, room);
     } else if (room.selectedGame === GAME_TYPES.SUMO_ARENA) {
       await initSumoArena(this, room);
+    } else if (room.selectedGame === GAME_TYPES.BOMB_ARENA) {
+      await initBombArena(this, room);
     }
   }
 
@@ -462,6 +478,8 @@ export class GameRoom extends DurableObject {
     if (room.status !== 'playing' || room.gameState?.phase !== 'fighting') return;
     if (room.selectedGame === GAME_TYPES.SUMO_ARENA && !this.sumoRuntime) {
       startSumoRound(this, room);
+    } else if (room.selectedGame === GAME_TYPES.BOMB_ARENA && !this.bombRuntime) {
+      startBombRound(this, room);
     } else if (room.selectedGame === GAME_TYPES.RICOCHET_TANKS && !this.tankRuntime) {
       await startTankRound(this, room);
     }
@@ -495,6 +513,7 @@ export class GameRoom extends DurableObject {
         this.stopTankLoop();
         this.tankRuntime = null;
         this.sumoRuntime = null;
+        this.bombRuntime = null;
         await this.clearAlarm();
         room.status = 'lobby';
         room.selectedGame = null;
@@ -606,6 +625,8 @@ export class GameRoom extends DurableObject {
       await eliminateTankPlayer(this, room, leavingId, reason);
     } else if (room.status === 'playing' && room.selectedGame === GAME_TYPES.SUMO_ARENA) {
       await eliminateSumoPlayer(this, room, leavingId, reason);
+    } else if (room.status === 'playing' && room.selectedGame === GAME_TYPES.BOMB_ARENA) {
+      await eliminateBombPlayer(this, room, leavingId, reason);
     } else if (room.status === 'finished' && room.gameState) {
       if (room.gameState.rematchRequests) delete room.gameState.rematchRequests[leavingId];
       if (room.gameState.lobbyRequests) delete room.gameState.lobbyRequests[leavingId];
@@ -660,6 +681,8 @@ export class GameRoom extends DurableObject {
         await handleRicochetTanksAlarm(this, room, meta);
       } else if (room.selectedGame === GAME_TYPES.SUMO_ARENA) {
         await handleSumoAlarm(this, room, meta);
+      } else if (room.selectedGame === GAME_TYPES.BOMB_ARENA) {
+        await handleBombAlarm(this, room, meta);
       }
     }
   }
@@ -751,7 +774,7 @@ export class GameRoom extends DurableObject {
         return;
       }
       if (room.status !== 'waiting' && room.status !== 'lobby') {
-        this.sendWs(ws, EVENTS.JOIN_ERROR, 'Phòng đang chuẩn bị hoặc đang trong trận!');
+        this.sendWs(ws, EVENTS.JOIN_ERROR, 'Phòng đang trong trận! Nhờ bạn trong phòng quay về Sảnh rồi vào lại.');
         ws.close(1000, 'room_busy');
         return;
       }
@@ -850,12 +873,11 @@ export class GameRoom extends DurableObject {
       await this.clearNamedTimer(`reconnect:${clientId}`);
       this.saveRoom(room);
 
-      // The returning page starts with no key held, so the tank must not keep its old steering
-      const tank = this.tankRuntime?.tanks[clientId];
-      if (tank) {
-        tank.mx = 0;
-        tank.my = 0;
-      }
+      // The returning page starts with no key held, so the character must not keep its old steering
+      const steered = this.tankRuntime?.tanks[clientId] ?? this.sumoRuntime?.players[clientId];
+      if (steered) Object.assign(steered, { mx: 0, my: 0 });
+      const bomber = this.bombRuntime?.players[clientId];
+      if (bomber) Object.assign(bomber, { d: 0, d2: 0 });
 
       this.sendWs(ws, EVENTS.ROOM_STATE_SYNC, this.buildClientSnapshot(room, clientId));
       await this.restoreLostActionRound(room);
@@ -987,6 +1009,10 @@ export class GameRoom extends DurableObject {
         await forfeitSumoArena(this, room, clientId);
         return;
       }
+      if (room.selectedGame === GAME_TYPES.BOMB_ARENA) {
+        await forfeitBombArena(this, room, clientId);
+        return;
+      }
       await this.clearAlarm();
       if (room.selectedGame === GAME_TYPES.CARO) forfeitCaro(this, room, clientId);
       else if (room.selectedGame === GAME_TYPES.OTHELLO) forfeitOthello(this, room, clientId);
@@ -1012,6 +1038,8 @@ export class GameRoom extends DurableObject {
         if (await handleRicochetTanksEvent(this, room, clientId, event, payload)) return;
       } else if (room.selectedGame === GAME_TYPES.SUMO_ARENA) {
         if (await handleSumoEvent(this, room, clientId, event, payload)) return;
+      } else if (room.selectedGame === GAME_TYPES.BOMB_ARENA) {
+        if (await handleBombEvent(this, room, clientId, event, payload)) return;
       }
     }
 

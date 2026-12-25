@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react';
 import styles from './ConnectionBanner.module.css';
 
+// The game screens shrink by this height, so the banner never pushes the controls off the screen
+function publishHeight(el) {
+  document.documentElement.style.setProperty('--banner-h', `${el ? el.offsetHeight : 0}px`);
+}
+
 export default function ConnectionBanner({ status, reconnectingPlayers }) {
   const entries = Object.values(reconnectingPlayers || {});
   const [nowMs, setNowMs] = useState(Date.now);
@@ -14,7 +19,7 @@ export default function ConnectionBanner({ status, reconnectingPlayers }) {
 
   if (status !== 'connected' && status !== 'connecting') {
     return (
-      <div className={`${styles.banner} ${styles.danger}`} role="status" aria-live="polite">
+      <div ref={publishHeight} className={`${styles.banner} ${styles.danger}`} role="status" aria-live="polite">
         <span className={styles.dot} aria-hidden="true" />
         {status === 'reconnecting'
           ? 'Đang tự động kết nối lại phòng chơi...'
@@ -25,7 +30,7 @@ export default function ConnectionBanner({ status, reconnectingPlayers }) {
 
   if (entries.length > 0) {
     return (
-      <div className={`${styles.banner} ${styles.warning}`} role="status" aria-live="polite">
+      <div ref={publishHeight} className={`${styles.banner} ${styles.warning}`} role="status" aria-live="polite">
         <span className={styles.dot} aria-hidden="true" />
         <span>
           {entries.map((item, idx) => {

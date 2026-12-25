@@ -60,7 +60,8 @@ export default function RulesReadyScreen({
     gameType === GAME_TYPES.SENTENCE_SCRAMBLE ||
     gameType === GAME_TYPES.ENGLISH_WORD_BUILDER ||
     gameType === GAME_TYPES.RICOCHET_TANKS ||
-    gameType === GAME_TYPES.SUMO_ARENA;
+    gameType === GAME_TYPES.SUMO_ARENA ||
+    gameType === GAME_TYPES.BOMB_ARENA;
 
   // Enter key toggles Ready when not focused on an input or button
   useEffect(() => {
@@ -172,7 +173,7 @@ export default function RulesReadyScreen({
                   />
                 )}
 
-                {gameType === GAME_TYPES.SUMO_ARENA && (
+                {(gameType === GAME_TYPES.SUMO_ARENA || gameType === GAME_TYPES.BOMB_ARENA) && (
                   <SettingGroup
                     label="Điểm thắng"
                     value={currentSettings.targetScore ?? 3}

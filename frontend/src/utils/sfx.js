@@ -364,6 +364,75 @@ class SoundEngine {
     this._sweep('square', 1100, 260, 0.025, 0.05, 0.07);
   }
 
+  // Filtered noise burst: the body of every explosion and impact
+  _noise(from, to, peak, dur, delay = 0) {
+    if (!this._canPlay()) return;
+    try {
+      const ctx = this._ctx();
+      if (!ctx) return;
+      if (!this.noiseBuffer) {
+        this.noiseBuffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+        const data = this.noiseBuffer.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+      }
+      const now = ctx.currentTime + delay;
+      const src = ctx.createBufferSource();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+      src.buffer = this.noiseBuffer;
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(from, now);
+      filter.frequency.exponentialRampToValueAtTime(to, now + dur);
+      gain.gain.setValueAtTime(Math.max(0.001, peak * this.volume), now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      src.start(now, Math.random() * 0.4, dur + 0.02);
+    } catch {
+      // ignore
+    }
+  }
+
+  playBombPlace() {
+    this._sweep('sine', 300, 120, 0.26, 0.1);
+    this._sweep('triangle', 900, 500, 0.05, 0.05, 0.03);
+  }
+
+  playBombExplode(range = 2) {
+    const k = Math.min(1, range / 7);
+    this._noise(2600 + 1500 * k, 90, 0.5 + 0.2 * k, 0.42 + 0.25 * k);
+    this._sweep('sine', 150, 32, 0.5, 0.38 + 0.15 * k);
+  }
+
+  playBombPickup() {
+    [659.25, 880, 1174.66].forEach((f, i) => this._sweep('triangle', f, f * 1.01, 0.17, 0.12, i * 0.055));
+  }
+
+  playBombKick() {
+    this._sweep('square', 240, 520, 0.09, 0.09);
+    this._noise(1800, 300, 0.12, 0.08);
+  }
+
+  playBombShield() {
+    this._sweep('sine', 1400, 520, 0.2, 0.35);
+    this._sweep('triangle', 2100, 900, 0.1, 0.25, 0.04);
+  }
+
+  playBombDeath() {
+    this._sweep('square', 620, 90, 0.12, 0.5);
+    this._sweep('sine', 420, 900, 0.1, 0.35, 0.5);
+  }
+
+  playBombAlarm() {
+    [0, 0.22, 0.44].forEach((t) => this._sweep('square', 760, 540, 0.08, 0.17, t));
+  }
+
+  playStoneDrop() {
+    this._noise(700, 70, 0.3, 0.16);
+    this._sweep('sine', 110, 42, 0.26, 0.15);
+  }
+
   playOthelloPlace() {
     if (!this._canPlay()) return;
     try {

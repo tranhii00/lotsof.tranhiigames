@@ -2,7 +2,8 @@ import { EVENTS } from './constants';
 
 const CLIENT_ID_KEY = 'cf_game_client_id';
 const SESSION_KEY = 'cf_game_session';
-const MAX_UNANSWERED_PINGS = 4; // One ping every 4s: about 16s of silence means the connection is dead
+const MAX_UNANSWERED_PINGS = 4; // One ping every 4s: about 16s without an answer...
+const MAX_SILENCE_MS = 12_000; // ...and nothing else arriving either means the connection is dead
 
 function hasInviteRoomParam() {
   try {
@@ -100,6 +101,7 @@ class CloudflareGameSocket {
     this.rttMs = 60;
     this.rttSamples = 0;
     this.pendingPings = new Map();
+    this.lastMessageAt = 0;
     this.activeSession = loadSavedSession();
     this.isAutoResuming = false;
     this.reconnectAttempts = 0;
@@ -263,9 +265,11 @@ class CloudflareGameSocket {
 
       // Heartbeat + fast initial RTT calibration using monotonic performance.now()
       this.pendingPings.clear();
+      this.lastMessageAt = performance.now();
       const sendPing = () => {
         if (this.ws !== ws) return;
-        if (this.pendingPings.size >= MAX_UNANSWERED_PINGS) {
+        const silentMs = performance.now() - this.lastMessageAt;
+        if (this.pendingPings.size >= MAX_UNANSWERED_PINGS && silentMs > MAX_SILENCE_MS) {
           // Switching Wi-Fi/4G can leave a socket "open" that never delivers anything again
           clearInterval(this.heartbeatTimer);
           this.ws = null;
@@ -287,6 +291,7 @@ class CloudflareGameSocket {
 
     ws.addEventListener('message', (evt) => {
       if (this.ws !== ws) return;
+      this.lastMessageAt = performance.now();
       let msg;
       try {
         msg = JSON.parse(evt.data);

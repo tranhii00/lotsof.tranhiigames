@@ -121,10 +121,47 @@ function sumoRoundFromPayload(prev, p) {
   };
 }
 
+export const initialBombState = () => ({
+  round: 1,
+  targetScore: DEFAULT_SETTINGS.bomb_arena.targetScore,
+  scores: {},
+  eliminated: {},
+  phase: 'fighting', // 'fighting' | 'round_end' | 'game_over'
+  initialPlayers: {},
+  initialBombs: [],
+  grid: '',
+  items: [],
+  layout: 0,
+  fightAt: 0,
+  suddenAt: 0,
+  roundEndInfo: null,
+  syncToken: 0,
+});
+
+function bombRoundFromPayload(prev, p) {
+  return {
+    ...prev,
+    round: p.round ?? prev.round,
+    targetScore: p.targetScore ?? prev.targetScore,
+    scores: p.scores || prev.scores,
+    eliminated: p.eliminated || {},
+    phase: p.phase || 'fighting',
+    initialPlayers: p.players || {},
+    initialBombs: p.bombs || [],
+    grid: p.grid || '',
+    items: p.items || [],
+    layout: p.layout || 0,
+    fightAt: p.fightAt || 0,
+    suddenAt: p.suddenAt || 0,
+    roundEndInfo: null,
+    syncToken: prev.syncToken + 1,
+  };
+}
+
 export function createInitialState() {
   return {
     connStatus: 'connecting',
-    screen: 'menu', // 'menu' | 'waiting' | 'lobby' | 'rules_ready' | 'caro' | 'othello' | 'sentence_scramble' | 'word_chain' | 'english_word_builder' | 'ricochet_tanks' | 'sumo_arena'
+    screen: 'menu', // 'menu' | 'waiting' | 'lobby' | 'rules_ready' | 'caro' | 'othello' | 'sentence_scramble' | 'word_chain' | 'english_word_builder' | 'ricochet_tanks' | 'sumo_arena' | 'bomb_arena'
     roomId: '',
     roomRole: null, // 'host' | 'guest'
     hostId: null,
@@ -137,6 +174,7 @@ export function createInitialState() {
       [GAME_TYPES.ENGLISH_WORD_BUILDER]: { ...DEFAULT_SETTINGS.english_word_builder },
       [GAME_TYPES.RICOCHET_TANKS]: { ...DEFAULT_SETTINGS.ricochet_tanks },
       [GAME_TYPES.SUMO_ARENA]: { ...DEFAULT_SETTINGS.sumo_arena },
+      [GAME_TYPES.BOMB_ARENA]: { ...DEFAULT_SETTINGS.bomb_arena },
     },
     pendingAction: null, // 'create' | 'join' | null
     joinError: '',
@@ -152,6 +190,7 @@ export function createInitialState() {
     ewb: initialEwbState(),
     tank: initialTankState(),
     sumo: initialSumoState(),
+    bomb: initialBombState(),
     chatMsgs: [],
     modal: null,
     reviewingBoard: false,
@@ -442,7 +481,30 @@ export function buildResultModal({
         : 'Các đối thủ đã bỏ cuộc — chiến thắng thuộc về bạn!';
     return {
       title: isWin ? 'Vô địch!' : 'Thất bại',
-      msg: isWin ? wonMsg : `${winnerName || 'Đối thủ'} đã làm chủ đài băng.`,
+      msg: isWin
+        ? wonMsg
+        : reason === 'win'
+          ? `${winnerName || 'Đối thủ'} đã làm chủ đài băng.`
+          : 'Bạn đã đầu hàng trận này.', // Without a target score the match only ends when all others gave up
+      type: isWin ? 'win' : 'lose',
+    };
+  }
+
+  if (gameType === GAME_TYPES.BOMB_ARENA) {
+    if (isDraw) {
+      return { title: 'Trận hòa!', msg: 'Không còn ai sống sót sau vụ nổ.', type: 'draw' };
+    }
+    const wonMsg =
+      reason === 'win'
+        ? 'Bạn là vua đặt bom của phòng này!'
+        : 'Các đối thủ đã bỏ cuộc — chiến thắng thuộc về bạn!';
+    return {
+      title: isWin ? 'Vô địch!' : 'Thất bại',
+      msg: isWin
+        ? wonMsg
+        : reason === 'win'
+          ? `${winnerName || 'Đối thủ'} đã cho nổ tung cả sân.`
+          : 'Bạn đã đầu hàng trận này.', // Without a target score the match only ends when all others gave up
       type: isWin ? 'win' : 'lose',
     };
   }
@@ -490,6 +552,7 @@ function resetPerMatchSlices(state) {
     ewb: initialEwbState(),
     tank: initialTankState(),
     sumo: initialSumoState(),
+    bomb: initialBombState(),
   };
 }
 
@@ -711,6 +774,17 @@ export function gameReducer(state, action) {
           },
         };
       }
+      if (p.gameType === GAME_TYPES.BOMB_ARENA) {
+        return {
+          ...base,
+          screen: GAME_TYPES.BOMB_ARENA,
+          bomb: {
+            ...initialBombState(),
+            targetScore: p.targetScore || state.settings.bomb_arena.targetScore,
+            scores: p.scores || {},
+          },
+        };
+      }
       return base;
     }
 
@@ -847,6 +921,8 @@ export function gameReducer(state, action) {
           };
         } else if (gs && snap.selectedGame === GAME_TYPES.SUMO_ARENA) {
           next.sumo = sumoRoundFromPayload(state.sumo, gs);
+        } else if (gs && snap.selectedGame === GAME_TYPES.BOMB_ARENA) {
+          next.bomb = bombRoundFromPayload(state.bomb, gs);
         }
 
         if (snap.status === 'finished' && snap.finishedInfo) {
@@ -1248,6 +1324,34 @@ export function gameReducer(state, action) {
           ...state.sumo,
           phase: 'game_over',
           scores: action.payload.scores || state.sumo.scores,
+        },
+      };
+
+    // ── Bomb Arena (30Hz state goes straight to the canvas, not through React) ──
+    case 'BOMB_ROUND_STARTED':
+      return { ...state, bomb: bombRoundFromPayload(state.bomb, action.payload || {}) };
+
+    case 'BOMB_ROUND_END': {
+      const p = action.payload || {};
+      return {
+        ...state,
+        bomb: {
+          ...state.bomb,
+          phase: 'round_end',
+          scores: p.scores || state.bomb.scores,
+          roundEndInfo: { round: p.round, winnerId: p.winnerId ?? null, winnerName: p.winnerName || '' },
+        },
+      };
+    }
+
+    case 'BOMB_OVER_MARK':
+      return {
+        ...state,
+        players: action.payload.players || state.players,
+        bomb: {
+          ...state.bomb,
+          phase: 'game_over',
+          scores: action.payload.scores || state.bomb.scores,
         },
       };
 

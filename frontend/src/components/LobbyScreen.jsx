@@ -35,6 +35,9 @@ function summarizeSettings(gameType, s) {
   if (gameType === GAME_TYPES.SUMO_ARENA) {
     return `Đích ${s.targetScore}đ • Sàn rụng dần`;
   }
+  if (gameType === GAME_TYPES.BOMB_ARENA) {
+    return `Đích ${s.targetScore}đ • 5 loại đồ`;
+  }
   return '';
 }
 
@@ -249,8 +252,8 @@ export default function LobbyScreen({
                 Mời thêm bạn bè vào phòng #{roomId} (tối đa {MAX_PLAYERS} người)
               </div>
               <p className={styles.inviteSub}>
-                Người thứ 3 và 4 có thể vào thẳng Sảnh Chờ này để chơi <strong>Sumo Rớt Đài</strong> và{' '}
-                <strong>Xe Tăng Nảy Đạn</strong>!
+                Người thứ 3 và 4 có thể vào thẳng Sảnh Chờ này để chơi <strong>Đặt Bom</strong>,{' '}
+                <strong>Sumo Rớt Đài</strong> và <strong>Xe Tăng Nảy Đạn</strong>!
               </p>
               <div className={styles.inviteBtnRow}>
                 <button
@@ -293,7 +296,7 @@ export default function LobbyScreen({
             <p className={styles.hint}>
               {isMultiplayer
                 ? `Phòng đang có ${playerCount} người — nhóm Hành Động (2–4 người) đang mở sẵn bên dưới.`
-                : 'Chọn trò chơi theo nhóm — cả hai đều có thể đổi lại ở bước tiếp theo'}
+                : 'Muốn chơi 3–4 người? Bấm “+ Mời” ở trên, đợi đủ người rồi hãy chọn game nhóm Hành Động.'}
             </p>
           </div>
 
