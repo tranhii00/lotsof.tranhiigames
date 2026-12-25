@@ -165,7 +165,7 @@ export default function MenuScreen({
                     type="button"
                     role="radio"
                     aria-checked={active}
-                    aria-label={`Chọn nhân vật ${av.id}`}
+                    aria-label={`Chọn nhân vật ${av.name}`}
                     className={`${styles.avatarBtn} ${active ? styles.avatarActive : ''}`}
                     style={{ '--av-color': av.color }}
                     onClick={() => setSelectedAvatar(av)}

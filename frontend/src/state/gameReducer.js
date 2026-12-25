@@ -472,6 +472,9 @@ export function buildResultModal({
       ? `${TEAM_LABELS.A}: ${scores.A ?? 0}  •  ${TEAM_LABELS.B}: ${scores.B ?? 0}`
       : null;
 
+    if (stats?.quit?.[myId]) {
+      return { title: 'Đã đầu hàng', msg: 'Bạn đã đầu hàng trận này.', detail, type: 'lose' };
+    }
     if (isTankDraw) {
       return {
         title: 'Trận hòa!',
@@ -483,9 +486,9 @@ export function buildResultModal({
 
     const label = winnerName || (winnerTeam ? TEAM_LABELS[winnerTeam] : 'Đối thủ');
     const msg =
-      reason === 'forfeit'
+      reason !== 'win'
         ? isTankWin
-          ? 'Đối thủ đã đầu hàng — chiến thắng thuộc về bạn!'
+          ? 'Đối thủ đã bỏ cuộc — chiến thắng thuộc về bạn!'
           : `${label} giành chiến thắng chung cuộc.`
         : isTankWin
           ? isTeamMode

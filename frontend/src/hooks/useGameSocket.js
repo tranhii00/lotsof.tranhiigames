@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback, useReducer, useRef } from 'react';
 import { socket } from '../socket';
-import { AVATARS, EVENTS, GAME_TYPES, sanitizeAvatar } from '../constants';
+import { EVENTS, GAME_TYPES, sanitizeAvatar } from '../constants';
 import { buildResultModal, createInitialState, gameReducer } from '../state/gameReducer';
+import { loadProfile, saveProfile } from '../utils/profile';
 import { sfx } from '../utils/sfx';
 
 function readInviteRoomFromUrl() {
@@ -29,8 +30,8 @@ function clearInviteQueryParam() {
 export function useGameSocket() {
   const [state, dispatch] = useReducer(gameReducer, undefined, createInitialState);
   const [inviteRoomId, setInviteRoomId] = useState(readInviteRoomFromUrl);
-  const [myName, setMyName] = useState('');
-  const [myAvatar, setMyAvatar] = useState(() => AVATARS[0]);
+  const [myName, setMyName] = useState(() => loadProfile().name);
+  const [myAvatar, setMyAvatar] = useState(() => loadProfile().avatar);
 
   const timersRef = useRef(new Set());
   const caroSymbolRef = useRef(null);
@@ -355,14 +356,14 @@ export function useGameSocket() {
     });
 
     socket.on(EVENTS.TANK_GAME_OVER, (payload) => {
-      const { winnerId, winnerTeam, winnerName, scores, teamMap, reason } = payload;
+      const { winnerId, winnerTeam, winnerName, scores, teamMap, reason, stats } = payload;
       dispatch({ type: 'TANK_OVER_MARK', payload });
       dispatch({ type: 'TURN_TIMER', payload: null });
 
       const isTeam = Boolean(teamMap && (winnerTeam || scores?.A !== undefined));
       const isWin = isTeam ? Boolean(winnerTeam && teamMap?.[myId] === winnerTeam) : winnerId === myId;
       const isDraw = isTeam ? !winnerTeam : winnerId === null;
-      if (isWin) sfx.playWin();
+      if (isWin && !stats?.quit?.[myId]) sfx.playWin();
       else if (!isDraw) sfx.playLose();
 
       dispatch({
@@ -370,6 +371,7 @@ export function useGameSocket() {
         modal: buildResultModal({
           gameType: GAME_TYPES.RICOCHET_TANKS,
           reason,
+          stats,
           winnerId,
           winnerTeam,
           winnerName,
@@ -512,32 +514,30 @@ export function useGameSocket() {
   }, [clearAllTimers, scheduleTimeout]);
 
   // ── Actions ───────────────────────────────────────────────────
-  const saveName = useCallback((n) => {
-    const clean = String(n || '').trim() || 'Người chơi';
-    setMyName(clean);
-    return clean;
+  const rememberMe = useCallback((name, avatar) => {
+    const me = { playerName: String(name || '').trim() || 'Người chơi', avatar: sanitizeAvatar(avatar) };
+    setMyName(me.playerName);
+    setMyAvatar(me.avatar);
+    saveProfile(me.playerName, me.avatar);
+    return me;
   }, []);
 
   const createRoom = useCallback(
     (name, avatar) => {
-      const cleanName = saveName(name);
-      const cleanAvatar = sanitizeAvatar(avatar);
-      setMyAvatar(cleanAvatar);
+      const me = rememberMe(name, avatar);
       dispatch({ type: 'SET_PENDING', pending: 'create' });
-      socket.emit(EVENTS.CREATE_ROOM, { playerName: cleanName, avatar: cleanAvatar });
+      socket.emit(EVENTS.CREATE_ROOM, me);
     },
-    [saveName]
+    [rememberMe]
   );
 
   const joinRoom = useCallback(
     (name, rid, avatar) => {
-      const cleanName = saveName(name);
-      const cleanAvatar = sanitizeAvatar(avatar);
-      setMyAvatar(cleanAvatar);
+      const me = rememberMe(name, avatar);
       dispatch({ type: 'SET_PENDING', pending: 'join' });
-      socket.emit(EVENTS.JOIN_ROOM, { playerName: cleanName, roomId: rid, avatar: cleanAvatar });
+      socket.emit(EVENTS.JOIN_ROOM, { ...me, roomId: rid });
     },
-    [saveName]
+    [rememberMe]
   );
 
   const clearJoinError = useCallback(() => {
@@ -551,16 +551,12 @@ export function useGameSocket() {
 
   const cancelWait = useCallback(() => {
     clearAllTimers();
-    setMyName('');
-    setMyAvatar(AVATARS[0]);
     socket.emit(EVENTS.CANCEL_ROOM);
     dispatch({ type: 'RESET_TO_MENU' });
   }, [clearAllTimers]);
 
   const leaveRoom = useCallback(() => {
     clearAllTimers();
-    setMyName('');
-    setMyAvatar(AVATARS[0]);
     socket.emit(EVENTS.LEAVE_ROOM);
     dispatch({ type: 'RESET_TO_MENU' });
   }, [clearAllTimers]);

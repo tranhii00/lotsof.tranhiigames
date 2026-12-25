@@ -11,7 +11,7 @@
 1. **⚽ Bóng Đá Đầu To:** Đá bóng nhìn ngang với 2 gôn, đánh đầu, sút và 6 skill (Sút Lửa, Đóng Băng, Khổng Lồ, Dịch Chuyển, Nam Châm, Tường Chắn). Đá `1v1`, `2v1` hoặc `2v2`, thiếu người thì máy đá cùng. Hòa thì đá hiệp phụ với gôn to hơn. 3 sân vận động.
 2. **🧊 Sumo Rớt Đài (3D):** Thú tròn húc nhau trên đài băng trơn trượt, sàn rụng dần từ ngoài vào trong, ai trụ lại cuối cùng ghi điểm. Chơi tới `3` / `5` điểm. Phần 3D (Three.js) chỉ tải khi mở game này.
 3. **💣 Đặt Bom:** Đặt bom phá thùng nhặt đồ (thêm bom, lửa xa, chạy nhanh, đá bom, khiên), né lửa chữ thập và nổ dây chuyền. Sau 75 giây đá rơi khép dần sân. 3 bản đồ, chơi tới `3` / `5` điểm.
-4. **🚀 Xe Tăng Nảy Đạn:** Bắn đạn nảy tường, vòng bo thu hẹp, chơi tự do hoặc `2v2`.
+4. **🚀 Xe Tăng Nảy Đạn:** Bắn đạn nảy tường, vòng bo thu hẹp rồi khép hẳn, chơi tự do hoặc `2v2`.
 
 ### ♟️ Cờ (2 người)
 
@@ -28,6 +28,7 @@
 
 * **Tự động kết nối lại (Reconnect 25s):** Bấm F5 hoặc rớt mạng ngắn sẽ tự khôi phục đúng trạng thái ván đấu đang chơi.
 * **Mời bạn bè siêu nhanh:** Copy Mã phòng / Copy Link / Chia sẻ nhanh / Quét mã QR.
+* **Nhớ tên và nhân vật** trên từng máy; trong một phòng không ai bị trùng nhân vật.
 * **Chat + Biểu cảm nhanh (`😂 🔥 👏 😱 💀 ❤️`)** có mặt ở Sảnh chờ và mọi trò chơi.
 * **Tỉ số phiên chơi** cộng dồn qua nhiều ván & nút **Đầu hàng** không đóng phòng.
 * **Chơi được trên điện thoại:** các game hành động có joystick và nút bấm cảm ứng.
@@ -50,6 +51,9 @@ npm test
 
 # Build & Deploy lên Cloudflare Workers + Pages (Gói Free)
 npm run deploy
+
+# Vẽ lại hình thẻ game, ảnh link mời và biểu tượng (cần Playwright, chạy khi npm run dev đang mở)
+node frontend/scripts/make-covers.mjs
 ```
 
 ### Kiến trúc

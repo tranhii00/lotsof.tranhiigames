@@ -15,6 +15,7 @@ import {
 } from '../../shared/tankGeometry.js';
 import { socket } from '../socket';
 import { sfx } from '../utils/sfx';
+import { detectHybrid, detectTouch } from '../utils/touch';
 import { isUiFocused } from '../utils/uiFocus';
 import GameShell from './GameShell';
 import styles from './RicochetTanksScreen.module.css';
@@ -30,6 +31,8 @@ const BASE_INTERP_DELAY_MS = 72; // Adapts up to 130ms automatically under Wi-Fi
 const MAX_INTERP_DELAY_MS = 130;
 const RECON_DEADZONE_PX = 7; // Smooth zero-cliff deadzone absorbs ±16.5ms tick phase variance
 const RECON_SNAP_PX = 115;
+const MIN_ARENA_H = 170;
+const PAGE_GAP = 17; // Free space kept below the last element
 const JOY_DEADZONE = 0.1;
 const JOY_SATURATION = 0.86; // Reaches 100% speed cleanly on all 4 diagonal corners
 
@@ -109,6 +112,13 @@ function lerpAxisAngle(a, b, t) {
   return a + diff * t;
 }
 
+function shortName(name, max) {
+  const chars = [...(name || 'Tank')];
+  return chars.length > max ? `${chars.slice(0, max - 1).join('').trimEnd()}…` : chars.join('');
+}
+
+const isTouchPointer = (e) => e.pointerType === 'touch';
+
 function angleDiff(a, b) {
   let d = b - a;
   while (d > Math.PI) d -= Math.PI * 2;
@@ -131,7 +141,10 @@ export default function RicochetTanksScreen({
   onForfeit,
   onLeave,
 }) {
+  const wrapRef = useRef(null);
+  const arenaRef = useRef(null);
   const canvasRef = useRef(null);
+  const canvasCssWidthRef = useRef(TANK_CONFIG.WIDTH);
   const stageRef = useRef(null);
   const moveBaseRef = useRef(null);
   const moveKnobRef = useRef(null);
@@ -192,36 +205,51 @@ export default function RicochetTanksScreen({
   // Low-frequency HUD snapshot (updated only when HP/alive/buff/zone seconds change)
   const [hudTanks, setHudTanks] = useState({});
   const [zoneSecLeft, setZoneSecLeft] = useState(Math.round(TANK_CONFIG.ZONE_DELAY_MS / 1000));
-  const [touchUiVisible, setTouchUiVisible] = useState(() => {
-    if (typeof window === 'undefined') return false;
-    return (
-      window.matchMedia?.('(pointer: coarse)')?.matches ||
-      window.innerWidth <= 900 ||
-      window.innerHeight <= 540
-    );
-  });
+  const [touchUiVisible, setTouchUiVisible] = useState(detectTouch);
+  const [isHybrid] = useState(detectHybrid);
   const [firePressed, setFirePressed] = useState({ left: false, right: false });
-  const [hideRotateTip, setHideRotateTip] = useState(false);
   const [landscapeBox, setLandscapeBox] = useState(null); // { width, height, wingW, gap } | null
   const manualTouchToggleRef = useRef(false);
 
-  // Auto-enable touch gamepad when rotating/resizing into compact mobile landscape
+  // A finger on the screen is the only sure sign that someone needs the gamepad
   useEffect(() => {
-    const syncTouchOnResize = () => {
-      if (manualTouchToggleRef.current) return;
-      const isCompact =
-        window.matchMedia?.('(pointer: coarse)')?.matches ||
-        window.innerWidth <= 900 ||
-        window.innerHeight <= 540;
-      if (isCompact) setTouchUiVisible(true);
+    const onFirstTouch = () => {
+      if (!manualTouchToggleRef.current) setTouchUiVisible(true);
     };
-    window.addEventListener('resize', syncTouchOnResize);
-    window.addEventListener('orientationchange', syncTouchOnResize);
-    return () => {
-      window.removeEventListener('resize', syncTouchOnResize);
-      window.removeEventListener('orientationchange', syncTouchOnResize);
-    };
+    window.addEventListener('touchstart', onFirstTouch, { once: true, passive: true });
+    return () => window.removeEventListener('touchstart', onFirstTouch);
   }, []);
+
+  // The arena gets whatever height the score bar and controls leave free, so nothing scrolls
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    const stage = stageRef.current;
+    const arena = arenaRef.current;
+    let arenaH = 0;
+    const fitPage = () => {
+      canvasCssWidthRef.current = canvasRef.current?.clientWidth || TANK_CONFIG.WIDTH;
+      if (window.innerWidth > window.innerHeight && window.innerHeight <= 560) return; // Sized by the effect below
+      const wing = stage.querySelector('[data-wing]');
+      const beside = wing && wing.offsetTop < arena.offsetTop + arena.offsetHeight;
+      const others = wrap.offsetHeight - (beside ? stage : arena).offsetHeight;
+      const top = wrap.getBoundingClientRect().top + window.scrollY;
+      const next = Math.max(MIN_ARENA_H, Math.floor(window.innerHeight - top - others - PAGE_GAP));
+      if (Math.abs(next - arenaH) < 2) return; // Rounding must not make it flip back and forth
+      arenaH = next;
+      wrap.style.setProperty('--arena-h', `${next}px`);
+    };
+    fitPage();
+    const observer = new ResizeObserver(fitPage);
+    observer.observe(wrap);
+    observer.observe(arena);
+    window.addEventListener('resize', fitPage);
+    const timer = setInterval(fitPage, 250); // Things above the arena can change too, like the connection banner
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', fitPage);
+      clearInterval(timer);
+    };
+  }, [touchUiVisible]);
 
   // Pixel-exact Landscape Canvas + Inward Wings sizing via ResizeObserver
   // Completely bypasses iOS Safari's CSS Grid/Flex + aspect-ratio stretching bug!
@@ -336,10 +364,7 @@ export default function RicochetTanksScreen({
     inputRef.current.lastMoveSentAt = 0;
 
     const mine = tank.initialTanks?.[socketId];
-    if (mine) {
-      inputRef.current.localAim = mine.aim ?? 0;
-      inputRef.current.hasLocalAim = true;
-    }
+    if (mine) inputRef.current.localAim = mine.aim ?? 0;
     setHudTanks(tank.initialTanks || {});
   }, [
     tank.syncToken,
@@ -623,6 +648,12 @@ export default function RicochetTanksScreen({
     };
   }, [socketId]);
 
+  const countShellsLeft = () => {
+    const { snapshots } = liveRef.current;
+    const flying = snapshots[snapshots.length - 1]?.bullets.filter((b) => b.ownerId === socketId).length || 0;
+    return Math.max(0, TANK_CONFIG.MAX_ACTIVE_BULLETS - flying);
+  };
+
   // Instant local fire helper (immediate muzzle feedback + server fire command)
   const triggerLocalFire = (aimAngle) => {
     const live = liveRef.current;
@@ -633,6 +664,7 @@ export default function RicochetTanksScreen({
       phaseRef.current === 'fighting' &&
       myRt &&
       mySt?.alive &&
+      (mySt.weapon === 'laser' || countShellsLeft() > 0) && // The server refuses the shot: no bang either
       now - live.lastLocalFireAt >= TANK_CONFIG.FIRE_COOLDOWN_MS - 15
     ) {
       live.lastLocalFireAt = now;
@@ -685,13 +717,16 @@ export default function RicochetTanksScreen({
 
     const clearAllInputs = () => {
       const inp = inputRef.current;
-      const hadKeys = inp.xStack.length > 0 || inp.yStack.length > 0;
       inp.xStack.length = 0;
       inp.yStack.length = 0;
       inp.mouseDown = false;
-      inp.fireHeldPointers.clear();
-      setFirePressed({ left: false, right: false });
-      if (hadKeys && phaseRef.current === 'fighting') flushMoveInputNow(true);
+      releaseGamepad();
+    };
+
+    const onContextMenu = (e) => {
+      // Android also reports a long press this way, which must not cut off a held stick or SHOT button
+      if (wrapRef.current?.contains(e.target)) e.preventDefault();
+      else clearAllInputs();
     };
 
     const onKeyDown = (e) => {
@@ -712,12 +747,15 @@ export default function RicochetTanksScreen({
         // Space must shoot, not re-click the header button that was used last
         if (document.activeElement?.tagName === 'BUTTON') document.activeElement.blur();
         if (!e.repeat && phaseRef.current === 'fighting') {
+          inputRef.current.fireHeldPointers.add('Space');
+          inputRef.current.lastHoldFireAt = performance.now();
           triggerLocalFire(inputRef.current.localAim);
         }
       }
     };
 
     const onKeyUp = (e) => {
+      if (e.code === 'Space') inputRef.current.fireHeldPointers.delete('Space');
       const moveCode = resolveMoveKeyCode(e);
       if (!moveCode) return;
       const info = KEY_TO_AXIS[moveCode];
@@ -728,21 +766,19 @@ export default function RicochetTanksScreen({
     };
 
     const onVisibilityChange = () => {
-      if (!document.hidden) return;
-      clearAllInputs();
-      releaseGamepad();
+      if (document.hidden) clearAllInputs();
     };
 
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', clearAllInputs);
-    window.addEventListener('contextmenu', clearAllInputs);
+    window.addEventListener('contextmenu', onContextMenu);
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', clearAllInputs);
-      window.removeEventListener('contextmenu', clearAllInputs);
+      window.removeEventListener('contextmenu', onContextMenu);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1023,16 +1059,17 @@ export default function RicochetTanksScreen({
         const ctx = canvas.getContext('2d');
         const W = TANK_CONFIG.WIDTH;
         const H = TANK_CONFIG.HEIGHT;
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const targetW = Math.round(W * dpr);
-        const targetH = Math.round(H * dpr);
+        const cssScale = canvasCssWidthRef.current / W;
+        const scale = cssScale * Math.min(window.devicePixelRatio || 1, 2);
+        const targetW = Math.round(W * scale);
+        const targetH = Math.round(H * scale);
         if (canvas.width !== targetW || canvas.height !== targetH) {
           canvas.width = targetW;
           canvas.height = targetH;
         }
 
         ctx.save();
-        ctx.scale(dpr, dpr);
+        ctx.scale(targetW / W, targetH / H);
 
         // Arena Floor
         ctx.fillStyle = '#090e1a';
@@ -1057,12 +1094,12 @@ export default function RicochetTanksScreen({
           ctx.save();
           ctx.beginPath();
           ctx.rect(0, 0, W, H);
-          ctx.arc(W / 2, H / 2, Math.max(10, live.zoneRadius), 0, Math.PI * 2, true);
+          ctx.arc(W / 2, H / 2, live.zoneRadius, 0, Math.PI * 2, true);
           ctx.fillStyle = 'rgba(244, 63, 94, 0.16)';
           ctx.fill('evenodd');
 
           ctx.beginPath();
-          ctx.arc(W / 2, H / 2, Math.max(10, live.zoneRadius), 0, Math.PI * 2);
+          ctx.arc(W / 2, H / 2, live.zoneRadius, 0, Math.PI * 2);
           ctx.setLineDash([10, 6]);
           ctx.lineWidth = 2.5;
           ctx.strokeStyle = '#fb7185';
@@ -1098,9 +1135,10 @@ export default function RicochetTanksScreen({
         if (curPhase === 'fighting' && myRender && myServer?.alive && live.wallRects.length > 0) {
           const hasLaser = myServer.weapon === 'laser';
           const rayPts = traceBounceRay(myRender.x, myRender.y, myRender.aim, live.wallRects, {
-            maxBounces: hasLaser ? 3 : 1,
-            maxTotalDist: hasLaser ? 1100 : 620,
+            maxBounces: hasLaser ? TANK_CONFIG.LASER_BOUNCES : 1,
+            maxTotalDist: hasLaser ? TANK_CONFIG.LASER_RANGE : 620,
             postBounceCap: hasLaser ? null : 185,
+            inflate: hasLaser ? 0 : TANK_CONFIG.BULLET_RADIUS,
           });
           if (rayPts.length >= 2) {
             ctx.save();
@@ -1126,15 +1164,12 @@ export default function RicochetTanksScreen({
         }
 
         // Maze Walls
-        ctx.fillStyle = '#253350';
-        ctx.strokeStyle = 'rgba(148, 163, 184, 0.32)';
-        ctx.lineWidth = 1;
-        for (const r of live.wallRects) {
-          const rw = r.x2 - r.x1;
-          const rh = r.y2 - r.y1;
-          ctx.fillRect(r.x1, r.y1, rw, rh);
-          ctx.strokeRect(r.x1 + 0.5, r.y1 + 0.5, rw - 1, rh - 1);
-        }
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+        for (const r of live.wallRects) ctx.fillRect(r.x1, r.y1 + 4, r.x2 - r.x1, r.y2 - r.y1);
+        ctx.fillStyle = '#3d5183';
+        for (const r of live.wallRects) ctx.fillRect(r.x1, r.y1, r.x2 - r.x1, r.y2 - r.y1);
+        ctx.fillStyle = '#7189c4';
+        for (const r of live.wallRects) ctx.fillRect(r.x1, r.y1, r.x2 - r.x1, 2);
 
         // Active Laser Beams
         for (let i = live.beams.length - 1; i >= 0; i--) {
@@ -1222,58 +1257,104 @@ export default function RicochetTanksScreen({
             ctx.stroke();
           }
 
-          // Chassis (snug 26x20 rounded body fits inside 15px circle — zero visual clipping at 45° corners!)
+          if (isSelf) {
+            ctx.beginPath();
+            ctx.arc(0, 0, TANK_CONFIG.TANK_RADIUS + 3.5, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(248, 250, 252, 0.14)';
+            ctx.fill();
+          }
+
+          // Snug body: stays inside the 15px hit circle at any angle
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+          ctx.beginPath();
+          ctx.ellipse(1.5, 4, 14, 13, 0, 0, Math.PI * 2);
+          ctx.fill();
+
           ctx.save();
           ctx.rotate(rt.hullAngle ?? rt.aim ?? 0);
-          ctx.fillStyle = '#0e1628';
-          ctx.strokeStyle = col;
-          ctx.lineWidth = isSelf ? 2.3 : 1.8;
-          ctx.beginPath();
-          ctx.roundRect(-13, -10.5, 26, 21, 5);
-          ctx.fill();
-          ctx.stroke();
+          ctx.fillStyle = '#1a2338';
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+          ctx.lineWidth = 0.8;
+          for (const ty of [-12, 6]) {
+            ctx.beginPath();
+            ctx.roundRect(-13.5, ty, 27, 6, 2.5);
+            ctx.fill();
+            ctx.stroke();
+          }
 
-          ctx.fillStyle = col;
-          ctx.globalAlpha = 0.22;
-          ctx.fillRect(-11.5, -9.5, 23, 3.8);
-          ctx.fillRect(-11.5, 5.7, 23, 3.8);
-
-          // Animated grip tread ticks along both tracks
-          ctx.globalAlpha = 0.45;
+          // Tread ticks roll along both tracks while driving
+          ctx.fillStyle = 'rgba(203, 213, 225, 0.6)';
           const tOff = (((rt.treadOffset || 0) % 6) + 6) % 6;
           for (let tx = -10 + tOff; tx <= 10; tx += 6) {
-            ctx.fillRect(tx - 0.7, -9.5, 1.4, 3.8);
-            ctx.fillRect(tx - 0.7, 5.7, 1.4, 3.8);
+            ctx.fillRect(tx - 0.8, -11, 1.6, 4);
+            ctx.fillRect(tx - 0.8, 7, 1.6, 4);
           }
+
+          ctx.fillStyle = col;
+          ctx.strokeStyle = 'rgba(5, 8, 16, 0.75)';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.roundRect(-12, -8, 24, 16, 4);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(5, 8, 16, 0.28)';
+          ctx.fillRect(-10.5, -5, 3, 10); // Engine grille marks the back
           ctx.restore();
 
           // Rotating Turret & Barrel
           ctx.save();
           ctx.rotate(rt.aim ?? 0);
-          ctx.fillStyle = rt.weapon === 'laser' ? '#c084fc' : rt.weapon === 'triple' ? '#fbbf24' : col;
+          ctx.fillStyle = ITEM_META[rt.weapon]?.color || '#e8eefc';
+          ctx.strokeStyle = 'rgba(5, 8, 16, 0.8)';
+          ctx.lineWidth = 1.4;
           ctx.beginPath();
-          ctx.roundRect(4, -3.5, TANK_CONFIG.BARREL_LENGTH - 3, 7, 3);
-          ctx.fill();
-
-          ctx.fillStyle = '#131d33';
-          ctx.strokeStyle = col;
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.arc(0, 0, 8.5, 0, Math.PI * 2);
+          ctx.roundRect(4, -3.2, TANK_CONFIG.BARREL_LENGTH - 3, 6.4, 2);
           ctx.fill();
           ctx.stroke();
+
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.arc(0, 0, 7.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+          ctx.beginPath();
+          ctx.arc(-1.5, -1.5, 3.2, 0, Math.PI * 2);
+          ctx.fill();
           ctx.restore();
 
-          // Name Tag (auto-flips below tank when near top wall)
-          ctx.fillStyle = isSelf ? '#f8fafc' : '#cbd5e1';
-          ctx.font = `${isSelf ? '800' : '700'} 11px "Be Vietnam Pro", sans-serif`;
+          // Name tag: readable on small screens too, never cut off by the arena edge
+          const nameSize = Math.max(11, 9.5 / cssScale);
+          const name = shortName(pInfo?.name, cssScale < 0.65 ? 9 : 16);
+          ctx.font = `${isSelf ? '800' : '700'} ${nameSize}px "Be Vietnam Pro", sans-serif`;
           ctx.textAlign = 'center';
-          const drawBelow = rt.y < 38;
+          const drawBelow = rt.y < TANK_CONFIG.TANK_RADIUS + 12 + nameSize;
           ctx.textBaseline = drawBelow ? 'top' : 'bottom';
-          const nameY = drawBelow
-            ? TANK_CONFIG.TANK_RADIUS + (rt.maxHp > 1 ? 13 : 6)
-            : -TANK_CONFIG.TANK_RADIUS - 7;
-          ctx.fillText(pInfo?.name || 'Tank', 0, nameY);
+          const belowTank = TANK_CONFIG.TANK_RADIUS + 6 + (rt.maxHp > 1 ? 7 : 0) + (isSelf ? 7 : 0);
+          const ammoOnTop = isSelf && rt.y > H - 40; // No room left under the tank
+          const nameY = drawBelow ? belowTank : -TANK_CONFIG.TANK_RADIUS - (ammoOnTop ? 12 : 6);
+          const halfW = ctx.measureText(name).width / 2 + 7;
+          const nameX = Math.max(halfW, Math.min(W - halfW, rt.x)) - rt.x;
+          ctx.lineJoin = 'round';
+          ctx.lineWidth = nameSize * 0.28;
+          ctx.strokeStyle = 'rgba(5, 8, 16, 0.85)';
+          ctx.strokeText(name, nameX, nameY);
+          ctx.fillStyle = isSelf ? '#ffffff' : '#cbd5e1';
+          ctx.fillText(name, nameX, nameY);
+
+          // Shells you may still fire: five can be in the air at once
+          if (isSelf) {
+            const left = countShellsLeft();
+            const dotY = ammoOnTop
+              ? -TANK_CONFIG.TANK_RADIUS - 7
+              : TANK_CONFIG.TANK_RADIUS + 8 + (rt.maxHp > 1 ? 7 : 0);
+            for (let i = 0; i < TANK_CONFIG.MAX_ACTIVE_BULLETS; i++) {
+              ctx.beginPath();
+              ctx.arc((i - (TANK_CONFIG.MAX_ACTIVE_BULLETS - 1) / 2) * 6, dotY, 2, 0, Math.PI * 2);
+              ctx.fillStyle = i < left ? '#fde68a' : 'rgba(148, 163, 184, 0.3)';
+              ctx.fill();
+            }
+          }
 
           // HP Pips below tank (when maxHp > 1)
           if (rt.maxHp > 1) {
@@ -1355,12 +1436,17 @@ export default function RicochetTanksScreen({
     return { x: wx, y: wy };
   };
 
-  const handleCanvasMouseMove = (e) => {
-    updateMouseWorldFromEvent(e);
+  const handleCanvasPointerMove = (e) => {
+    if (!isTouchPointer(e) || inputRef.current.mouseDown) updateMouseWorldFromEvent(e);
   };
 
-  const handleCanvasMouseDown = (e) => {
+  const handleCanvasPointerDown = (e) => {
     if (e.button !== 0 || tank.phase !== 'fighting') return;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId); // Keep aiming when the cursor slips off the arena
+    } catch {
+      // ignore synthetic events without pointer capture
+    }
     const pt = updateMouseWorldFromEvent(e);
     const myRender = liveRef.current.renderTanks[socketId];
     if (pt && myRender) {
@@ -1372,8 +1458,10 @@ export default function RicochetTanksScreen({
     triggerLocalFire(inputRef.current.localAim);
   };
 
-  const handleCanvasMouseUp = () => {
+  const handleCanvasPointerUp = (e) => {
     inputRef.current.mouseDown = false;
+    // A lifted finger points nowhere: without this the turret would jump back to the tapped spot
+    if (isTouchPointer(e)) inputRef.current.mouseWorld = null;
   };
 
   // Zero-Re-Render Virtual Joystick Handlers (direct DOM transform — 0 React renders on touchmove!)
@@ -1446,6 +1534,7 @@ export default function RicochetTanksScreen({
     const nx = dist > 3 ? (dx / dist) * (clamped / maxR) : 0;
     const ny = dist > 3 ? (dy / dist) * (clamped / maxR) : 0;
     inputRef.current.joyAim = { active: true, pointerId: e.pointerId, x: nx, y: ny, ox, oy, maxR };
+    inputRef.current.mouseWorld = null;
     if (dist > 6) {
       inputRef.current.localAim = Math.atan2(ny, nx);
       inputRef.current.hasLocalAim = true;
@@ -1482,7 +1571,7 @@ export default function RicochetTanksScreen({
   // Dedicated L & R top-corner SHOT triggers (multi-touch hold-to-fire)
   const onFireTriggerDown = (side, e) => {
     e.preventDefault();
-    if (isMeDead || tank.phase !== 'fighting') return;
+    if (!canShoot) return;
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
@@ -1502,6 +1591,15 @@ export default function RicochetTanksScreen({
   const myHudTank = hudTanks[socketId];
   const isMeDead = Boolean(myHudTank && !myHudTank.alive) || Boolean(tank.eliminated?.[socketId]);
   const isTeamMode = Boolean(tank.teamMap);
+  const canShoot = !isMeDead && tank.phase === 'fighting';
+
+  // The SHOT button switches off under the finger when the tank blows up, so its release may never arrive
+  useEffect(() => {
+    if (canShoot) return;
+    inputRef.current.mouseDown = false;
+    inputRef.current.fireHeldPointers.clear();
+    setFirePressed({ left: false, right: false });
+  }, [canShoot]);
 
   const stageInlineStyle = landscapeBox ? { gap: `${landscapeBox.gap}px` } : undefined;
   const wingInlineStyle = landscapeBox ? { width: `${landscapeBox.wingW}px` } : undefined;
@@ -1523,49 +1621,53 @@ export default function RicochetTanksScreen({
       onLeave={onLeave}
       canForfeit={!tank.eliminated?.[socketId] && tank.phase !== 'game_over'}
       compactLandscape
+      wideStage
     >
-      <div className={`${styles.wrap} ${touchUiVisible ? styles.wrapTouch : ''}`}>
+      <div ref={wrapRef} className={styles.wrap}>
         {/* Top Match HUD Bar */}
         <div className={styles.hudBar}>
           <div className={styles.roundInfo}>
             <span className={`${styles.roundBadge} tabular-nums`}>
-              Round {tank.round} • Đích {tank.targetScore}đ
+              Round {tank.round}
+              <span className={styles.roundGoal}> • Đích {tank.targetScore}đ</span>
             </span>
             <span
               className={`${styles.zoneBadge} ${zoneSecLeft === 0 ? styles.zoneActive : ''} tabular-nums`}
             >
-              {zoneSecLeft > 0 ? `Vòng bo: ${zoneSecLeft}s` : 'VÒNG BO ĐANG THU!'}
+              {zoneSecLeft > 0 ? `Vòng bo: ${zoneSecLeft}s` : 'Vòng bo đang thu!'}
             </span>
-            <button
-              type="button"
-              className={`${styles.touchToggleBtn} ${touchUiVisible ? styles.touchToggleOn : ''}`}
-              onClick={() => {
-                manualTouchToggleRef.current = true;
-                releaseGamepad();
-                setTouchUiVisible((v) => !v);
-              }}
-              title="Bật/tắt chế độ Tay cầm cảm ứng 2 bên"
-            >
-              {touchUiVisible ? 'Ẩn Tay cầm' : 'Tay cầm'}
-            </button>
+            {isHybrid && (
+              <button
+                type="button"
+                className={`${styles.touchToggleBtn} ${touchUiVisible ? styles.touchToggleOn : ''}`}
+                onClick={() => {
+                  manualTouchToggleRef.current = true;
+                  releaseGamepad();
+                  setTouchUiVisible((v) => !v);
+                }}
+                aria-pressed={touchUiVisible}
+              >
+                {touchUiVisible ? 'Ẩn tay cầm' : 'Tay cầm'}
+              </button>
+            )}
           </div>
 
           {/* Live Round Scoreboard (Team 2v2 Banner + Per-Player Alive/Buff Chips) */}
           {isTeamMode && (
             <div className={styles.teamScoreRow}>
               <div className={styles.teamPill} style={{ '--t-col': TEAM_COLORS.A }}>
-                <span>{TEAM_LABELS.A}</span>
+                <span className={styles.teamLabel}>{TEAM_LABELS.A}</span>
                 <strong className="tabular-nums">{tank.scores?.A ?? 0}</strong>
               </div>
               <span className={styles.teamVs}>VS</span>
               <div className={styles.teamPill} style={{ '--t-col': TEAM_COLORS.B }}>
                 <strong className="tabular-nums">{tank.scores?.B ?? 0}</strong>
-                <span>{TEAM_LABELS.B}</span>
+                <span className={styles.teamLabel}>{TEAM_LABELS.B}</span>
               </div>
             </div>
           )}
 
-          <div className={styles.playerHudGrid}>
+          <div className={`${styles.playerHudGrid} ${activePlayers.length > 2 ? styles.hudMany : ''}`}>
             {activePlayers.map((p, idx) => {
               const ht = hudTanks[p.id];
               const av = sanitizeAvatar(p.avatar);
@@ -1589,19 +1691,30 @@ export default function RicochetTanksScreen({
                   <div className={styles.hudMeta}>
                     <span className={styles.hudName}>{p.name}</span>
                     <div className={styles.hudSub}>
-                      {teamId && <span style={{ color: col }}>{teamId === 'A' ? 'Xanh' : 'Đỏ'}</span>}
+                      {teamId && (
+                        <span className={styles.hudTeam} style={{ color: col }}>
+                          {teamId === 'A' ? 'Xanh' : 'Đỏ'}
+                        </span>
+                      )}
                       {ht && ht.maxHp > 1 && !dead && (
-                        <span className="tabular-nums">HP {ht.hp}/{ht.maxHp}</span>
+                        <span className="tabular-nums" aria-label={`Còn ${ht.hp} trên ${ht.maxHp} máu`}>
+                          {'♥\uFE0E'} {ht.hp}/{ht.maxHp}
+                        </span>
                       )}
                       {dead && <span className={styles.deadTag}>Nổ</span>}
                       {weaponMeta && !dead && (
                         <span className={styles.buffTag} style={{ color: weaponMeta.color }}>
-                          {weaponMeta.short} {weaponMeta.label}
+                          {weaponMeta.short} <span className={styles.buffLabel}>{weaponMeta.label}</span>
                         </span>
                       )}
                       {ht?.shield && !dead && (
                         <span className={styles.buffTag} style={{ color: ITEM_META.shield.color }}>
                           🛡
+                        </span>
+                      )}
+                      {ht?.speed && !dead && (
+                        <span className={styles.buffTag} style={{ color: ITEM_META.speed.color }}>
+                          {ITEM_META.speed.short}
                         </span>
                       )}
                     </div>
@@ -1617,21 +1730,6 @@ export default function RicochetTanksScreen({
           </div>
         </div>
 
-        {/* Portrait Hint for Landscape Dual-Wing Mode */}
-        {touchUiVisible && !hideRotateTip && (
-          <div className={styles.rotateTip}>
-            <span>Xoay ngang điện thoại để đặt 2 nút SHOT + 2 Joystick rộng rãi 2 bên</span>
-            <button
-              type="button"
-              className={styles.rotateTipClose}
-              onClick={() => setHideRotateTip(true)}
-              aria-label="Ẩn gợi ý xoay ngang"
-            >
-              ×
-            </button>
-          </div>
-        )}
-
         {/* Dual-Wing Stage: [Left Wing] [13:9 Arena Canvas] [Right Wing] */}
         <div
           ref={stageRef}
@@ -1641,13 +1739,14 @@ export default function RicochetTanksScreen({
           style={stageInlineStyle}
         >
           {touchUiVisible && (
-            <div className={`${styles.controlWing} ${styles.wingLeft}`} style={wingInlineStyle}>
+            <div data-wing className={`${styles.controlWing} ${styles.wingLeft}`} style={wingInlineStyle}>
               <button
                 type="button"
                 className={`${styles.triggerBtn} ${firePressed.left ? styles.triggerPressed : ''}`}
-                disabled={isMeDead || tank.phase !== 'fighting'}
+                disabled={!canShoot}
                 onPointerDown={(e) => onFireTriggerDown('left', e)}
                 onPointerUp={(e) => onFireTriggerUp('left', e)}
+                onLostPointerCapture={(e) => onFireTriggerUp('left', e)}
                 onPointerCancel={(e) => onFireTriggerUp('left', e)}
                 aria-label="Nút bắn bên trái"
               >
@@ -1662,6 +1761,7 @@ export default function RicochetTanksScreen({
                   onPointerMove={onMoveJoyMove}
                   onPointerUp={onMoveJoyUp}
                   onPointerCancel={onMoveJoyUp}
+                  onLostPointerCapture={onMoveJoyUp}
                   role="application"
                   aria-label="Cần di chuyển xe tăng"
                 >
@@ -1673,21 +1773,22 @@ export default function RicochetTanksScreen({
           )}
 
           {/* Canvas Arena */}
-          <div className={styles.arenaFrame} style={arenaInlineStyle}>
+          <div ref={arenaRef} className={styles.arenaFrame} style={arenaInlineStyle}>
             <canvas
               ref={canvasRef}
               className={styles.canvas}
-              onMouseMove={handleCanvasMouseMove}
-              onMouseDown={handleCanvasMouseDown}
-              onMouseUp={handleCanvasMouseUp}
-              onMouseLeave={handleCanvasMouseUp}
+              onPointerMove={handleCanvasPointerMove}
+              onPointerDown={handleCanvasPointerDown}
+              onPointerUp={handleCanvasPointerUp}
+              onPointerCancel={handleCanvasPointerUp}
+              role="img"
               aria-label="Đấu trường Xe Tăng Nảy Đạn"
             />
 
             {/* Eliminated spectator status pill */}
             {isMeDead && tank.phase === 'fighting' && (
               <div className={styles.spectatePill}>
-                Xe của bạn đã nổ — đang xem đồng đội/đối thủ đấu hết round...
+                Xe bạn đã nổ — đang xem trận
               </div>
             )}
 
@@ -1709,9 +1810,10 @@ export default function RicochetTanksScreen({
               <button
                 type="button"
                 className={`${styles.triggerBtn} ${firePressed.right ? styles.triggerPressed : ''}`}
-                disabled={isMeDead || tank.phase !== 'fighting'}
+                disabled={!canShoot}
                 onPointerDown={(e) => onFireTriggerDown('right', e)}
                 onPointerUp={(e) => onFireTriggerUp('right', e)}
+                onLostPointerCapture={(e) => onFireTriggerUp('right', e)}
                 onPointerCancel={(e) => onFireTriggerUp('right', e)}
                 aria-label="Nút bắn bên phải"
               >
@@ -1726,6 +1828,7 @@ export default function RicochetTanksScreen({
                   onPointerMove={onAimJoyMove}
                   onPointerUp={onAimJoyUp}
                   onPointerCancel={onAimJoyUp}
+                  onLostPointerCapture={onAimJoyUp}
                   role="application"
                   aria-label="Cần xoay nòng ngắm liên tục"
                 >
@@ -1741,15 +1844,13 @@ export default function RicochetTanksScreen({
         {!touchUiVisible && (
           <div className={styles.controlsHint}>
             <span>
-              <strong>WASD / Mũi tên</strong>: Di chuyển 8 hướng (giữ 2 phím để đi chéo)
+              <strong>WASD / Mũi tên</strong>: Di chuyển
             </span>
-            <span>•</span>
             <span>
-              <strong>Chuột</strong>: Ngắm góc nảy
+              <strong>Chuột</strong>: Ngắm
             </span>
-            <span>•</span>
             <span>
-              <strong>Click trái / Space</strong>: Bắn
+              <strong>Click trái / Space</strong>: Bắn (giữ để bắn liên tục)
             </span>
           </div>
         )}

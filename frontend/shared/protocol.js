@@ -35,13 +35,17 @@ export const TANK_CONFIG = {
   MAX_ACTIVE_BULLETS: 5,
   FIRE_COOLDOWN_MS: 280,
   SELF_HIT_GRACE_MS: 160,
+  SELF_SAFE_DISTANCE: 32, // Your own shot can only hurt you once it has been this far away from you
   LASER_BOUNCES: 3,
+  LASER_RANGE: 1650,
   CRATE_INTERVAL_MS: 7_500,
   MAX_CRATES: 3,
   ZONE_DELAY_MS: 40_000,
   ZONE_SHRINK_MS: 25_000,
   ZONE_START_RADIUS: 520,
   ZONE_END_RADIUS: 96,
+  ZONE_HOLD_MS: 20_000, // Time to settle it in the small circle before it closes completely
+  ZONE_FINAL_SHRINK_MS: 12_000,
   ZONE_DAMAGE_INTERVAL_MS: 1_500,
   ROUND_PAUSE_MS: 2_300,
   KILL_TIE_GRACE_MS: 600,
@@ -190,14 +194,14 @@ export const GAME_TYPES = {
 };
 
 export const AVATARS = [
-  { id: 'fox', emoji: '🦊', color: '#F97316' },
-  { id: 'cat', emoji: '🐱', color: '#F59E0B' },
-  { id: 'panda', emoji: '🐼', color: '#64748B' },
-  { id: 'frog', emoji: '🐸', color: '#10B981' },
-  { id: 'octopus', emoji: '🐙', color: '#EC4899' },
-  { id: 'unicorn', emoji: '🦄', color: '#A855F7' },
-  { id: 'dragon', emoji: '🐉', color: '#EF4444' },
-  { id: 'alien', emoji: '👾', color: '#06B6D4' },
+  { id: 'fox', name: 'Cáo', emoji: '🦊', color: '#F97316' },
+  { id: 'cat', name: 'Mèo', emoji: '🐱', color: '#F59E0B' },
+  { id: 'panda', name: 'Gấu trúc', emoji: '🐼', color: '#64748B' },
+  { id: 'frog', name: 'Ếch', emoji: '🐸', color: '#10B981' },
+  { id: 'octopus', name: 'Bạch tuộc', emoji: '🐙', color: '#EC4899' },
+  { id: 'unicorn', name: 'Kỳ lân', emoji: '🦄', color: '#A855F7' },
+  { id: 'dragon', name: 'Rồng', emoji: '🐉', color: '#EF4444' },
+  { id: 'alien', name: 'Quái vật', emoji: '👾', color: '#06B6D4' },
 ];
 
 export const DEFAULT_SETTINGS = {
@@ -515,6 +519,13 @@ export const EVENTS = {
   SOCCER_QUIT: 'soccer_quit',
   SOCCER_GAME_OVER: 'soccer_game_over',
 };
+
+/** The wanted character, or the first one nobody in the room has. */
+export function pickFreeAvatar(wanted, players) {
+  const taken = new Set(players.map((p) => p.avatar?.id));
+  if (!taken.has(wanted.id)) return wanted;
+  return AVATARS.find((a) => !taken.has(a.id)) || wanted;
+}
 
 export function sanitizeAvatar(avatar) {
   if (avatar && typeof avatar.id === 'string') {

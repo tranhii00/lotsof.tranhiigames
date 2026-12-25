@@ -436,9 +436,10 @@ export function distToSegmentSq(px, py, ax, ay, bx, by) {
 
 /**
  * Trace a multi-bounce ray (used for Client 1-bounce aim guide AND Server Laser power-up).
+ * `inflate` is the radius of whatever flies along the ray, so the guide bends where a shell really bounces.
  * Returns array of polyline vertices [{ x, y }, ...].
  */
-export function traceBounceRay(startX, startY, angle, rects, { maxBounces = 1, maxTotalDist = 500, postBounceCap = null } = {}) {
+export function traceBounceRay(startX, startY, angle, rects, { maxBounces = 1, maxTotalDist = 500, postBounceCap = null, inflate = 0 } = {}) {
   const points = [{ x: startX, y: startY }];
   let ox = startX;
   let oy = startY;
@@ -448,7 +449,7 @@ export function traceBounceRay(startX, startY, angle, rects, { maxBounces = 1, m
 
   for (let bounce = 0; bounce <= maxBounces && remaining > 1; bounce++) {
     const segMax = bounce > 0 && postBounceCap !== null ? Math.min(remaining, postBounceCap) : remaining;
-    const hit = castRayAgainstWalls(ox, oy, dx, dy, segMax, rects, 0);
+    const hit = castRayAgainstWalls(ox, oy, dx, dy, segMax, rects, inflate);
 
     if (!hit) {
       points.push({ x: ox + dx * segMax, y: oy + dy * segMax });

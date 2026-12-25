@@ -11,6 +11,9 @@ import {
 import GameShell from './GameShell';
 import styles from './LobbyScreen.module.css';
 
+// Drawn by scripts/make-covers.mjs, one picture per game type
+const COVERS = import.meta.glob('../assets/covers/*.webp', { eager: true, import: 'default' });
+
 function summarizeSettings(gameType, s) {
   if (!s) return '';
   if (gameType === GAME_TYPES.CARO) {
@@ -311,7 +314,6 @@ export default function LobbyScreen({
                 ]
               : GAME_CATEGORIES
             ).map((cat) => {
-              const isSingleCard = cat.games.length === 1;
               return (
                 <div
                   key={cat.id}
@@ -324,7 +326,7 @@ export default function LobbyScreen({
                     <span className={styles.categoryRule} aria-hidden="true" />
                   </div>
 
-                  <div className={`${styles.grid} ${isSingleCard ? styles.gridSingle : ''}`}>
+                  <div className={styles.grid}>
                     {cat.games.map((gt) => {
                       const meta = GAME_META[gt];
                       const summary = summarizeSettings(gt, settings?.[gt]);
@@ -343,20 +345,23 @@ export default function LobbyScreen({
                             if (!isLocked) onSelectGame(gt);
                           }}
                         >
-                          <div className={styles.cardTop}>
-                            <span className={styles.gameBadge}>{meta.badge}</span>
-                            {isLocked && <span className={styles.lockChip}>Chỉ 2 người</span>}
-                          </div>
-
-                          <div className={styles.cardBody}>
-                            <h4 className={styles.gameTitle}>{meta.title}</h4>
-                            <p className={styles.gameDesc}>{meta.tagline}</p>
-                          </div>
-
-                          <div className={styles.cardFooter}>
+                          <span className={styles.coverWrap}>
+                            <img
+                              className={styles.cover}
+                              src={COVERS[`../assets/covers/${gt}.webp`]}
+                              alt=""
+                              width="640"
+                              height="360"
+                              loading="lazy"
+                              decoding="async"
+                            />
+                            {isLocked && <span className={styles.lockChip}>Chỉ {maxAllowed} người</span>}
+                          </span>
+                          <span className={styles.cardBody}>
+                            <span className={styles.gameTitle}>{meta.title}</span>
+                            <span className={styles.gameDesc}>{meta.tagline}</span>
                             <span className={styles.settingChip}>{summary}</span>
-                            <span className={styles.playArrow}>{isLocked ? 'Khóa' : 'Chọn'}</span>
-                          </div>
+                          </span>
                         </button>
                       );
                     })}

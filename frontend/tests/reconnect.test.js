@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { EVENTS, GAME_TYPES, RECONNECT_GRACE_MS } from '../shared/protocol.js';
+import { AVATARS, EVENTS, GAME_TYPES, RECONNECT_GRACE_MS } from '../shared/protocol.js';
 import { buildResultModal, createInitialState, gameReducer } from '../src/state/gameReducer.js';
 import { endEwbRound, forfeitWordBuilder, handleWordBuilderAlarm } from '../worker/games/wordBuilder.js';
 
@@ -103,6 +103,32 @@ describe('Host waiting alone', () => {
     const host = await connect('host', EVENTS.CREATE_ROOM, { playerName: 'Host' });
     await connect('guest', EVENTS.JOIN_ROOM, { playerName: 'Guest' });
     await expect(host.emit(EVENTS.SELECT_GAME, null)).resolves.toBeUndefined();
+  });
+});
+
+describe('Characters in one room', () => {
+  const looks = (room) => Object.values(room.loadRoom().players).map((p) => p.avatar.id);
+  const [fox, cat] = AVATARS;
+
+  it('gives everyone a different one and tells only the player who was changed', async () => {
+    const { room, connect } = createRoom();
+    const host = await connect('host', EVENTS.CREATE_ROOM, { playerName: 'Host', avatar: fox });
+    const b = await connect('b', EVENTS.JOIN_ROOM, { playerName: 'B', avatar: fox });
+    const c = await connect('c', EVENTS.JOIN_ROOM, { playerName: 'C', avatar: cat });
+    const d = await connect('d', EVENTS.JOIN_ROOM, { playerName: 'D', avatar: { id: 'alien' } });
+    expect(looks(room)).toEqual(['fox', 'cat', 'panda', 'alien']);
+    const told = (ws) => ws.log.some((m) => m.event === EVENTS.SYSTEM_MSG && /đã có người chọn/.test(m.payload.message));
+    expect([host, b, c, d].map(told)).toEqual([false, true, true, false]);
+  });
+
+  it('frees the character when its player leaves', async () => {
+    const { room, connect } = createRoom();
+    await connect('host', EVENTS.CREATE_ROOM, { playerName: 'Host', avatar: fox });
+    const b = await connect('b', EVENTS.JOIN_ROOM, { playerName: 'B', avatar: cat });
+    await connect('c', EVENTS.JOIN_ROOM, { playerName: 'C', avatar: { id: 'frog' } });
+    await b.emit(EVENTS.LEAVE_ROOM);
+    await connect('d', EVENTS.JOIN_ROOM, { playerName: 'D', avatar: cat });
+    expect(looks(room)).toEqual(['fox', 'frog', 'cat']);
   });
 });
 

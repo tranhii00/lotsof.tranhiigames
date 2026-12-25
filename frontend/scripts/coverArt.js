@@ -1,0 +1,545 @@
+// Draws the lobby covers, the invite-link picture and the app icon from the games' own artwork.
+// Runs in a browser page opened by make-covers.mjs; nothing here ships to players.
+import { DOWN, LEFT, RIGHT } from '../shared/bombRules.js';
+import * as bomb from '../src/canvas/bombArt.js';
+import { drawCritter, drawCritterHead } from '../src/canvas/critters.js';
+import * as soccer from '../src/canvas/soccerArt.js';
+
+const W = 640;
+const H = 360;
+const TAU = Math.PI * 2;
+const INK = '#2a2140';
+const CYAN = '#22d3ee';
+const ROSE = '#fb7185';
+const AMBER = '#fbbf24';
+const GREEN = '#34d399';
+const STILL = { walk: 0, moving: false };
+
+function canvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return [c, c.getContext('2d')];
+}
+
+function backdrop(g, w, h, from, to) {
+  const grad = g.createLinearGradient(0, 0, w * 0.4, h);
+  grad.addColorStop(0, from);
+  grad.addColorStop(1, to);
+  g.fillStyle = grad;
+  g.fillRect(0, 0, w, h);
+}
+
+function glow(g, x, y, r, color) {
+  const grad = g.createRadialGradient(x, y, 0, x, y, r);
+  grad.addColorStop(0, color);
+  grad.addColorStop(1, `${color.slice(0, 7)}00`);
+  g.fillStyle = grad;
+  g.fillRect(x - r, y - r, r * 2, r * 2);
+}
+
+function rounded(g, x, y, w, h, r, fill) {
+  g.beginPath();
+  g.roundRect(x, y, w, h, r);
+  g.fillStyle = fill;
+  g.fill();
+}
+
+function text(g, str, x, y, size, fill, weight = 800) {
+  g.font = `${weight} ${size}px 'Be Vietnam Pro', sans-serif`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillStyle = fill;
+  g.fillText(str, x, y + size * 0.04);
+}
+
+/** Runs paint with the origin moved, scaled and turned. */
+function at(g, x, y, scale, paint, rot = 0) {
+  g.save();
+  g.translate(x, y);
+  g.rotate(rot);
+  g.scale(scale, scale);
+  paint();
+  g.restore();
+}
+
+/** Raised tile with a letter or a word. */
+function tile(g, x, y, w, h, label, size, face, side, ink, rot = 0) {
+  at(g, x, y, 1, () => {
+    rounded(g, -w / 2 + 6, -h / 2 + 16, w, h, 18, 'rgba(0, 0, 0, 0.28)');
+    rounded(g, -w / 2, -h / 2 + 9, w, h, 18, side);
+    rounded(g, -w / 2, -h / 2, w, h, 18, face);
+    text(g, label, 0, 0, size, ink, 900);
+  }, rot);
+}
+
+// ── Board games ─────────────────────────────────────────────────
+
+function caro(g) {
+  backdrop(g, W, H, '#12395c', '#0a1730');
+  glow(g, 330, 190, 330, '#22d3ee44');
+  const S = 72;
+  const ox = -4;
+  const oy = -72;
+  g.strokeStyle = 'rgba(150, 215, 255, 0.24)';
+  g.lineWidth = 2.5;
+  g.beginPath();
+  for (let i = 0; i <= 9; i++) {
+    g.moveTo(ox + i * S, 0);
+    g.lineTo(ox + i * S, H);
+  }
+  for (let i = 0; i <= 6; i++) {
+    g.moveTo(0, oy + i * S);
+    g.lineTo(W, oy + i * S);
+  }
+  g.stroke();
+  const mid = (c, r) => [ox + (c + 0.5) * S, oy + (r + 0.5) * S];
+  g.lineCap = 'round';
+  const [x0, y0] = mid(2, 5);
+  const [x1, y1] = mid(6, 1);
+  g.strokeStyle = 'rgba(34, 211, 238, 0.3)';
+  g.lineWidth = 58;
+  g.beginPath();
+  g.moveTo(x0, y0);
+  g.lineTo(x1, y1);
+  g.stroke();
+  g.lineWidth = 13;
+  for (const c of [2, 3, 4, 5, 6]) {
+    const [x, y] = mid(c, 7 - c);
+    g.strokeStyle = '#7df0ff';
+    g.beginPath();
+    g.moveTo(x - 17, y - 17);
+    g.lineTo(x + 17, y + 17);
+    g.moveTo(x + 17, y - 17);
+    g.lineTo(x - 17, y + 17);
+    g.stroke();
+  }
+  g.strokeStyle = ROSE;
+  for (const [c, r] of [[3, 3], [4, 2], [5, 3], [2, 2], [6, 4], [1, 4]]) {
+    const [x, y] = mid(c, r);
+    g.beginPath();
+    g.arc(x, y, 19, 0, TAU);
+    g.stroke();
+  }
+}
+
+function disc(g, x, y, r, white, squash = 1) {
+  g.fillStyle = 'rgba(0, 0, 0, 0.32)';
+  g.beginPath();
+  g.ellipse(x + 5, y + 10, r, r * squash, 0, 0, TAU);
+  g.fill();
+  g.fillStyle = white ? '#9fb0c8' : '#020617';
+  g.beginPath();
+  g.ellipse(x, y + 7, r, r * squash, 0, 0, TAU);
+  g.fill();
+  const face = g.createRadialGradient(x - r * 0.35, y - r * 0.4 * squash, 2, x, y, r * 1.15);
+  face.addColorStop(0, white ? '#ffffff' : '#56657f');
+  face.addColorStop(1, white ? '#dbe4f0' : '#111a2e');
+  g.fillStyle = face;
+  g.beginPath();
+  g.ellipse(x, y, r, r * squash, 0, 0, TAU);
+  g.fill();
+}
+
+function othello(g) {
+  backdrop(g, W, H, '#1f9d6a', '#0c5b41');
+  const S = 104;
+  const ox = 8;
+  const oy = -30;
+  g.strokeStyle = 'rgba(2, 44, 30, 0.6)';
+  g.lineWidth = 5;
+  g.beginPath();
+  for (let i = 0; i <= 6; i++) {
+    g.moveTo(ox + i * S, 0);
+    g.lineTo(ox + i * S, H);
+  }
+  for (let i = 0; i <= 4; i++) {
+    g.moveTo(0, oy + i * S);
+    g.lineTo(W, oy + i * S);
+  }
+  g.stroke();
+  const rows = ['.wwb..', '.bwwb.', '..bww.', '.b..w.'];
+  rows.forEach((row, r) => [...row].forEach((k, c) => {
+    if (k !== '.') disc(g, ox + (c + 0.5) * S, oy + (r + 0.5) * S - 3, 39, k === 'w');
+  }));
+  // One disc turning over
+  const x = ox + 4.5 * S;
+  const y = oy + 0.5 * S;
+  glow(g, x, y + 8, 90, '#fde68a88');
+  disc(g, x, y + 6, 39, true, 0.36);
+}
+
+// ── English games ───────────────────────────────────────────────
+
+function sentence(g) {
+  backdrop(g, W, H, '#c2690c', '#6b2c08');
+  glow(g, 320, 150, 330, '#fcd34d66');
+  g.setLineDash([14, 11]);
+  g.lineWidth = 5;
+  g.strokeStyle = 'rgba(255, 237, 200, 0.6)';
+  g.beginPath();
+  g.roundRect(462, 62, 142, 96, 18);
+  g.stroke();
+  g.setLineDash([]);
+  const face = '#fff7e6';
+  tile(g, 92, 110, 100, 96, 'We', 46, face, '#e2b56a', '#7c3a06');
+  tile(g, 246, 110, 176, 96, 'play', 52, face, '#e2b56a', '#7c3a06');
+  tile(g, 396, 110, 100, 96, 'it', 48, face, '#e2b56a', '#7c3a06');
+  tile(g, 474, 212, 184, 98, 'now!', 52, '#fde047', '#c78a06', '#5f2f05', -0.13);
+  tile(g, 176, 278, 150, 78, 'cat', 38, 'rgba(255, 247, 230, 0.55)', 'rgba(120, 60, 10, 0.5)', '#7c3a06', 0.08);
+}
+
+function wordChain(g) {
+  backdrop(g, W, H, '#0d7f66', '#064038');
+  glow(g, 330, 160, 320, '#34d39955');
+  const words = [['appl', 'e', 180, 78], ['', 'eagl', 330, 182], ['', 'egg', 470, 288]];
+  g.lineCap = 'round';
+  g.lineWidth = 15;
+  g.strokeStyle = 'rgba(167, 243, 208, 0.85)';
+  g.beginPath();
+  g.moveTo(286, 108);
+  g.quadraticCurveTo(300, 140, 236, 152);
+  g.moveTo(434, 212);
+  g.quadraticCurveTo(450, 244, 400, 258);
+  g.stroke();
+  const label = ['apple', 'eagle', 'egg'];
+  words.forEach(([, , x, y], i) => {
+    const word = label[i];
+    const w = word.length * 46 + 52;
+    rounded(g, x - w / 2 + 5, y - 36, w, 86, 43, 'rgba(0, 0, 0, 0.26)');
+    rounded(g, x - w / 2, y - 43, w, 86, 43, '#f0fdf6');
+    [...word].forEach((ch, k) => {
+      const cx = x + (k - (word.length - 1) / 2) * 46;
+      const link = (k === 0 && i > 0) || (k === word.length - 1 && i < 2);
+      if (link) rounded(g, cx - 25, y - 30, 50, 60, 15, '#059669');
+      text(g, ch, cx, y - 2, 50, link ? '#ffffff' : '#0b3b30', 900);
+    });
+  });
+}
+
+function wordBuilder(g) {
+  backdrop(g, W, H, '#b3264f', '#570f35');
+  glow(g, 320, 170, 330, '#fda4af55');
+  const word = ['S', '?', '?', '?', 'E'];
+  word.forEach((ch, i) => {
+    const x = 92 + i * 114;
+    const y = 122;
+    if (ch === '?') {
+      tile(g, x, y, 92, 106, '?', 54, 'rgba(255, 228, 234, 0.3)', 'rgba(70, 8, 36, 0.55)', 'rgba(255, 240, 244, 0.75)');
+    } else {
+      tile(g, x, y, 100, 118, ch, 74, '#ffffff', '#e9a3b4', '#a5133d');
+    }
+  });
+  // The first letter is set by one player, the last one by the other
+  for (const [x, dir, kind, color] of [[100, 1, 'cat', CYAN], [540, -1, 'frog', AMBER]]) {
+    at(g, x, 292, 2.3, () => drawCritterHead(g, kind, color, { side: dir }));
+  }
+}
+
+// ── Action games ────────────────────────────────────────────────
+
+function drawTank(g, x, y, rot, aim, body, dark) {
+  at(g, x, y, 1, () => {
+    rounded(g, -45, -37, 100, 86, 16, 'rgba(0, 0, 0, 0.35)');
+    for (const s of [-1, 1]) {
+      rounded(g, -48, s * 32 - 12, 96, 24, 9, '#111a2e');
+      g.fillStyle = '#3c4b6b';
+      for (let i = 0; i < 7; i++) g.fillRect(-42 + i * 13, s * 32 - 9, 5, 18);
+    }
+    rounded(g, -42, -28, 84, 56, 13, dark);
+    rounded(g, -42, -28, 78, 50, 13, body);
+  }, rot);
+  at(g, x, y, 1, () => {
+    rounded(g, 8, -10, 62, 20, 7, INK);
+    rounded(g, 8, -7, 59, 14, 5, body);
+    g.beginPath();
+    g.arc(0, 0, 25, 0, TAU);
+    g.fillStyle = dark;
+    g.fill();
+    g.beginPath();
+    g.arc(-2, -3, 18, 0, TAU);
+    g.fillStyle = body;
+    g.fill();
+  }, aim);
+}
+
+function tanks(g) {
+  backdrop(g, W, H, '#33226b', '#150f36');
+  glow(g, 320, 180, 330, '#a855f755');
+  g.strokeStyle = 'rgba(196, 181, 253, 0.1)';
+  g.lineWidth = 2;
+  g.beginPath();
+  for (let x = 0; x <= W; x += 64) {
+    g.moveTo(x, 0);
+    g.lineTo(x, H);
+  }
+  for (let y = 0; y <= H; y += 60) {
+    g.moveTo(0, y);
+    g.lineTo(W, y);
+  }
+  g.stroke();
+  const wall = (x, y, w, h) => {
+    rounded(g, x + 4, y + 9, w, h, 8, 'rgba(0, 0, 0, 0.4)');
+    rounded(g, x, y + 6, w, h, 8, '#4c3a94');
+    rounded(g, x, y, w, h, 8, '#8f7be8');
+  };
+  wall(-10, 0, 660, 20);
+  wall(-10, 334, 660, 20);
+  wall(214, 150, 22, 190);
+  wall(410, 12, 22, 170);
+
+  // One shell bouncing off the walls
+  const path = [[172, 220], [212, 118], [252, 26], [330, 206], [386, 334], [474, 176]];
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+  g.setLineDash([3, 17]);
+  g.lineWidth = 9;
+  g.strokeStyle = '#fde68a';
+  g.beginPath();
+  path.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+  g.stroke();
+  g.setLineDash([]);
+  for (const [x, y] of [path[2], path[4]]) glow(g, x, y, 46, '#fde68acc');
+
+  drawTank(g, 118, 252, -0.5, -1.05, CYAN, '#0e7490');
+  drawTank(g, 540, 108, 2.5, 2.25, ROSE, '#9f1239');
+  glow(g, 478, 170, 34, '#fff3c4ff');
+  g.fillStyle = '#ffffff';
+  g.beginPath();
+  g.arc(478, 170, 10, 0, TAU);
+  g.fill();
+}
+
+function sumo(g) {
+  const sky = g.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#2f86c9');
+  sky.addColorStop(0.5, '#8fd4f5');
+  sky.addColorStop(0.51, '#1f6fb0');
+  sky.addColorStop(1, '#0f3f73');
+  g.fillStyle = sky;
+  g.fillRect(0, 0, W, H);
+  // Icebergs on the horizon
+  for (const [x, w, h] of [[70, 170, 84], [560, 210, 104], [420, 100, 46]]) {
+    g.fillStyle = '#e8f7ff';
+    g.beginPath();
+    g.moveTo(x - w / 2, 184);
+    g.lineTo(x - w * 0.18, 184 - h);
+    g.lineTo(x + w * 0.1, 184 - h * 0.72);
+    g.lineTo(x + w / 2, 184);
+    g.fill();
+    g.fillStyle = '#b5dcf3';
+    g.beginPath();
+    g.moveTo(x - w * 0.18, 184 - h);
+    g.lineTo(x + w * 0.1, 184 - h * 0.72);
+    g.lineTo(x + w / 2, 184);
+    g.lineTo(x, 184);
+    g.fill();
+  }
+  // Hexagon floor, with one tile about to drop
+  const RX = 62;
+  const RY = 30;
+  const hex = (cx, cy, k, fill) => {
+    g.beginPath();
+    for (let i = 0; i < 6; i++) g.lineTo(cx + Math.cos(i * TAU / 6) * RX * k, cy + Math.sin(i * TAU / 6) * RY * 1.1 * k);
+    g.closePath();
+    g.fillStyle = fill;
+    g.fill();
+  };
+  const cells = [];
+  for (let c = -3; c <= 3; c++) {
+    const n = 5 - Math.abs(c);
+    for (let r = 0; r < n; r++) cells.push([320 + c * RX * 1.53, 256 + (r - (n - 1) / 2) * RY * 1.95, Math.abs(c * 3 + r) % 3]);
+  }
+  cells.sort((a, b) => a[1] - b[1]);
+  for (const [x, y] of cells) hex(x, y + 26, 0.97, '#5ba4d4');
+  for (const [x, y, tone] of cells) {
+    const drops = x > 550;
+    hex(x, y, 0.96, drops ? '#ff7a6b' : ['#f1fbff', '#d5f0fd', '#bfe6fa'][tone]);
+  }
+  // Charge!
+  g.lineCap = 'round';
+  g.lineWidth = 9;
+  g.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+  g.beginPath();
+  for (const [x, y, l] of [[96, 196, 72], [70, 232, 84], [104, 268, 58]]) {
+    g.moveTo(x, y);
+    g.lineTo(x + l, y);
+  }
+  g.stroke();
+  for (const [x, y] of [[226, 312], [486, 292]]) {
+    g.fillStyle = 'rgba(24, 82, 130, 0.35)';
+    g.beginPath();
+    g.ellipse(x, y, 66, 17, 0, 0, TAU);
+    g.fill();
+  }
+  at(g, 478, 282, 3, () => drawCritter(g, 'frog', ROSE, { face: LEFT, walk: 1, moving: true, scared: true }), 0.32);
+  at(g, 222, 312, 3.2, () => drawCritter(g, 'panda', CYAN, { face: RIGHT, walk: 1.4, moving: true }), 0.16);
+  g.fillStyle = '#fff6c2';
+  g.strokeStyle = '#f59e0b';
+  g.lineWidth = 5;
+  g.lineJoin = 'round';
+  g.beginPath();
+  for (let i = 0; i < 16; i++) {
+    const r = i % 2 ? 20 : 44;
+    g.lineTo(361 + Math.cos(i * TAU / 16) * r, 214 + Math.sin(i * TAU / 16) * r);
+  }
+  g.closePath();
+  g.fill();
+  g.stroke();
+}
+
+function drawBombBall(g, x, y, r) {
+  g.fillStyle = 'rgba(30, 60, 20, 0.35)';
+  g.beginPath();
+  g.ellipse(x + 4, y + r * 0.86, r, r * 0.34, 0, 0, TAU);
+  g.fill();
+  const body = g.createRadialGradient(x - r * 0.35, y - r * 0.4, 2, x, y, r * 1.1);
+  body.addColorStop(0, '#66709a');
+  body.addColorStop(0.45, '#2b3050');
+  body.addColorStop(1, '#141729');
+  g.fillStyle = body;
+  g.beginPath();
+  g.arc(x, y, r, 0, TAU);
+  g.fill();
+  g.strokeStyle = '#d8b98a';
+  g.lineWidth = r * 0.15;
+  g.lineCap = 'round';
+  g.beginPath();
+  g.moveTo(x + r * 0.5, y - r * 0.85);
+  g.quadraticCurveTo(x + r * 0.7, y - r * 1.4, x + r * 1.15, y - r * 1.25);
+  g.stroke();
+  glow(g, x + r * 1.15, y - r * 1.25, r * 0.9, '#ffd84aff');
+}
+
+function bombs(g) {
+  const Z = 1.72;
+  const theme = bomb.THEMES[0];
+  const art = bomb.buildSprites(theme, Z);
+  const { T } = bomb;
+  const cell = (c, r) => [bomb.centerX(c), bomb.centerY(r)];
+  g.save();
+  g.scale(Z, Z);
+  g.translate(-22, -40);
+  g.drawImage(bomb.buildBackground(theme, Z), 0, 0, bomb.WORLD_W, bomb.WORLD_H);
+  const put = (s, c, r) => {
+    const [x, y] = cell(c, r);
+    g.drawImage(s.canvas, x - T / 2 - art.pad, y - T / 2 - bomb.BLOCK_H - art.pad, s.w, s.h);
+  };
+  put(art.crate, 3, 0);
+  put(art.crate, 5, 0);
+  put(art.pillars[0], 1, 1);
+  put(art.pillars[1], 3, 1);
+  put(art.pillars[2], 5, 1);
+
+  // Cross-shaped blast from the right, soft edges first
+  const [fx, fy] = cell(4, 2);
+  g.lineCap = 'round';
+  for (const [w, color] of [[46, 'rgba(255, 106, 43, 0.55)'], [35, '#ff7a2e'], [21, '#ffd84a'], [9, '#fffbe0']]) {
+    g.strokeStyle = color;
+    g.lineWidth = w;
+    g.beginPath();
+    g.moveTo(fx - 72, fy);
+    g.lineTo(fx + 130, fy);
+    g.moveTo(fx, fy - 110);
+    g.lineTo(fx, fy + 90);
+    g.stroke();
+  }
+  const [ix, iy] = cell(2, 0);
+  g.drawImage(art.items.fire.canvas, ix - 30, iy - 30, 60, 60);
+  const [bx, by] = cell(1, 2);
+  drawBombBall(g, bx + 22, by - 2, 23);
+  g.restore();
+  at(g, 92, 252, 2.5, () => drawCritter(g, 'fox', CYAN, { face: LEFT, walk: 1.2, moving: true }));
+  at(g, 548, 330, 2.5, () => drawCritter(g, 'dragon', ROSE, { ...STILL, face: DOWN, scared: true }));
+}
+
+function football(g) {
+  const Z = 1.18;
+  const stadium = soccer.buildStadium(soccer.THEMES[0], Z);
+  g.save();
+  g.scale(Z, Z);
+  g.translate(-358, -163);
+  for (const layer of [stadium.back, ...stadium.crowd, stadium.front]) g.drawImage(layer, 0, 0, soccer.WORLD_W, soccer.WORLD_H);
+  soccer.drawGoalBack(g, 'B', 2.9, 0, 0);
+  const ball = soccer.buildBall(5);
+  const ground = soccer.py(0);
+  const bx = 640;
+  const by = ground - 122;
+  // Hot shot on its way to the goal
+  const trail = g.createLinearGradient(bx - 150, by + 70, bx, by);
+  trail.addColorStop(0, 'rgba(255, 140, 40, 0)');
+  trail.addColorStop(1, 'rgba(255, 190, 60, 0.95)');
+  g.strokeStyle = trail;
+  g.lineWidth = 40;
+  g.lineCap = 'round';
+  g.beginPath();
+  g.moveTo(bx - 140, by + 66);
+  g.lineTo(bx, by);
+  g.stroke();
+  const size = ball.size * 1.45;
+  g.drawImage(ball.canvas, bx - size / 2, by - size / 2, size, size);
+  const pose = { run: 1.2, moving: true, air: false, kick: 0, squash: 0 };
+  at(g, 462, ground + 26, 1.5, () => soccer.drawFootballer(g, 'cat', '#ef4444', '7', 1, { ...pose, kick: 0.45, moving: false }));
+  at(g, 762, ground + 26, 1.5, () => soccer.drawFootballer(g, 'panda', '#3b82f6', '9', -1, { ...pose, air: true, scared: true }));
+  soccer.drawGoalFront(g, 'B', 2.9, false);
+  g.restore();
+}
+
+// ── Invite link picture and icon ────────────────────────────────
+
+function invite(g, w, h) {
+  backdrop(g, w, h, '#153a63', '#0a1022');
+  glow(g, 150, 80, 520, '#22d3ee3a');
+  glow(g, 1080, 560, 560, '#a855f74a');
+  text(g, 'Đấu Trường Mini', w / 2, 128, 100, '#ffffff', 900);
+  text(g, 'Vào phòng chơi cùng bạn bè, 2–4 người', w / 2, 226, 40, '#c5e9f7', 700);
+  g.fillStyle = 'rgba(3, 8, 22, 0.55)';
+  g.beginPath();
+  g.ellipse(w / 2, 588, 560, 52, 0, 0, TAU);
+  g.fill();
+  const team = [['fox', CYAN], ['panda', ROSE], ['frog', AMBER], ['dragon', GREEN]];
+  team.forEach(([kind, color], i) => {
+    at(g, 216 + i * 256, 588, 4.3, () => drawCritter(g, kind, color, { ...STILL, face: DOWN, cheer: i % 2 === 1 }));
+  });
+  drawBombBall(g, 344, 560, 34);
+  const ball = soccer.buildBall(4);
+  g.drawImage(ball.canvas, 560, 522, 80, 80);
+}
+
+function icon(g, w) {
+  g.beginPath();
+  g.rect(0, 0, w, w);
+  g.save();
+  g.clip();
+  backdrop(g, w, w, '#1fb6d6', '#1b3f8f');
+  g.restore();
+  at(g, w / 2, w * 0.57, w / 54, () => drawCritterHead(g, 'fox', '#fde047', {}));
+}
+
+const COVERS = {
+  caro,
+  othello,
+  sentence_scramble: sentence,
+  word_chain: wordChain,
+  english_word_builder: wordBuilder,
+  ricochet_tanks: tanks,
+  sumo_arena: sumo,
+  bomb_arena: bombs,
+  head_soccer: football,
+};
+
+/** { name: data URL } of every picture. */
+export async function drawAll() {
+  await Promise.all([700, 800, 900].map((w) => document.fonts.load(`${w} 40px 'Be Vietnam Pro'`, 'Đấu Trường')));
+  const out = {};
+  const shoot = (name, w, h, type, quality, paint) => {
+    const [c, g] = canvas(w, h);
+    paint(g, w, h);
+    out[name] = c.toDataURL(type, quality);
+  };
+  for (const [id, paint] of Object.entries(COVERS)) shoot(`${id}.webp`, W, H, 'image/webp', 0.84, paint);
+  shoot('invite.jpg', 1200, 630, 'image/jpeg', 0.86, invite);
+  shoot('icon-180.png', 180, 180, 'image/png', 1, icon);
+  shoot('icon-64.png', 64, 64, 'image/png', 1, icon);
+  return out;
+}

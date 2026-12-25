@@ -6,6 +6,7 @@ import {
   GAME_META,
   GAME_TYPES,
   MAX_PLAYERS,
+  pickFreeAvatar,
   RECONNECT_GRACE_MS,
   WAITING_GRACE_MS,
 } from '../shared/protocol.js';
@@ -818,6 +819,7 @@ export class GameRoom extends DurableObject {
       }
 
       const wasWaiting = room.status === 'waiting';
+      const avatar = pickFreeAvatar(v.avatar, Object.values(room.players));
       const sessionToken = crypto.randomUUID();
       room.tokens = { ...(room.tokens || {}), [clientId]: sessionToken };
       room.players[clientId] = {
@@ -826,7 +828,7 @@ export class GameRoom extends DurableObject {
         role: 'guest',
         slotIndex: this.nextSlotIndex(room),
         score: 0,
-        avatar: v.avatar,
+        avatar,
       };
       room.status = 'lobby';
       this.saveRoom(room);
@@ -872,6 +874,13 @@ export class GameRoom extends DurableObject {
         EVENTS.SYSTEM_MSG,
         this.sysMsg(`${v.playerName} đã tham gia phòng (${totalNow}/${MAX_PLAYERS}).`)
       );
+      if (avatar.id !== v.avatar.id) {
+        this.sendTo(
+          clientId,
+          EVENTS.SYSTEM_MSG,
+          this.sysMsg(`${v.avatar.name} đã có người chọn, bạn chơi bằng ${avatar.name} nha.`)
+        );
+      }
       return;
     }
 

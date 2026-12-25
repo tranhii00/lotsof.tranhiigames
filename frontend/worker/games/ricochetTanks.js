@@ -10,6 +10,7 @@ import {
 import {
   advanceBulletSwept,
   buildWallRects,
+  castRayAgainstWalls,
   distToSegmentSq,
   moveTankStep,
   resolveCircleWallCollisions,
@@ -199,9 +200,14 @@ function computeZoneRadius(roundStartedAt, now) {
     return TANK_CONFIG.ZONE_START_RADIUS;
   }
   const progress = Math.min(1, (elapsed - TANK_CONFIG.ZONE_DELAY_MS) / TANK_CONFIG.ZONE_SHRINK_MS);
+  // The small circle closes too in the end, otherwise two careful players could sit in it forever
+  const closingFor =
+    elapsed - TANK_CONFIG.ZONE_DELAY_MS - TANK_CONFIG.ZONE_SHRINK_MS - TANK_CONFIG.ZONE_HOLD_MS;
+  const left = 1 - Math.min(1, Math.max(0, closingFor) / TANK_CONFIG.ZONE_FINAL_SHRINK_MS);
   return Math.round(
-    TANK_CONFIG.ZONE_START_RADIUS -
-      (TANK_CONFIG.ZONE_START_RADIUS - TANK_CONFIG.ZONE_END_RADIUS) * progress
+    (TANK_CONFIG.ZONE_START_RADIUS -
+      (TANK_CONFIG.ZONE_START_RADIUS - TANK_CONFIG.ZONE_END_RADIUS) * progress) *
+      left
   );
 }
 
@@ -284,7 +290,9 @@ export function stepTankRuntime(runtime, now, dtSec = TANK_CONFIG.TICK_MS / 1000
 
   // 1. Update shrinking zone
   runtime.zoneRadius = computeZoneRadius(runtime.roundStartedAt, now);
-  const zoneActive = now - runtime.roundStartedAt > TANK_CONFIG.ZONE_DELAY_MS;
+  // Once one side is left, only shells already in the air may still turn the round into a draw
+  const zoneActive =
+    !runtime.roundClosingAt && now - runtime.roundStartedAt > TANK_CONFIG.ZONE_DELAY_MS;
   const cx = TANK_CONFIG.WIDTH / 2;
   const cy = TANK_CONFIG.HEIGHT / 2;
 
@@ -374,7 +382,7 @@ export function stepTankRuntime(runtime, now, dtSec = TANK_CONFIG.TICK_MS / 1000
     }
 
     let hitConsumed = false;
-    const isSelfGrace = now - b.bornAt < TANK_CONFIG.SELF_HIT_GRACE_MS && b.bounces === 0;
+    const isSelfGrace = !b.armed;
 
     for (const seg of segments) {
       for (const t of Object.values(tanks)) {
@@ -397,6 +405,13 @@ export function stepTankRuntime(runtime, now, dtSec = TANK_CONFIG.TICK_MS / 1000
 
     if (hitConsumed || expired) {
       runtime.bullets.splice(i, 1);
+      continue;
+    }
+
+    // Harmless to its owner until it has really flown away, so firing into a nearby wall is not suicide
+    if (!b.armed && now - b.bornAt >= TANK_CONFIG.SELF_HIT_GRACE_MS) {
+      const owner = tanks[b.ownerId];
+      b.armed = !owner || Math.hypot(b.x - owner.x, b.y - owner.y) > TANK_CONFIG.SELF_SAFE_DISTANCE;
     }
   }
 
@@ -458,19 +473,20 @@ export function fireTankWeapon(runtime, playerId, aimAngle, now) {
     // Ensure ray starts safely from tank center -> wall bounce (avoids clipping through thin wall at muzzle)
     const points = traceBounceRay(tank.x, tank.y, tank.aim, runtime.wallRects, {
       maxBounces: TANK_CONFIG.LASER_BOUNCES,
-      maxTotalDist: 1650,
+      maxTotalDist: TANK_CONFIG.LASER_RANGE,
     });
     events.push({ type: 'laser', playerId, color: tank.color, points });
 
     const hitIds = new Set();
     const hitSq = (TANK_CONFIG.TANK_RADIUS + 4) ** 2;
+    let armed = false; // Same rule as shells: the beam must leave the shooter's surroundings first
     for (let s = 0; s < points.length - 1; s++) {
       const p1 = points[s];
       const p2 = points[s + 1];
+      armed = armed || Math.hypot(p1.x - tank.x, p1.y - tank.y) > TANK_CONFIG.SELF_SAFE_DISTANCE;
       for (const target of Object.values(runtime.tanks)) {
         if (hitIds.has(target.id)) continue;
-        // Skip self on segment 0 (beam leaving own turret), allow self-hit on bounced segments s >= 1!
-        const isSelfGrace = s === 0 && target.id === playerId;
+        const isSelfGrace = !armed;
         if (!canDamageTank(playerId, target, { isSelfGrace, teamMap: runtime.teamMap })) continue;
         if (distToSegmentSq(target.x, target.y, p1.x, p1.y, p2.x, p2.y) <= hitSq) {
           hitIds.add(target.id);
@@ -499,25 +515,30 @@ export function fireTankWeapon(runtime, playerId, aimAngle, now) {
   const spreadAngles = isTriple ? [-0.26, 0, 0.26] : [0];
   for (const offset of spreadAngles) {
     const ang = tank.aim + offset;
-    // Check if muzzle itself is inside a wall; if so, spawn from tank center
-    const spawnHit = traceBounceRay(tank.x, tank.y, ang, runtime.wallRects, {
-      maxBounces: 0,
-      maxTotalDist: TANK_CONFIG.BARREL_LENGTH,
-    });
-    const endPt = spawnHit[spawnHit.length - 1] || { x: muzzleX, y: muzzleY };
-    const distToWall = Math.hypot(endPt.x - tank.x, endPt.y - tank.y);
-    const sx = distToWall < TANK_CONFIG.BARREL_LENGTH - 2 ? tank.x + Math.cos(ang) * Math.max(2, distToWall - 4) : tank.x + Math.cos(ang) * TANK_CONFIG.BARREL_LENGTH;
-    const sy = distToWall < TANK_CONFIG.BARREL_LENGTH - 2 ? tank.y + Math.sin(ang) * Math.max(2, distToWall - 4) : tank.y + Math.sin(ang) * TANK_CONFIG.BARREL_LENGTH;
+    const dx = Math.cos(ang);
+    const dy = Math.sin(ang);
+    // Next to a wall the shell starts closer to the turret: a shell that begins inside a wall just disappears
+    const wall = castRayAgainstWalls(
+      tank.x,
+      tank.y,
+      dx,
+      dy,
+      TANK_CONFIG.BARREL_LENGTH,
+      runtime.wallRects,
+      TANK_CONFIG.BULLET_RADIUS
+    );
+    const reach = wall ? Math.max(0, wall.t - 0.5) : TANK_CONFIG.BARREL_LENGTH;
 
     runtime.bullets.push({
       id: `b_${++runtime.seq}`,
       ownerId: playerId,
-      x: sx,
-      y: sy,
-      vx: Math.cos(ang) * TANK_CONFIG.BULLET_SPEED,
-      vy: Math.sin(ang) * TANK_CONFIG.BULLET_SPEED,
+      x: tank.x + dx * reach,
+      y: tank.y + dy * reach,
+      vx: dx * TANK_CONFIG.BULLET_SPEED,
+      vy: dy * TANK_CONFIG.BULLET_SPEED,
       r: TANK_CONFIG.BULLET_RADIUS,
       bounces: 0,
+      armed: false,
       bornAt: now,
       color: tank.color,
     });
@@ -683,9 +704,9 @@ function finishTankMatch(ctx, room, { winnerId = null, winnerTeam = null, reason
   let winnerName = '';
   if (winnerTeam) {
     winnerName = TEAM_LABELS[winnerTeam] || `Đội ${winnerTeam}`;
-    // Credit session win to all remaining members of winning team
+    // Credit session win to the members of the winning team who did not give up
     for (const [pid, team] of Object.entries(gs.teamMap || {})) {
-      if (team === winnerTeam && room.players[pid]) {
+      if (team === winnerTeam && room.players[pid] && !gs.eliminated?.[pid]) {
         ctx.recordWin(room, pid);
       }
     }
@@ -699,6 +720,7 @@ function finishTankMatch(ctx, room, { winnerId = null, winnerTeam = null, reason
   gs.lastWinnerTeam = winnerTeam;
   gs.lastWinnerName = winnerName;
   gs.lastReason = reason;
+  gs.lastStats = { quit: { ...(gs.eliminated || {}) } };
   ctx.saveRoom(room);
 
   ctx.broadcast(EVENTS.TANK_GAME_OVER, {
@@ -708,6 +730,7 @@ function finishTankMatch(ctx, room, { winnerId = null, winnerTeam = null, reason
     scores: gs.scores,
     teamMap: gs.teamMap,
     reason,
+    stats: gs.lastStats,
     players: room.players,
   });
 
