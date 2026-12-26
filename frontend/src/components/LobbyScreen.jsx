@@ -8,6 +8,7 @@ import {
   PLAYER_COLORS,
   sanitizeAvatar,
 } from '../constants';
+import { POOL_MODE_INFO } from '../../shared/poolRules.js';
 import GameShell from './GameShell';
 import styles from './LobbyScreen.module.css';
 
@@ -43,6 +44,9 @@ function summarizeSettings(gameType, s) {
   }
   if (gameType === GAME_TYPES.HEAD_SOCCER) {
     return `${s.targetScore} bàn • ${s.matchS} giây`;
+  }
+  if (gameType === GAME_TYPES.POOL) {
+    return `${POOL_MODE_INFO[s.mode].name} • ${s.turnMs / 1000}s/cú`;
   }
   return '';
 }
@@ -258,8 +262,8 @@ export default function LobbyScreen({
                 Mời thêm bạn bè vào phòng #{roomId} (tối đa {MAX_PLAYERS} người)
               </div>
               <p className={styles.inviteSub}>
-                Người thứ 3 và 4 có thể vào thẳng Sảnh Chờ này để chơi <strong>Bóng Đá Đầu To</strong>,{' '}
-                <strong>Đặt Bom</strong>, <strong>Sumo Rớt Đài</strong> và <strong>Xe Tăng Nảy Đạn</strong>!
+                Người thứ 3 và 4 có thể vào thẳng Sảnh Chờ này để chơi <strong>Bida</strong>,{' '}
+                <strong>Bóng Đá Đầu To</strong>, <strong>Đặt Bom</strong>, <strong>Sumo Rớt Đài</strong> và <strong>Xe Tăng Nảy Đạn</strong>!
               </p>
               <div className={styles.inviteBtnRow}>
                 <button

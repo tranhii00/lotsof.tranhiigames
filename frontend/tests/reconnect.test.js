@@ -143,6 +143,92 @@ async function startGame(gameType) {
   return { ...env, a, b, tokenOf: (ws) => (ws.last(EVENTS.ROOM_CREATED) || ws.last(EVENTS.ROOM_READY)).sessionToken };
 }
 
+describe('Pool on the server', () => {
+  const STRAIGHT = { a: 1_000_000, b: 0, s: 0, t: 0 };
+  async function startPool(settings) {
+    const env = createRoom();
+    const a = await env.connect('a', EVENTS.CREATE_ROOM, { playerName: 'A' });
+    const b = await env.connect('b', EVENTS.JOIN_ROOM, { playerName: 'B' });
+    await a.emit(EVENTS.SELECT_GAME, { gameType: GAME_TYPES.POOL });
+    await a.emit(EVENTS.UPDATE_SETTINGS, { gameType: GAME_TYPES.POOL, settings });
+    await a.emit(EVENTS.PLAYER_READY);
+    await b.emit(EVENTS.PLAYER_READY);
+    await env.advance(2_500);
+    const gs = () => env.room.loadRoom().gameState;
+    const shoot = (ws, p, more) => ws.emit(EVENTS.POOL_SHOOT, { ...STRAIGHT, p, n: gs().match.shotNo, ...more });
+    return { ...env, a, b, gs, shoot, tokenOf: (ws) => (ws.last(EVENTS.ROOM_CREATED) || ws.last(EVENTS.ROOM_READY)).sessionToken };
+  }
+
+  it('plays a shot, sends everybody the same one and then starts the next clock', async () => {
+    const { a, b, gs, shoot, advance } = await startPool({ mode: 'eight', turnMs: 20_000 });
+    expect(b.last(EVENTS.POOL_MATCH)).toMatchObject({ phase: 'aiming', view: { turn: 'a', ballInHand: 'kitchen' } });
+    await shoot(b, 1000); // Not B's turn
+    expect(gs().phase).toBe('aiming');
+
+    await shoot(a, 1000, { x: -80_000, y: 5_000 });
+    const shot = b.last(EVENTS.POOL_SHOT).shot;
+    expect(shot).toMatchObject({ by: 'a', input: { p: 1000 }, n: 0 });
+    expect(shot.before[0]).toMatchObject({ id: 0, x: -0.8, y: 0.05 });
+    expect(a.last(EVENTS.POOL_SHOT)).toEqual(b.last(EVENTS.POOL_SHOT));
+
+    await shoot(a, 500); // Balls still rolling
+    expect(gs().match.shotNo).toBe(1);
+    await advance(shot.durationMs + 700);
+    expect(a.last(EVENTS.POOL_TURN)).toMatchObject({ phase: 'aiming', shot: null, view: { shotNo: 1 } });
+  });
+
+  it('refuses a cue ball placed outside the kitchen or on top of another ball', async () => {
+    const { a, gs, shoot } = await startPool({ mode: 'eight' });
+    await shoot(a, 800, { x: 20_000, y: 0 });
+    expect(gs()).toMatchObject({ phase: 'aiming', match: { shotNo: 0 } });
+    expect(a.last(EVENTS.POOL_TURN)).toBeDefined(); // The page puts its own animation back
+  });
+
+  it('relays the aim to the others only, and never someone else\'s cards', async () => {
+    const { a, b, gs } = await startPool({ mode: 'cards' });
+    await a.emit(EVENTS.POOL_AIM, { ...STRAIGHT, p: 300, x: -80_000, y: 0 });
+    expect(b.last(EVENTS.POOL_AIMING)).toMatchObject({ id: 'a', p: 300, x: -80_000 });
+    expect(a.last(EVENTS.POOL_AIMING)).toBeUndefined();
+    const seen = b.last(EVENTS.POOL_MATCH).view;
+    expect(seen).toMatchObject({ hand: gs().match.hands.b, hands: null, counts: { a: 4, b: 4 } });
+  });
+
+  it('gives the turn away on a timeout and the match after three in a row', async () => {
+    const { a, b, gs, advance } = await startPool({ mode: 'nine', turnMs: 20_000 });
+    await advance(20_700);
+    expect(b.last(EVENTS.POOL_TURN)).toMatchObject({ last: { type: 'timeout', by: 'a', count: 1 }, view: { turn: 'b' } });
+    for (let i = 0; i < 4; i++) await advance(20_700); // b, a, b, a
+    expect(gs().match.quit).toEqual({ a: 'idle' });
+    const over = a.last(EVENTS.POOL_GAME_OVER);
+    expect(buildResultModal({ ...over, gameType: GAME_TYPES.POOL, myId: 'a' })).toMatchObject({ title: 'Hết giờ!', type: 'lose' });
+    expect(buildResultModal({ ...over, gameType: GAME_TYPES.POOL, myId: 'b' })).toMatchObject({ type: 'win' });
+  });
+
+  it('sends a returning player the running shot, also after the server was restarted', async () => {
+    const { room, a, b, shoot, connect, tokenOf } = await startPool({ mode: 'carom' });
+    await shoot(a, 700);
+    room.room = null; // Nothing but the stored copy may be needed
+    const back = await connect('b', EVENTS.RESUME_ROOM, { sessionToken: tokenOf(b) });
+    const sync = back.last(EVENTS.ROOM_STATE_SYNC);
+    expect(sync.gameSnapshot).toMatchObject({ phase: 'rolling', shot: { by: 'a', input: { p: 700 } } });
+    const state = gameReducer(createInitialState(), { type: 'ROOM_STATE_SYNC', payload: sync, myId: 'b' });
+    expect(state).toMatchObject({ screen: 'pool', pool: { packet: { phase: 'rolling' } } });
+  });
+
+  it('credits the other player on a forfeit and starts a rematch from zero', async () => {
+    const { room, a, b, advance } = await startPool({ mode: 'eight', racks: 2 });
+    await a.emit(EVENTS.FORFEIT_GAME);
+    const over = a.last(EVENTS.POOL_GAME_OVER);
+    expect(over).toMatchObject({ winnerTeam: 'B', winnerName: 'B', reason: 'forfeit' });
+    expect(buildResultModal({ ...over, gameType: GAME_TYPES.POOL, myId: 'a' }).title).toBe('Đã đầu hàng');
+    expect(room.loadRoom().players.b.score).toBe(1);
+    await a.emit(EVENTS.REQUEST_REMATCH);
+    await b.emit(EVENTS.REQUEST_REMATCH);
+    await advance(2_500);
+    expect(b.last(EVENTS.POOL_MATCH)).toMatchObject({ view: { turn: 'b', scores: { A: 0, B: 0 }, shotNo: 0 } });
+  });
+});
+
 describe('Dropping out mid-game', () => {
   it('stops the tank of a player who lost connection, and of one who comes back', async () => {
     const { room, connect, b, tokenOf } = await startGame(GAME_TYPES.RICOCHET_TANKS);

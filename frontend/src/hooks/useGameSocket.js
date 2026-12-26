@@ -463,6 +463,26 @@ export function useGameSocket() {
       }, 1600);
     });
 
+    // ── POOL ──────────────────────────────────────────────────
+    socket.on(EVENTS.POOL_MATCH, (payload) => dispatch({ type: 'POOL_MATCH', payload }));
+    socket.on(EVENTS.POOL_SHOT, (payload) => dispatch({ type: 'POOL_PACKET', payload }));
+    socket.on(EVENTS.POOL_TURN, (payload) => dispatch({ type: 'POOL_PACKET', payload }));
+
+    socket.on(EVENTS.POOL_GAME_OVER, (payload) => {
+      dispatch({ type: 'POOL_PACKET', payload });
+      const { winners = [], quit = {} } = payload.stats || {};
+      if (winners.includes(myId)) sfx.playWin();
+      else if (winners.length > 0 || quit[myId]) sfx.playLose();
+
+      // Leave the last ball on screen for a moment before the result covers the table
+      scheduleTimeout(() => {
+        dispatch({
+          type: 'SET_MODAL',
+          modal: buildResultModal({ ...payload, gameType: GAME_TYPES.POOL, myId }),
+        });
+      }, 1300);
+    });
+
     // ── SHARED / CHAT / RECONNECT ─────────────────────────────
     socket.on(EVENTS.REMATCH_UPDATE, (payload) => dispatch({ type: 'REMATCH_UPDATE', payload }));
     socket.on(EVENTS.LOBBY_UPDATE, (payload) => dispatch({ type: 'LOBBY_UPDATE', payload }));
@@ -599,6 +619,8 @@ export function useGameSocket() {
   const placeBomb = useCallback((c, r, seq) => socket.emit(EVENTS.BOMB_PLACE, { c, r, seq }), []);
   const sendSoccerInput = useCallback((k) => socket.emit(EVENTS.SOCCER_INPUT, { k }), []);
   const pickSoccer = useCallback((pick) => socket.emit(EVENTS.SOCCER_PICK, pick), []);
+  const sendPoolAim = useCallback((aim) => socket.emit(EVENTS.POOL_AIM, aim), []);
+  const shootPool = useCallback((shot) => socket.emit(EVENTS.POOL_SHOOT, shot), []);
   const sendChat = useCallback((message) => socket.emit(EVENTS.CHAT_MSG, { message }), []);
   const requestRematch = useCallback(() => socket.emit(EVENTS.REQUEST_REMATCH), []);
   const requestLobby = useCallback(() => socket.emit(EVENTS.REQUEST_LOBBY), []);
@@ -651,6 +673,8 @@ export function useGameSocket() {
       placeBomb,
       sendSoccerInput,
       pickSoccer,
+      sendPoolAim,
+      shootPool,
       sendChat,
       requestRematch,
       requestLobby,

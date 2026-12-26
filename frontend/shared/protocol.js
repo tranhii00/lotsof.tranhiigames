@@ -191,6 +191,7 @@ export const GAME_TYPES = {
   SUMO_ARENA: 'sumo_arena',
   BOMB_ARENA: 'bomb_arena',
   HEAD_SOCCER: 'head_soccer',
+  POOL: 'pool',
 };
 
 export const AVATARS = [
@@ -246,6 +247,15 @@ export const DEFAULT_SETTINGS = {
     bots: 'auto', // 'auto' (only when the teams are uneven) | 'on' (always 2v2) | 'off'
     picks: {}, // { [playerId]: { team, skill } }, changed through SOCCER_PICK only
   },
+  [GAME_TYPES.POOL]: {
+    mode: 'eight', // 'eight' | 'cards' | 'nine' | 'carom'
+    racks: 1, // Racks to win (all modes except carom)
+    handSize: 4, // Cards dealt to each player
+    points: 5, // Carom points to win
+    cushions: 3, // Cushions a carom needs: 3, 1 or 0
+    turnMs: 30_000,
+    guide: 'long', // Aiming line: 'long' | 'short' | 'off'
+  },
 };
 
 export const GAME_CATEGORIES = [
@@ -258,10 +268,10 @@ export const GAME_CATEGORIES = [
   },
   {
     id: 'action',
-    title: 'Hành Động',
+    title: 'Hành Động & Thể Thao',
     subtitle: '2–4 người chơi',
     accent: 'violet',
-    games: [GAME_TYPES.HEAD_SOCCER, GAME_TYPES.BOMB_ARENA, GAME_TYPES.SUMO_ARENA, GAME_TYPES.RICOCHET_TANKS],
+    games: [GAME_TYPES.POOL, GAME_TYPES.HEAD_SOCCER, GAME_TYPES.BOMB_ARENA, GAME_TYPES.SUMO_ARENA, GAME_TYPES.RICOCHET_TANKS],
   },
   {
     id: 'english',
@@ -399,6 +409,41 @@ GAME_META[GAME_TYPES.HEAD_SOCCER] = {
   ],
 };
 
+const racksText = (n) => (n > 1 ? `thắng ${n} ván trước` : 'thắng 1 ván');
+
+const POOL_RULES = {
+  eight: (s) => [
+    'Bi trơn đấu bi sọc: đánh hết bi nhóm mình rồi mới đánh bi 8. Đánh rơi bi 8 sớm là thua ván.',
+    `Phạm lỗi thì đối thủ được đặt bi cái chỗ nào cũng được. Ai ${racksText(s.racks)} là thắng trận.`,
+  ],
+  cards: (s) => [
+    `Mỗi người giữ ${s.handSize} lá bí mật, bi số mấy rơi thì ai có lá số đó đều được bỏ. Hết bài trước là thắng ván.`,
+    `Phạm lỗi thì bi rơi được đặt lại và bốc thêm 1 lá. Ai ${racksText(s.racks)} là thắng trận.`,
+  ],
+  nine: (s) => [
+    'Bi cái phải chạm bi số nhỏ nhất trước, bi nào rơi cũng được đánh tiếp. Ai đánh rơi bi 9 đúng luật là thắng ván.',
+    `Phạm lỗi thì đối thủ được đặt bi cái chỗ nào cũng được. Ai ${racksText(s.racks)} là thắng trận.`,
+  ],
+  carom: (s) => [
+    `Bi của bạn phải chạm cả 2 bi kia${s.cushions > 0 ? `, và chạm ít nhất ${s.cushions} băng trước khi tới bi thứ hai` : ''}. Được thì +1đ và đánh tiếp.`,
+    `Đạt ${s.points} điểm trước là thắng. Hết ${s.points * 6} lượt cơ thì ai nhiều điểm hơn thắng.`,
+  ],
+};
+
+GAME_META[GAME_TYPES.POOL] = {
+  id: GAME_TYPES.POOL,
+  title: 'Bida',
+  badge: '3D • 4 KIỂU CHƠI',
+  tagline: '8 bi, Bida Bài, 9 bi và 3 băng trên bàn 3D — bi lăn, xoáy và dội băng như thật.',
+  accent: 'emerald',
+  minPlayers: 2,
+  maxPlayers: 4,
+  getRules: (s) => {
+    const settings = { ...DEFAULT_SETTINGS.pool, ...s };
+    return (POOL_RULES[settings.mode] || POOL_RULES.eight)(settings);
+  },
+};
+
 export const EVENTS = {
   // Heartbeat & Sync
   PING: 'ping',
@@ -437,6 +482,8 @@ export const EVENTS = {
   BOMB_PLACE: 'bomb_place',
   SOCCER_PICK: 'soccer_pick',
   SOCCER_INPUT: 'soccer_input',
+  POOL_AIM: 'pool_aim',
+  POOL_SHOOT: 'pool_shoot',
 
   // Server -> Client
   ROOM_CREATED: 'room_created',
@@ -518,6 +565,13 @@ export const EVENTS = {
   SOCCER_GOAL: 'soccer_goal',
   SOCCER_QUIT: 'soccer_quit',
   SOCCER_GAME_OVER: 'soccer_game_over',
+
+  // Pool Server -> Client
+  POOL_MATCH: 'pool_match',
+  POOL_AIMING: 'pool_aiming',
+  POOL_SHOT: 'pool_shot',
+  POOL_TURN: 'pool_turn',
+  POOL_GAME_OVER: 'pool_game_over',
 };
 
 /** The wanted character, or the first one nobody in the room has. */

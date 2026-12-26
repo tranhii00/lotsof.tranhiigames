@@ -24,6 +24,8 @@ const loadBombArena = () => import('./components/BombArenaScreen');
 const BombArenaScreen = lazy(loadBombArena);
 const loadSoccer = () => import('./components/SoccerScreen');
 const SoccerScreen = lazy(loadSoccer);
+const loadPool = () => import('./components/PoolScreen');
+const PoolScreen = lazy(loadPool);
 
 export default function App() {
   const {
@@ -55,6 +57,7 @@ export default function App() {
     sumo,
     bomb,
     soccer,
+    pool,
     chatMsgs,
     modal,
     reviewingBoard,
@@ -72,6 +75,7 @@ export default function App() {
     if (rulesGameType === GAME_TYPES.SUMO_ARENA) loadSumoArena().catch(() => {});
     if (rulesGameType === GAME_TYPES.BOMB_ARENA) loadBombArena().catch(() => {});
     if (rulesGameType === GAME_TYPES.HEAD_SOCCER) loadSoccer().catch(() => {});
+    if (rulesGameType === GAME_TYPES.POOL) loadPool().catch(() => {});
   }, [rulesGameType]);
 
   return (
@@ -312,6 +316,26 @@ export default function App() {
             socketId={socketId}
             chatMsgs={chatMsgs}
             onSendInput={actions.sendSoccerInput}
+            onChat={actions.sendChat}
+            onForfeit={actions.forfeitGame}
+            onLeave={actions.leaveRoom}
+          />
+        </Suspense>
+      )}
+
+      {screen === 'pool' && (
+        <Suspense fallback={<div className={styles.loading3d}>Đang xếp bi lên bàn...</div>}>
+          <PoolScreen
+            roomId={roomId}
+            pool={pool}
+            players={players}
+            playersList={playersList}
+            mePlayer={mePlayer}
+            oppPlayer={oppPlayer}
+            socketId={socketId}
+            chatMsgs={chatMsgs}
+            onAim={actions.sendPoolAim}
+            onShoot={actions.shootPool}
             onChat={actions.sendChat}
             onForfeit={actions.forfeitGame}
             onLeave={actions.leaveRoom}

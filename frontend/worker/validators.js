@@ -1,4 +1,6 @@
 import { BOARD_SIZE, BOMB_CONFIG, DEFAULT_SETTINGS, GAME_TYPES, sanitizeAvatar } from '../shared/protocol.js';
+import { AIM_UNIT, POWER_UNIT, SPIN_UNIT } from '../shared/poolPhysics.js';
+import { POOL_MODES } from '../shared/poolRules.js';
 import { ALL_KEYS } from '../shared/soccerRules.js';
 import { clampInput } from '../shared/sumoPhysics.js';
 
@@ -85,6 +87,14 @@ export function sanitizeSettings(gameType, incoming = {}) {
     if ([3, 5, 7].includes(incoming.targetScore)) base.targetScore = incoming.targetScore;
     if ([90, 120, 180].includes(incoming.matchS)) base.matchS = incoming.matchS;
     if (['auto', 'on', 'off'].includes(incoming.bots)) base.bots = incoming.bots;
+  } else if (gameType === GAME_TYPES.POOL) {
+    if (POOL_MODES.includes(incoming.mode)) base.mode = incoming.mode;
+    if ([1, 2, 3].includes(incoming.racks)) base.racks = incoming.racks;
+    if ([3, 4, 5].includes(incoming.handSize)) base.handSize = incoming.handSize;
+    if ([3, 5, 10].includes(incoming.points)) base.points = incoming.points;
+    if ([0, 1, 3].includes(incoming.cushions)) base.cushions = incoming.cushions;
+    if ([20_000, 30_000, 60_000].includes(incoming.turnMs)) base.turnMs = incoming.turnMs;
+    if (['long', 'short', 'off'].includes(incoming.guide)) base.guide = incoming.guide;
   }
   return base;
 }
@@ -130,6 +140,24 @@ export function validateSoccerInput(payload) {
   const k = payload?.k;
   if (!Number.isInteger(k) || k < 0 || k > ALL_KEYS) return err('Dữ liệu điều khiển không hợp lệ');
   return { ok: true, k };
+}
+
+/** The aim as whole numbers (see packShot): direction a/b, power p, spin s/t, cue ball spot x/y. */
+export function validatePoolAim(payload) {
+  const { a, b, p, s, t, x, y } = payload || {};
+  if (![a, b, p, s, t].every(Number.isSafeInteger)) return err('Cú đánh không hợp lệ');
+  const length = Math.sqrt(a * a + b * b) / AIM_UNIT;
+  if (length < 0.99 || length > 1.01 || p < 0 || p > POWER_UNIT) return err('Cú đánh không hợp lệ');
+  if (Math.sqrt(s * s + t * t) > SPIN_UNIT + 2) return err('Cú đánh không hợp lệ');
+  const placed = Number.isSafeInteger(x) && Number.isSafeInteger(y);
+  return { ok: true, aim: placed ? { a, b, p, s, t, x, y } : { a, b, p, s, t } };
+}
+
+export function validatePoolShot(payload) {
+  const v = validatePoolAim(payload);
+  if (!v.ok || v.aim.p < 1 || !Number.isInteger(payload.n)) return err('Cú đánh không hợp lệ');
+  const { x, y, ...shot } = v.aim;
+  return { ok: true, shot, place: x === undefined ? null : { x, y } };
 }
 
 export function validateBombInput(payload) {

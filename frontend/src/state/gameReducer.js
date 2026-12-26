@@ -186,10 +186,15 @@ function soccerFromPayload(prev, p) {
   };
 }
 
+export const initialPoolState = () => ({
+  packet: null, // Latest message from the server; PoolScreen decides when to show it (balls may still be rolling)
+  syncToken: 0, // Changes when the packet must replace whatever is on the table
+});
+
 export function createInitialState() {
   return {
     connStatus: 'connecting',
-    screen: 'menu', // 'menu' | 'waiting' | 'lobby' | 'rules_ready' | 'caro' | 'othello' | 'sentence_scramble' | 'word_chain' | 'english_word_builder' | 'ricochet_tanks' | 'sumo_arena' | 'bomb_arena' | 'head_soccer'
+    screen: 'menu', // 'menu' | 'waiting' | 'lobby' | 'rules_ready' | 'caro' | 'othello' | 'sentence_scramble' | 'word_chain' | 'english_word_builder' | 'ricochet_tanks' | 'sumo_arena' | 'bomb_arena' | 'head_soccer' | 'pool'
     roomId: '',
     roomRole: null, // 'host' | 'guest'
     hostId: null,
@@ -204,6 +209,7 @@ export function createInitialState() {
       [GAME_TYPES.SUMO_ARENA]: { ...DEFAULT_SETTINGS.sumo_arena },
       [GAME_TYPES.BOMB_ARENA]: { ...DEFAULT_SETTINGS.bomb_arena },
       [GAME_TYPES.HEAD_SOCCER]: { ...DEFAULT_SETTINGS.head_soccer },
+      [GAME_TYPES.POOL]: { ...DEFAULT_SETTINGS.pool },
     },
     pendingAction: null, // 'create' | 'join' | null
     joinError: '',
@@ -221,12 +227,53 @@ export function createInitialState() {
     sumo: initialSumoState(),
     bomb: initialBombState(),
     soccer: initialSoccerState(),
+    pool: initialPoolState(),
     chatMsgs: [],
     modal: null,
     reviewingBoard: false,
     rematchStatus: null,
     lobbyStatus: null,
     reconnectingPlayers: {}, // { [clientId]: { clientId, playerName, deadline } }
+  };
+}
+
+const POOL_WIN_TEXT = {
+  eight: ['Bi 8 rơi gọn vào lỗ — quá đẹp!', 'đã đánh rơi bi 8 trước.'],
+  eight_early: ['Đối thủ đánh rơi bi 8 quá sớm.', 'thắng vì bi 8 rơi quá sớm.'],
+  eight_foul: ['Đối thủ phạm lỗi khi đánh bi 8.', 'thắng vì bi 8 rơi khi phạm lỗi.'],
+  nine: ['Bi 9 vào lỗ — bạn thắng!', 'đã đánh rơi bi 9.'],
+  cards: ['Bạn là người hết bài đầu tiên!', 'đã hết bài trước.'],
+  points: ['Bạn đạt đủ điểm trước!', 'đã đạt đủ điểm trước.'],
+  innings: ['Hết lượt cơ, bạn nhiều điểm nhất!', 'nhiều điểm hơn khi hết lượt cơ.'],
+};
+
+function buildPoolResult({ stats, scores, teamMap, winnerName, winnerTeam, myId }) {
+  const { winners = [], quit = {}, how } = stats || {};
+  let detail = null;
+  if (teamMap && scores) {
+    // 8-ball between two players also counts by side, but nobody there is in a team
+    const mine = teamMap[myId];
+    if (Object.keys(teamMap).length > 2) detail = `${TEAM_LABELS.A} ${scores.A} – ${scores.B} ${TEAM_LABELS.B}`;
+    else if (mine && scores.A + scores.B > 1) detail = `Số ván: bạn ${scores[mine]} – ${scores[mine === 'A' ? 'B' : 'A']}`;
+  }
+  if (quit[myId]) {
+    return quit[myId] === 'idle'
+      ? { title: 'Hết giờ!', msg: 'Bạn để hết giờ 3 lần liên tiếp nên bị xử thua.', detail, type: 'lose' }
+      : { title: 'Đã đầu hàng', msg: 'Bạn đã đầu hàng trận này.', detail, type: 'lose' };
+  }
+  if (winners.length === 0) {
+    return { title: 'Trận hòa!', msg: 'Hết lượt cơ mà vẫn bằng điểm nhau.', detail, type: 'draw' };
+  }
+  const won = winners.includes(myId);
+  const [mine, theirs] = POOL_WIN_TEXT[how] || [
+    'Đối thủ đã bỏ cuộc — chiến thắng thuộc về bạn!',
+    'giành chiến thắng chung cuộc.',
+  ];
+  return {
+    title: won ? (winners.length > 1 ? 'Đội bạn thắng!' : 'Chiến thắng!') : 'Thất bại',
+    msg: won ? mine : `${winnerName || TEAM_LABELS[winnerTeam] || 'Đối thủ'} ${theirs}`,
+    detail,
+    type: won ? 'win' : 'lose',
   };
 }
 
@@ -565,6 +612,10 @@ export function buildResultModal({
     };
   }
 
+  if (gameType === GAME_TYPES.POOL) {
+    return buildPoolResult({ stats, scores, teamMap, winnerName, winnerTeam, myId });
+  }
+
   return {
     title: isWin ? 'Chiến thắng!' : isDraw ? 'Hòa!' : 'Thất bại',
     msg:
@@ -610,6 +661,7 @@ function resetPerMatchSlices(state) {
     sumo: initialSumoState(),
     bomb: initialBombState(),
     soccer: initialSoccerState(),
+    pool: initialPoolState(),
   };
 }
 
@@ -849,6 +901,9 @@ export function gameReducer(state, action) {
           soccer: { ...initialSoccerState(), targetScore: p.targetScore, syncToken: state.soccer.syncToken + 1 },
         };
       }
+      if (p.gameType === GAME_TYPES.POOL) {
+        return { ...base, screen: GAME_TYPES.POOL, pool: { packet: null, syncToken: state.pool.syncToken + 1 } };
+      }
       return base;
     }
 
@@ -989,6 +1044,8 @@ export function gameReducer(state, action) {
           next.bomb = bombRoundFromPayload(state.bomb, gs);
         } else if (gs && snap.selectedGame === GAME_TYPES.HEAD_SOCCER) {
           next.soccer = soccerFromPayload(state.soccer, gs);
+        } else if (gs && snap.selectedGame === GAME_TYPES.POOL) {
+          next.pool = { packet: gs, syncToken: state.pool.syncToken + 1 };
         }
 
         if (snap.status === 'finished' && snap.finishedInfo) {
@@ -1451,6 +1508,17 @@ export function gameReducer(state, action) {
           winnerTeam: action.payload.winnerTeam,
           scores: action.payload.scores || state.soccer.scores,
         },
+      };
+
+    // ── Pool (every message carries the whole table) ───────────
+    case 'POOL_MATCH':
+      return { ...state, pool: { packet: action.payload, syncToken: state.pool.syncToken + 1 } };
+
+    case 'POOL_PACKET':
+      return {
+        ...state,
+        players: action.payload.players || state.players,
+        pool: { ...state.pool, packet: action.payload },
       };
 
     // ── Shared / Modals / Chat / Reactions ─────────────────────

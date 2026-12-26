@@ -79,6 +79,14 @@ import {
   refreshSoccerPicks,
   startSoccerMatch,
 } from './games/headSoccer.js';
+import {
+  buildPoolClientSnapshot,
+  eliminatePoolPlayer,
+  forfeitPool,
+  handlePoolAlarm,
+  handlePoolEvent,
+  initPool,
+} from './games/pool.js';
 
 function vnTime() {
   return new Date().toLocaleTimeString('vi-VN', {
@@ -99,6 +107,7 @@ function defaultAllSettings() {
     [GAME_TYPES.SUMO_ARENA]: { ...DEFAULT_SETTINGS.sumo_arena },
     [GAME_TYPES.BOMB_ARENA]: { ...DEFAULT_SETTINGS.bomb_arena },
     [GAME_TYPES.HEAD_SOCCER]: { ...DEFAULT_SETTINGS.head_soccer },
+    [GAME_TYPES.POOL]: { ...DEFAULT_SETTINGS.pool },
   };
 }
 
@@ -372,6 +381,8 @@ export class GameRoom extends DurableObject {
       gameSnapshot = buildBombClientSnapshot(this, room);
     } else if (gs && room.selectedGame === GAME_TYPES.HEAD_SOCCER) {
       gameSnapshot = buildSoccerClientSnapshot(this, room);
+    } else if (gs && room.selectedGame === GAME_TYPES.POOL) {
+      gameSnapshot = buildPoolClientSnapshot(room, clientId);
     }
 
     const finishedInfo =
@@ -468,6 +479,8 @@ export class GameRoom extends DurableObject {
       await initBombArena(this, room);
     } else if (room.selectedGame === GAME_TYPES.HEAD_SOCCER) {
       await initHeadSoccer(this, room);
+    } else if (room.selectedGame === GAME_TYPES.POOL) {
+      await initPool(this, room);
     }
   }
 
@@ -651,6 +664,8 @@ export class GameRoom extends DurableObject {
       await eliminateBombPlayer(this, room, leavingId, reason);
     } else if (room.status === 'playing' && room.selectedGame === GAME_TYPES.HEAD_SOCCER) {
       await eliminateSoccerPlayer(this, room, leavingId, reason);
+    } else if (room.status === 'playing' && room.selectedGame === GAME_TYPES.POOL) {
+      await eliminatePoolPlayer(this, room, leavingId, reason);
     } else if (room.status === 'finished' && room.gameState) {
       if (room.gameState.rematchRequests) delete room.gameState.rematchRequests[leavingId];
       if (room.gameState.lobbyRequests) delete room.gameState.lobbyRequests[leavingId];
@@ -712,6 +727,8 @@ export class GameRoom extends DurableObject {
         await handleSumoAlarm(this, room, meta);
       } else if (room.selectedGame === GAME_TYPES.BOMB_ARENA) {
         await handleBombAlarm(this, room, meta);
+      } else if (room.selectedGame === GAME_TYPES.POOL) {
+        await handlePoolAlarm(this, room, meta);
       }
     }
   }
@@ -1071,6 +1088,10 @@ export class GameRoom extends DurableObject {
         await forfeitHeadSoccer(this, room, clientId);
         return;
       }
+      if (room.selectedGame === GAME_TYPES.POOL) {
+        await forfeitPool(this, room, clientId);
+        return;
+      }
       await this.clearAlarm();
       if (room.selectedGame === GAME_TYPES.CARO) forfeitCaro(this, room, clientId);
       else if (room.selectedGame === GAME_TYPES.OTHELLO) forfeitOthello(this, room, clientId);
@@ -1100,6 +1121,8 @@ export class GameRoom extends DurableObject {
         if (await handleBombEvent(this, room, clientId, event, payload)) return;
       } else if (room.selectedGame === GAME_TYPES.HEAD_SOCCER) {
         if (await handleSoccerEvent(this, room, clientId, event, payload)) return;
+      } else if (room.selectedGame === GAME_TYPES.POOL) {
+        if (await handlePoolEvent(this, room, clientId, event, payload)) return;
       }
     }
 

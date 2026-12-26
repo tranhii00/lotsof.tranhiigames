@@ -1,9 +1,11 @@
 // Draws the lobby covers, the invite-link picture and the app icon from the games' own artwork.
 // Runs in a browser page opened by make-covers.mjs; nothing here ships to players.
 import { DOWN, LEFT, RIGHT } from '../shared/bombRules.js';
+import { Quaternion, Vector3 } from 'three';
 import * as bomb from '../src/canvas/bombArt.js';
 import { drawCritter, drawCritterHead } from '../src/canvas/critters.js';
 import * as soccer from '../src/canvas/soccerArt.js';
+import { PoolScene } from '../src/three/poolScene.js';
 
 const W = 640;
 const H = 360;
@@ -485,6 +487,36 @@ function football(g) {
   g.restore();
 }
 
+/** A real picture of the 3D table, taken from low over the cloth. */
+function billiards(g) {
+  backdrop(g, W, H, '#1c3a78', '#0a1430');
+  glow(g, 330, 60, 330, '#5b8cff55');
+  const box = document.createElement('div');
+  box.style.cssText = `position: fixed; left: 0; top: 0; width: ${W}px; height: ${H}px`;
+  document.body.append(box);
+  const scene = new PoolScene(box, { mode: 'eight' });
+  scene.resize(W, H);
+  const balls = [
+    [0, -0.02, -0.012], [8, 0.2, 0.045], [1, 0.3, -0.12], [11, 0.38, 0.17], [2, 0.46, 0.03], [14, 0.52, -0.16],
+    [5, 0.62, 0.12], [9, 0.66, -0.03], [4, 0.76, 0.24], [3, 0.84, -0.2], [12, 0.9, 0.06], [6, 0.98, 0.34],
+  ];
+  scene.setBalls(balls.map(([id, x, y]) => ({ id, x, y })));
+  // Numbers towards the camera
+  const face = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -1.05);
+  const upright = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), -Math.PI / 2);
+  balls.slice(1).forEach(([id], i) => {
+    const turn = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), ((i * 5) % 7) * 0.13 - 0.4);
+    scene.balls.get(id).mesh.quaternion.copy(turn).multiply(face).multiply(upright);
+  });
+  scene.setCue({ x: -0.02, y: -0.012, dx: 0.966, dy: 0.259, gap: 0.03 });
+  scene.setView('cue');
+  scene._look(-0.36, -0.14, 0.17, 0.4, 0.035, 0.02, 0, 0, 1, 36);
+  scene.frame(0.016);
+  g.drawImage(scene.renderer.domElement, 0, 0, W, H);
+  scene.dispose();
+  box.remove();
+}
+
 // ── Invite link picture and icon ────────────────────────────────
 
 function invite(g, w, h) {
@@ -526,6 +558,7 @@ const COVERS = {
   sumo_arena: sumo,
   bomb_arena: bombs,
   head_soccer: football,
+  pool: billiards,
 };
 
 /** { name: data URL } of every picture. */

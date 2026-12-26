@@ -493,6 +493,35 @@ class SoundEngine {
     this._sweep('sine', 200, 45, 0.36, 0.3);
   }
 
+  playPoolTurn() {
+    [587.33, 880].forEach((f, i) => this._sweep('triangle', f, f, 0.13, 0.16, i * 0.09));
+  }
+
+  playPoolStrike(power = 0.5) {
+    this._sweep('triangle', 950, 260, 0.1 + 0.24 * power, 0.05);
+    this._noise(2600, 500, 0.06 + 0.16 * power, 0.04);
+  }
+
+  /** Two balls clicking, at `v` metres per second. */
+  playPoolHit(v = 2) {
+    const k = Math.min(1, v / 6);
+    this._sweep('sine', 2350 + 500 * k, 1500, 0.04 + 0.26 * k, 0.045);
+    this._sweep('triangle', 4200, 2600, 0.02 + 0.1 * k, 0.022);
+    if (k > 0.5) this._noise(5200, 1400, 0.1 * k, 0.03);
+  }
+
+  playPoolCushion(v = 2) {
+    const k = Math.min(1, v / 5);
+    this._sweep('sine', 150, 70, 0.05 + 0.2 * k, 0.09);
+    this._noise(520, 120, 0.04 + 0.12 * k, 0.07);
+  }
+
+  playPoolPocket() {
+    this._sweep('sine', 240, 95, 0.26, 0.12);
+    this._noise(900, 160, 0.2, 0.14, 0.02);
+    [0.13, 0.2, 0.26].forEach((t, i) => this._sweep('triangle', 620 - i * 90, 300, 0.08 - i * 0.02, 0.05, t)); // Rolling into the tray
+  }
+
   playOthelloPlace() {
     if (!this._canPlay()) return;
     try {

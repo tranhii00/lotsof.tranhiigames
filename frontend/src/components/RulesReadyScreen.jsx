@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { DEFAULT_SETTINGS, GAME_META, GAME_TYPES, sanitizeAvatar } from '../constants';
+import { POOL_MODES, POOL_MODE_INFO } from '../../shared/poolRules.js';
 import GameShell from './GameShell';
 import SoccerPicks from './SoccerPicks';
 import styles from './RulesReadyScreen.module.css';
@@ -29,6 +30,71 @@ function SettingGroup({ label, options, value, onChange }) {
         })}
       </div>
     </div>
+  );
+}
+
+function PoolSettings({ settings, patch }) {
+  const isCarom = settings.mode === 'carom';
+  return (
+    <>
+      <SettingGroup
+        label="Kiểu chơi"
+        value={settings.mode}
+        onChange={(mode) => patch({ mode })}
+        options={POOL_MODES.map((m) => ({ value: m, label: `${POOL_MODE_INFO[m].icon} ${POOL_MODE_INFO[m].name}` }))}
+      />
+      {isCarom ? (
+        <>
+          <SettingGroup
+            label="Số băng phải chạm"
+            value={settings.cushions}
+            onChange={(cushions) => patch({ cushions })}
+            options={[
+              { label: '3 băng', value: 3 },
+              { label: '1 băng', value: 1 },
+              { label: 'Phăng (không cần)', value: 0 },
+            ]}
+          />
+          <SettingGroup
+            label="Điểm thắng"
+            value={settings.points}
+            onChange={(points) => patch({ points })}
+            options={[3, 5, 10].map((n) => ({ label: `${n} điểm`, value: n }))}
+          />
+        </>
+      ) : (
+        <SettingGroup
+          label="Số ván thắng"
+          value={settings.racks}
+          onChange={(racks) => patch({ racks })}
+          options={[1, 2, 3].map((n) => ({ label: `${n} ván`, value: n }))}
+        />
+      )}
+      {settings.mode === 'cards' && (
+        <SettingGroup
+          label="Số lá mỗi người"
+          value={settings.handSize}
+          onChange={(handSize) => patch({ handSize })}
+          options={[3, 4, 5].map((n) => ({ label: `${n} lá`, value: n }))}
+        />
+      )}
+      <SettingGroup
+        label="Thời gian mỗi cú"
+        value={settings.turnMs}
+        onChange={(turnMs) => patch({ turnMs })}
+        options={[20, 30, 60].map((n) => ({ label: `${n} giây`, value: n * 1000 }))}
+      />
+      <SettingGroup
+        label="Đường ngắm"
+        value={settings.guide}
+        onChange={(guide) => patch({ guide })}
+        options={[
+          { label: 'Dài (dễ)', value: 'long' },
+          { label: 'Ngắn', value: 'short' },
+          { label: 'Tắt (khó)', value: 'off' },
+        ]}
+      />
+    </>
   );
 }
 
@@ -64,7 +130,8 @@ export default function RulesReadyScreen({
     gameType === GAME_TYPES.RICOCHET_TANKS ||
     gameType === GAME_TYPES.SUMO_ARENA ||
     gameType === GAME_TYPES.BOMB_ARENA ||
-    gameType === GAME_TYPES.HEAD_SOCCER;
+    gameType === GAME_TYPES.HEAD_SOCCER ||
+    gameType === GAME_TYPES.POOL;
 
   // Enter key toggles Ready when not focused on an input or button
   useEffect(() => {
@@ -241,6 +308,10 @@ export default function RulesReadyScreen({
                       />
                     )}
                   </>
+                )}
+
+                {gameType === GAME_TYPES.POOL && (
+                  <PoolSettings settings={currentSettings} patch={patch} />
                 )}
 
                 {gameType === GAME_TYPES.RICOCHET_TANKS && (
