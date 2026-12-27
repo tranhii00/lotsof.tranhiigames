@@ -209,6 +209,93 @@ export const initialIceState = () => ({
 
 const iceFromPayload = (prev, p) => ({ ...initialIceState(), ...p, syncToken: prev.syncToken + 1 });
 
+export const initialTunnelState = () => ({
+  mode: 'race', // 'race' | 'last'
+  rounds: DEFAULT_SETTINGS.lantern_run.targetScore,
+  round: 1,
+  scores: {}, // { [playerId]: points }
+  roster: [], // [{ id, name, avatar, slot, shoe }]
+  quit: {},
+  phase: 'fighting', // 'fighting' | 'game_over'
+  race: null, // { options, runners, startAt, packs, cracks, fx }, see RemoteRace
+  standing: null, // Places of the race that just ended
+  syncToken: 0,
+});
+
+function tunnelFromPayload(prev, p) {
+  return {
+    ...initialTunnelState(),
+    mode: p.mode || prev.mode,
+    rounds: p.rounds ?? prev.rounds,
+    round: p.round ?? 1,
+    scores: p.scores || {},
+    roster: p.roster || prev.roster,
+    quit: p.quit || {},
+    phase: p.phase || 'fighting',
+    race: p.options ? { options: p.options, runners: p.runners, startAt: performance.now() + (p.startIn || 0), packs: p.packs || {}, cracks: p.cracks || [], fx: p.fx || [] } : null,
+    standing: p.standing || null,
+    syncToken: prev.syncToken + 1,
+  };
+}
+
+function buildTunnelResult({ winnerId, winnerName, scores, stats, reason, myId }) {
+  if (stats?.quit?.[myId]) return { title: 'Đã bỏ cuộc', msg: 'Bạn đã bỏ cuộc đua này.', type: 'lose' };
+  if (!winnerId) return { title: 'Hết cuộc đua', msg: 'Không còn ai trên đường đua.', type: 'draw' };
+  const won = winnerId === myId;
+  const detail = scores && myId in scores ? `Bạn được ${scores[myId]} điểm` : null;
+  if (won) return { title: 'Vô địch!', msg: reason === 'win' ? 'Đôi chân nhanh nhất đêm hội trăng là đây!' : 'Mọi người đã bỏ cuộc, bạn thắng.', detail, type: 'win' };
+  return { title: 'Chưa vô địch', msg: `${winnerName || 'Đối thủ'} đã vô địch Đèn Kéo Quân.`, detail, type: 'lose' };
+}
+
+export const initialArchersState = () => ({
+  mode: 'ffa', // 'ffa' | '2v2' | 'coop'
+  targetScore: DEFAULT_SETTINGS.puppet_archers.targetScore,
+  scores: {}, // { [team]: rounds won }; the screen keeps them up to date by itself
+  roster: [], // [{ id, team, name, avatar, slot, stance, special }]
+  quit: {},
+  phase: 'fighting', // 'fighting' | 'game_over'
+  setup: null, // Places, wind and people of the round, and the moment itself, when (re)joining
+  packed: null,
+  offers: null,
+  syncToken: 0,
+});
+
+function archersFromPayload(prev, p) {
+  return {
+    ...initialArchersState(),
+    mode: p.mode || prev.mode,
+    targetScore: p.targetScore ?? prev.targetScore,
+    scores: p.scores || {},
+    roster: p.roster || prev.roster,
+    quit: p.quit || {},
+    phase: p.phase || 'fighting',
+    setup: p.setup || null,
+    packed: p.state || null,
+    offers: p.offers || null,
+    syncToken: prev.syncToken + 1,
+  };
+}
+
+function buildArchersResult({ winnerId, winnerTeam, winnerName, scores, teamMap, stats, reason, myId }) {
+  if (stats?.quit?.[myId]) return { title: 'Đã bỏ cuộc', msg: 'Bạn đã bỏ cuộc trận này.', type: 'lose' };
+  if (stats?.coop) {
+    return {
+      title: stats.waves > 0 ? `Qua ${stats.waves} đợt!` : 'Gục ngay đợt đầu',
+      msg: `Cả nhóm được ${(stats.points || 0).toLocaleString('vi-VN')} điểm.`,
+      type: 'draw',
+    };
+  }
+  const detail = teamMap && scores ? `${TEAM_LABELS.A} ${scores.A || 0} – ${scores.B || 0} ${TEAM_LABELS.B}` : null;
+  const won = teamMap ? Boolean(winnerTeam) && teamMap[myId] === winnerTeam : Boolean(winnerId) && winnerId === myId;
+  if (!winnerId && !winnerTeam) return { title: 'Hết trận', msg: 'Không còn ai trên sân.', detail, type: 'draw' };
+  return {
+    title: won ? (teamMap ? 'Đội bạn thắng!' : 'Vô địch!') : 'Thất bại',
+    msg: won ? (reason === 'win' ? 'Tay cung số một của hội làng là đây!' : 'Đối thủ đã bỏ cuộc, bạn thắng.') : `${winnerName || 'Đối thủ'} đã thắng trận bắn cung.`,
+    detail,
+    type: won ? 'win' : 'lose',
+  };
+}
+
 export const initialPoolState = () => ({
   packet: null, // Latest message from the server; PoolScreen decides when to show it (balls may still be rolling)
   syncToken: 0, // Changes when the packet must replace whatever is on the table
@@ -252,6 +339,8 @@ export function createInitialState() {
       [GAME_TYPES.BOMB_ARENA]: { ...DEFAULT_SETTINGS.bomb_arena },
       [GAME_TYPES.ICE_CREAM]: { ...DEFAULT_SETTINGS.ice_cream },
       [GAME_TYPES.HEAD_SOCCER]: { ...DEFAULT_SETTINGS.head_soccer },
+      [GAME_TYPES.PUPPET_ARCHERS]: { ...DEFAULT_SETTINGS.puppet_archers },
+      [GAME_TYPES.LANTERN_RUN]: { ...DEFAULT_SETTINGS.lantern_run },
       [GAME_TYPES.POOL]: { ...DEFAULT_SETTINGS.pool },
       [GAME_TYPES.UNO]: { ...DEFAULT_SETTINGS.uno },
       [GAME_TYPES.LUDO]: { ...DEFAULT_SETTINGS.ludo },
@@ -273,6 +362,8 @@ export function createInitialState() {
     bomb: initialBombState(),
     soccer: initialSoccerState(),
     ice: initialIceState(),
+    archers: initialArchersState(),
+    tunnel: initialTunnelState(),
     pool: initialPoolState(),
     uno: initialPacketState(),
     ludo: initialPacketState(),
@@ -755,6 +846,9 @@ function buildOwnResult({
     };
   }
 
+  if (gameType === GAME_TYPES.LANTERN_RUN) return buildTunnelResult({ winnerId, winnerName, scores, stats, reason, myId });
+  if (gameType === GAME_TYPES.PUPPET_ARCHERS) return buildArchersResult({ winnerId, winnerTeam, winnerName, scores, teamMap, stats, reason, myId });
+
   if (gameType === GAME_TYPES.POOL) {
     return buildPoolResult({ stats, scores, teamMap, winnerName, winnerTeam, myId });
   }
@@ -812,6 +906,8 @@ function resetPerMatchSlices(state) {
     bomb: initialBombState(),
     soccer: initialSoccerState(),
     ice: { ...initialIceState(), syncToken: state.ice.syncToken + 1 },
+    archers: initialArchersState(),
+    tunnel: initialTunnelState(),
     pool: initialPoolState(),
     uno: freshPackets(state.uno),
     ludo: freshPackets(state.ludo),
@@ -1047,6 +1143,12 @@ export function gameReducer(state, action) {
           },
         };
       }
+      if (p.gameType === GAME_TYPES.LANTERN_RUN) {
+        return { ...base, screen: GAME_TYPES.LANTERN_RUN, tunnel: { ...initialTunnelState(), rounds: p.targetScore, syncToken: state.tunnel.syncToken + 1 } };
+      }
+      if (p.gameType === GAME_TYPES.PUPPET_ARCHERS) {
+        return { ...base, screen: GAME_TYPES.PUPPET_ARCHERS, archers: { ...initialArchersState(), targetScore: p.targetScore, syncToken: state.archers.syncToken + 1 } };
+      }
       if (p.gameType === GAME_TYPES.HEAD_SOCCER) {
         return {
           ...base,
@@ -1200,6 +1302,10 @@ export function gameReducer(state, action) {
           next.soccer = soccerFromPayload(state.soccer, gs);
         } else if (gs && snap.selectedGame === GAME_TYPES.ICE_CREAM) {
           next.ice = iceFromPayload(state.ice, gs);
+        } else if (gs && snap.selectedGame === GAME_TYPES.PUPPET_ARCHERS) {
+          next.archers = archersFromPayload(state.archers, gs);
+        } else if (gs && snap.selectedGame === GAME_TYPES.LANTERN_RUN) {
+          next.tunnel = tunnelFromPayload(state.tunnel, gs);
         } else if (gs && snap.selectedGame === GAME_TYPES.POOL) {
           next.pool = { packet: gs, syncToken: state.pool.syncToken + 1 };
         } else if (gs && snap.selectedGame === GAME_TYPES.UNO) {
@@ -1612,6 +1718,31 @@ export function gameReducer(state, action) {
           scores: action.payload.scores || state.bomb.scores,
         },
       };
+
+    // ── Lantern Run (30Hz state goes straight to the 3D scene) ──
+    case 'TUNNEL_RACE':
+      return { ...state, tunnel: tunnelFromPayload(state.tunnel, action.payload || {}) };
+
+    case 'TUNNEL_RACE_END': {
+      const { standing, scores, round, rounds } = action.payload;
+      return { ...state, tunnel: { ...state.tunnel, standing, scores, round, rounds } };
+    }
+
+    case 'TUNNEL_QUIT':
+      return { ...state, tunnel: { ...state.tunnel, quit: action.payload?.quit || {} } };
+
+    case 'TUNNEL_OVER_MARK':
+      return { ...state, players: action.payload.players || state.players, tunnel: { ...state.tunnel, scores: action.payload.scores || state.tunnel.scores, phase: 'game_over' } };
+
+    // ── Puppet Archers (30Hz state goes straight to the canvas) ──
+    case 'ARCHER_MATCH':
+      return { ...state, archers: archersFromPayload(state.archers, action.payload || {}) };
+
+    case 'ARCHER_QUIT':
+      return { ...state, archers: { ...state.archers, quit: action.payload?.quit || {} } };
+
+    case 'ARCHER_OVER_MARK':
+      return { ...state, players: action.payload.players || state.players, archers: { ...state.archers, phase: 'game_over' } };
 
     // ── Head Soccer (30Hz state goes straight to the canvas, not through React) ──
     case 'SOCCER_MATCH':

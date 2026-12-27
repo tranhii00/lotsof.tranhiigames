@@ -224,6 +224,8 @@ export const GAME_TYPES = {
   SUMO_ARENA: 'sumo_arena',
   BOMB_ARENA: 'bomb_arena',
   HEAD_SOCCER: 'head_soccer',
+  PUPPET_ARCHERS: 'puppet_archers',
+  LANTERN_RUN: 'lantern_run',
   POOL: 'pool',
   UNO: 'uno',
   LUDO: 'ludo',
@@ -290,6 +292,23 @@ export const DEFAULT_SETTINGS = {
     bots: 'auto', // 'auto' (only when the teams are uneven) | 'on' (always 2v2) | 'off'
     picks: {}, // { [playerId]: { team, skill } }, changed through SOCCER_PICK only
   },
+  [GAME_TYPES.PUPPET_ARCHERS]: {
+    teamMode: 'ffa', // 'ffa' | '2v2' (exactly four players) | 'coop' (all together against waves)
+    targetScore: 3,
+    perch: 'random', // or one of PERCHES in archerData.js
+    wind: true,
+    gifts: true,
+    picks: {}, // { [playerId]: { stance, special } }, changed through ARCHER_PICK only
+  },
+  [GAME_TYPES.LANTERN_RUN]: {
+    mode: 'race', // 'race' (first at the finish) | 'last' (no finish, whoever stays inside longest)
+    targetScore: 3, // How many races
+    shape: 'random', // or an index of SHAPES in tunnelRules.js
+    length: 12, // Sections of a race
+    level: 1, // 0 | 1 | 2
+    items: true,
+    picks: {}, // { [playerId]: { shoe } }, changed through TUNNEL_PICK only
+  },
   [GAME_TYPES.POOL]: {
     mode: 'eight', // 'eight' | 'cards' | 'nine' | 'carom'
     racks: 1, // Racks to win (all modes except carom)
@@ -336,7 +355,7 @@ export const GAME_CATEGORIES = [
     title: 'Hành Động & Thể Thao',
     subtitle: '2–4 người chơi',
     accent: 'violet',
-    games: [GAME_TYPES.POOL, GAME_TYPES.HEAD_SOCCER, GAME_TYPES.ICE_CREAM, GAME_TYPES.BOMB_ARENA, GAME_TYPES.SUMO_ARENA, GAME_TYPES.RICOCHET_TANKS],
+    games: [GAME_TYPES.LANTERN_RUN, GAME_TYPES.PUPPET_ARCHERS, GAME_TYPES.ICE_CREAM, GAME_TYPES.POOL, GAME_TYPES.HEAD_SOCCER, GAME_TYPES.BOMB_ARENA, GAME_TYPES.SUMO_ARENA, GAME_TYPES.RICOCHET_TANKS],
   },
   {
     id: 'english',
@@ -503,6 +522,38 @@ GAME_META[GAME_TYPES.ICE_CREAM] = {
   },
 };
 
+GAME_META[GAME_TYPES.LANTERN_RUN] = {
+  id: GAME_TYPES.LANTERN_RUN,
+  title: 'Đèn Kéo Quân',
+  badge: '2–4 NGƯỜI • ĐUA 3D',
+  tagline: 'Chạy đua trong lồng đèn khổng lồ giữa trời sao: rẽ lên vách là vách thành sàn.',
+  accent: 'amber',
+  minPlayers: 2,
+  maxPlayers: 4,
+  getRules: (s = DEFAULT_SETTINGS.lantern_run) => [
+    'Nhân vật tự chạy. Rẽ trái phải để né lỗ, chạy tới mép thì leo luôn lên vách. Nhảy, giữ lâu để bay xa. Đèn nhỏ cho đồ để tăng tốc hoặc phá người phía trước.',
+    s.mode === 'last'
+      ? `Rơi ra khỏi đèn là bị loại, càng chạy càng nhanh. Chơi ${s.targetScore} vòng, nhiều điểm nhất là vô địch.`
+      : `Rơi thì quay lại đầu đoạn, rơi 3 lần thì được đưa qua. Chạy ${s.targetScore} đường, về trước được nhiều điểm hơn.`,
+  ],
+};
+
+GAME_META[GAME_TYPES.PUPPET_ARCHERS] = {
+  id: GAME_TYPES.PUPPET_ARCHERS,
+  title: 'Rối Gỗ Bắn Cung',
+  badge: '2–4 NGƯỜI • 7 THẾ ĐỨNG',
+  tagline: 'Rối gỗ lắc lư trên chòi, xích đu, lưng rùa — bắn cho đối thủ rơi tõm xuống nước.',
+  accent: 'amber',
+  minPlayers: 2,
+  maxPlayers: 4,
+  getRules: (s = DEFAULT_SETTINGS.puppet_archers) => [
+    'Kéo ngược hướng muốn bắn rồi thả. Trúng đầu đau gần gấp đôi, rơi xuống nước mất 25 máu, đầy nộ thì lắp tên đặc biệt.',
+    s.teamMode === 'coop'
+      ? 'Cả nhóm cùng hạ rối máy qua từng đợt, xong đợt mỗi người chọn 1 món quà. Còn một người đứng là còn chơi tiếp.'
+      : `Còn đứng cuối cùng thì thắng round, ${s.targetScore} round thắng trận. Quá 45 giây nước dâng lên. Bắn đèn trời để nhận quà.`,
+  ],
+};
+
 const racksText = (n) => (n > 1 ? `thắng ${n} ván trước` : 'thắng 1 ván');
 
 const POOL_RULES = {
@@ -602,7 +653,10 @@ export function resultDelayMs(gameType, reason) {
     case GAME_TYPES.ICE_CREAM:
       return 1_500;
     case GAME_TYPES.HEAD_SOCCER:
+    case GAME_TYPES.PUPPET_ARCHERS:
       return 1_600;
+    case GAME_TYPES.LANTERN_RUN:
+      return 600; // The table of places was already shown
     case GAME_TYPES.POOL:
       return 1_300;
     case GAME_TYPES.UNO:
@@ -658,6 +712,12 @@ export const EVENTS = {
   ICE_USE: 'ice_use',
   SOCCER_PICK: 'soccer_pick',
   SOCCER_INPUT: 'soccer_input',
+  ARCHER_PICK: 'archer_pick',
+  TUNNEL_PICK: 'tunnel_pick',
+  TUNNEL_INPUT: 'tunnel_input',
+  ARCHER_INPUT: 'archer_input',
+  ARCHER_SHOOT: 'archer_shoot',
+  ARCHER_BLESS: 'archer_bless',
   POOL_AIM: 'pool_aim',
   POOL_SHOOT: 'pool_shoot',
   UNO_ACTION: 'uno_action',
@@ -751,6 +811,19 @@ export const EVENTS = {
   SOCCER_GOAL: 'soccer_goal',
   SOCCER_QUIT: 'soccer_quit',
   SOCCER_GAME_OVER: 'soccer_game_over',
+
+  // Lantern Run Server -> Client
+  TUNNEL_RACE: 'tunnel_race',
+  TUNNEL_STATE: 'tunnel_state',
+  TUNNEL_RACE_END: 'tunnel_race_end',
+  TUNNEL_QUIT: 'tunnel_quit',
+  TUNNEL_GAME_OVER: 'tunnel_game_over',
+
+  // Puppet Archers Server -> Client
+  ARCHER_MATCH: 'archer_match',
+  ARCHER_STATE: 'archer_state',
+  ARCHER_QUIT: 'archer_quit',
+  ARCHER_GAME_OVER: 'archer_game_over',
 
   // Pool Server -> Client
   POOL_MATCH: 'pool_match',

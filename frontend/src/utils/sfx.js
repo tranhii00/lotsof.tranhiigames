@@ -393,6 +393,46 @@ class SoundEngine {
     }
   }
 
+  playBowDraw() {
+    this._sweep('triangle', 150, 260, 0.07, 0.3);
+    this._noise(900, 1500, 0.03, 0.28);
+  }
+
+  playBowShot(pull = 1, type = 0) {
+    this._sweep('triangle', 420 + 160 * pull, 130, 0.2 + 0.08 * pull, 0.13);
+    this._noise(5200, 900, 0.1 + 0.08 * pull, 0.16);
+    if (type) this._sweep('sawtooth', 300, 900, 0.07, 0.25);
+  }
+
+  playArrowHit(zone) {
+    this._noise(1500, 260, 0.34, 0.09);
+    this._sweep('sine', zone === 'head' ? 330 : 210, 90, 0.34, 0.12);
+    if (zone === 'head') this._sweep('triangle', 1180, 1560, 0.14, 0.22, 0.03);
+  }
+
+  playArrowStick() {
+    this._noise(1900, 400, 0.16, 0.05);
+    this._sweep('triangle', 240, 170, 0.12, 0.12, 0.01);
+  }
+
+  playArrowClash() {
+    [2100, 2790, 3350].forEach((f, i) => this._sweep('triangle', f, f * 0.96, 0.13, 0.32, i * 0.012));
+    this._noise(6000, 2500, 0.12, 0.07);
+  }
+
+  playSplash(small = false) {
+    this._noise(small ? 2200 : 1700, small ? 700 : 240, small ? 0.07 : 0.36, small ? 0.12 : 0.5);
+    if (!small) this._sweep('sine', 260, 70, 0.24, 0.24);
+  }
+
+  playWoodRattle(long = false) {
+    for (let i = 0; i < (long ? 6 : 3); i++) this._sweep('triangle', 520 - i * 45, 260 - i * 20, 0.16 - i * 0.015, 0.06, i * 0.07);
+  }
+
+  playGong() {
+    [196, 294, 415].forEach((f, i) => this._sweep('sine', f, f * 0.97, 0.2 - i * 0.05, 0.8));
+  }
+
   playBombPlace() {
     this._sweep('sine', 300, 120, 0.26, 0.1);
     this._sweep('triangle', 900, 500, 0.05, 0.05, 0.03);

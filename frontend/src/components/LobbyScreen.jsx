@@ -51,6 +51,12 @@ function summarizeSettings(gameType, s) {
   if (gameType === GAME_TYPES.HEAD_SOCCER) {
     return `${s.targetScore} bàn • ${s.matchS} giây`;
   }
+  if (gameType === GAME_TYPES.LANTERN_RUN) {
+    return s.mode === 'last' ? `${s.targetScore} vòng • Ai trụ lâu nhất` : `${s.targetScore} đường đua${s.items ? ' • 5 loại đồ' : ''}`;
+  }
+  if (gameType === GAME_TYPES.PUPPET_ARCHERS) {
+    return s.teamMode === 'coop' ? 'Cả nhóm vượt đợt' : `Đích ${s.targetScore} round${s.teamMode === '2v2' ? ' • Đội 2v2' : ''}`;
+  }
   if (gameType === GAME_TYPES.POOL) {
     return `${POOL_MODE_INFO[s.mode].name} • ${s.turnMs / 1000}s/cú`;
   }

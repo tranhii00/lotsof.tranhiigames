@@ -1,12 +1,16 @@
 import { useCallback, useEffect } from 'react';
-import { DEFAULT_SETTINGS, GAME_META, GAME_TYPES, sanitizeAvatar } from '../constants';
+import { DEFAULT_SETTINGS, GAME_META, GAME_TYPES, PLAYER_COLORS, TEAM_COLORS, sanitizeAvatar } from '../constants';
+import { PERCHES, normalizeArcherPicks } from '../../shared/archerData.js';
 import { POOL_MODES, POOL_MODE_INFO } from '../../shared/poolRules.js';
 import { SOCCER_SKILLS, normalizePicks, usesBots } from '../../shared/soccerRules.js';
 import { teamProblem, usesTeams } from '../../shared/teams.js';
+import { SHAPES, normalizeShoes } from '../../shared/tunnelRules.js';
 import { useRoom } from '../state/RoomContext';
+import ArcherPicks from './ArcherPicks';
 import GameShell from './GameShell';
 import SoccerPicks from './SoccerPicks';
 import TeamPicker from './TeamPicker';
+import TunnelShoes from './TunnelShoes';
 import styles from './RulesReadyScreen.module.css';
 
 function SettingGroup({ label, options, value, onChange }) {
@@ -149,6 +153,72 @@ function LudoSettings({ settings, patch, canUse2v2 }) {
   );
 }
 
+function ArcherSettings({ settings, patch, canUse2v2 }) {
+  return (
+    <>
+      <SettingGroup
+        label="Chế độ đấu"
+        value={settings.teamMode}
+        onChange={(teamMode) => patch({ teamMode })}
+        options={[
+          { label: 'Mạnh ai nấy bắn', value: 'ffa' },
+          ...(canUse2v2 ? [{ label: 'Đội 2v2', value: '2v2' }] : []),
+          { label: 'Cả nhóm vượt đợt', value: 'coop' },
+        ]}
+      />
+      {settings.teamMode !== 'coop' && (
+        <SettingGroup label="Số round thắng" value={settings.targetScore} onChange={(targetScore) => patch({ targetScore })} options={[3, 5].map((n) => ({ label: `${n} round`, value: n }))} />
+      )}
+      <SettingGroup
+        label="Chỗ đứng"
+        value={settings.perch}
+        onChange={(perch) => patch({ perch })}
+        options={[{ label: '🎲 Mỗi round một kiểu', value: 'random' }, ...Object.entries(PERCHES).map(([id, p]) => ({ label: `${p.icon} ${p.name}`, value: id }))]}
+      />
+      <SettingGroup label="Gió" value={settings.wind} onChange={(wind) => patch({ wind })} options={onOff('gió')} />
+      <SettingGroup label="Đèn trời có quà" value={settings.gifts} onChange={(gifts) => patch({ gifts })} options={onOff('quà')} />
+    </>
+  );
+}
+
+function TunnelSettings({ settings, patch }) {
+  const race = settings.mode !== 'last';
+  return (
+    <>
+      <SettingGroup
+        label="Kiểu chơi"
+        value={settings.mode}
+        onChange={(mode) => patch({ mode })}
+        options={[
+          { label: '🏁 Đua về đích', value: 'race' },
+          { label: '🏮 Ai trụ lâu nhất', value: 'last' },
+        ]}
+      />
+      <SettingGroup label={race ? 'Số đường đua' : 'Số vòng'} value={settings.targetScore} onChange={(targetScore) => patch({ targetScore })} options={[1, 3, 5].map((n) => ({ label: `${n}`, value: n }))} />
+      <SettingGroup
+        label="Loại đèn"
+        value={settings.shape}
+        onChange={(shape) => patch({ shape })}
+        options={[{ label: '🎲 Mỗi lần một kiểu', value: 'random' }, ...SHAPES.map((s, i) => ({ label: s.name, value: i }))]}
+      />
+      {race && (
+        <SettingGroup
+          label="Độ dài"
+          value={settings.length}
+          onChange={(length) => patch({ length })}
+          options={[
+            { label: 'Ngắn, 35 giây', value: 8 },
+            { label: 'Vừa, 55 giây', value: 12 },
+            { label: 'Dài, 80 giây', value: 18 },
+          ]}
+        />
+      )}
+      <SettingGroup label="Độ khó" value={settings.level} onChange={(level) => patch({ level })} options={['Dễ', 'Vừa', 'Khó'].map((label, value) => ({ label, value }))} />
+      <SettingGroup label="Đèn nhỏ cho đồ" value={settings.items} onChange={(items) => patch({ items })} options={onOff('đồ')} />
+    </>
+  );
+}
+
 function UnoSettings({ settings, patch, canUse2v2 }) {
   const noMercy = settings.mode === 'nomercy';
   return (
@@ -268,6 +338,8 @@ export default function RulesReadyScreen({
   onToggleReady,
   onUpdateSettings,
   onPickSoccer,
+  onPickArcher,
+  onPickShoes,
   onPickTeam,
   onBackToLobby,
   onChat,
@@ -290,6 +362,8 @@ export default function RulesReadyScreen({
     gameType === GAME_TYPES.BOMB_ARENA ||
     gameType === GAME_TYPES.HEAD_SOCCER ||
     gameType === GAME_TYPES.ICE_CREAM ||
+    gameType === GAME_TYPES.PUPPET_ARCHERS ||
+    gameType === GAME_TYPES.LANTERN_RUN ||
     gameType === GAME_TYPES.POOL ||
     gameType === GAME_TYPES.UNO ||
     gameType === GAME_TYPES.LUDO;
@@ -300,6 +374,8 @@ export default function RulesReadyScreen({
   const isSoccer = gameType === GAME_TYPES.HEAD_SOCCER;
   const picks = isSoccer ? normalizePicks(ids, currentSettings.picks) : null;
   const iceBots = gameType === GAME_TYPES.ICE_CREAM && (ids.length === 3 || (ids.length < 4 && currentSettings.bots === 'on'));
+  const isArchers = gameType === GAME_TYPES.PUPPET_ARCHERS;
+  const me = players?.[socketId];
   const canReady = !spectating && !problem;
   const toggleReady = useCallback(() => {
     if (canReady) onToggleReady(isMeReady);
@@ -391,6 +467,25 @@ export default function RulesReadyScreen({
             <div className={styles.section}>
               <h2 className={styles.sectionTitle}>Skill của bạn</h2>
               <SoccerPicks skill={picks[socketId]?.skill} onPick={onPickSoccer} />
+            </div>
+          )}
+
+          {gameType === GAME_TYPES.LANTERN_RUN && !spectating && (
+            <div className={styles.section}>
+              <h2 className={styles.sectionTitle}>Đôi hài của bạn</h2>
+              <TunnelShoes {...normalizeShoes(ids, currentSettings.picks)[socketId]} onPick={onPickShoes} />
+            </div>
+          )}
+
+          {isArchers && !spectating && (
+            <div className={styles.section}>
+              <h2 className={styles.sectionTitle}>Rối của bạn</h2>
+              <ArcherPicks
+                avatar={me?.avatar?.id || 'fox'}
+                color={hasTeams ? TEAM_COLORS[teams[socketId]] || TEAM_COLORS.A : PLAYER_COLORS[(me?.slotIndex ?? 0) % PLAYER_COLORS.length]}
+                {...normalizeArcherPicks(ids, currentSettings.picks)[socketId]}
+                onPick={onPickArcher}
+              />
             </div>
           )}
 
@@ -507,6 +602,8 @@ export default function RulesReadyScreen({
                   <PoolSettings settings={currentSettings} patch={patch} />
                 )}
 
+                {gameType === GAME_TYPES.LANTERN_RUN && <TunnelSettings settings={currentSettings} patch={patch} />}
+                {isArchers && <ArcherSettings settings={currentSettings} patch={patch} canUse2v2={canUse2v2} />}
                 {gameType === GAME_TYPES.LUDO && <LudoSettings settings={currentSettings} patch={patch} canUse2v2={canUse2v2} />}
                 {gameType === GAME_TYPES.UNO && <UnoSettings settings={currentSettings} patch={patch} canUse2v2={canUse2v2} />}
 

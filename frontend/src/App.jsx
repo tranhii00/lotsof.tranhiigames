@@ -34,6 +34,13 @@ const loadPool = () => import('./components/PoolScreen');
 const PoolScreen = lazy(loadPool);
 const loadUno = () => import('./components/UnoScreen');
 const UnoScreen = lazy(loadUno);
+const loadArchers = () => import('./components/ArcherScreen');
+const ArcherScreen = lazy(loadArchers);
+const loadSoloArcher = () => import('./components/SoloArcherScreen');
+const SoloArcherScreen = lazy(loadSoloArcher);
+const loadTunnel = () => import('./components/TunnelScreen');
+const TunnelScreen = lazy(loadTunnel);
+const SoloTunnelScreen = lazy(() => import('./components/SoloTunnelScreen'));
 const loadLudo = () => import('./components/LudoScreen');
 const LudoScreen = lazy(loadLudo);
 
@@ -70,6 +77,8 @@ export default function App() {
     bomb,
     soccer,
     ice,
+    archers,
+    tunnel,
     pool,
     uno,
     ludo,
@@ -96,6 +105,8 @@ export default function App() {
     if (rulesGameType === GAME_TYPES.BOMB_ARENA) loadBombArena().catch(() => {});
     if (rulesGameType === GAME_TYPES.ICE_CREAM) loadIceCream().catch(() => {});
     if (rulesGameType === GAME_TYPES.HEAD_SOCCER) loadSoccer().catch(() => {});
+    if (rulesGameType === GAME_TYPES.PUPPET_ARCHERS) loadArchers().catch(() => {});
+    if (rulesGameType === GAME_TYPES.LANTERN_RUN) loadTunnel().catch(() => {});
     if (rulesGameType === GAME_TYPES.POOL) loadPool().catch(() => {});
     if (rulesGameType === GAME_TYPES.UNO) loadUno().catch(() => {});
     if (rulesGameType === GAME_TYPES.LUDO) loadLudo().catch(() => {});
@@ -104,7 +115,7 @@ export default function App() {
   return (
     <RoomContext.Provider value={roomValue}>
     <div className={styles.appContainer}>
-      {/* Solo games need no server, so losing it is not worth a warning there */}
+      {/* Single-player games need no server, so losing it is not worth a warning there */}
       {!playingSolo && <ConnectionBanner status={connStatus} reconnectingPlayers={reconnectingPlayers} />}
 
       {showFloatingAudio && (
@@ -128,6 +139,18 @@ export default function App() {
       {solo.game === 'kem' && (
         <Suspense fallback={<div className={styles.loading3d}>Đang làm lạnh sân băng...</div>}>
           <SoloIceScreen myName={myName} myAvatar={myAvatar} onExit={solo.exit} />
+        </Suspense>
+      )}
+
+      {solo.game === 'archers' && (
+        <Suspense fallback={<div className={styles.loading3d}>Đang dựng sân khấu rối...</div>}>
+          <SoloArcherScreen avatar={myAvatar?.id || 'fox'} onExit={solo.exit} />
+        </Suspense>
+      )}
+
+      {solo.game === 'lantern' && (
+        <Suspense fallback={<div className={styles.loading3d}>Đang thắp đèn...</div>}>
+          <SoloTunnelScreen avatar={myAvatar?.id || 'fox'} onExit={solo.exit} />
         </Suspense>
       )}
 
@@ -192,6 +215,8 @@ export default function App() {
           onToggleReady={actions.toggleReady}
           onUpdateSettings={actions.updateSettings}
           onPickSoccer={actions.pickSoccer}
+          onPickArcher={actions.pickArcher}
+          onPickShoes={actions.pickShoes}
           onPickTeam={actions.pickTeam}
           onBackToLobby={actions.cancelGameSelect}
           onChat={actions.sendChat}
@@ -377,6 +402,46 @@ export default function App() {
             socketId={socketId}
             chatMsgs={chatMsgs}
             onSendInput={actions.sendSoccerInput}
+            onChat={actions.sendChat}
+            onForfeit={actions.forfeitGame}
+            onLeave={actions.leaveRoom}
+          />
+        </Suspense>
+      )}
+
+      {screen === 'lantern_run' && (
+        <Suspense fallback={<div className={styles.loading3d}>Đang thắp đèn...</div>}>
+          <TunnelScreen
+            roomId={roomId}
+            tunnel={tunnel}
+            players={players}
+            playersList={playersList}
+            mePlayer={mePlayer}
+            oppPlayer={oppPlayer}
+            socketId={socketId}
+            chatMsgs={chatMsgs}
+            onInput={actions.sendTunnelInput}
+            onChat={actions.sendChat}
+            onForfeit={actions.forfeitGame}
+            onLeave={actions.leaveRoom}
+          />
+        </Suspense>
+      )}
+
+      {screen === 'puppet_archers' && (
+        <Suspense fallback={<div className={styles.loading3d}>Đang dựng sân khấu rối...</div>}>
+          <ArcherScreen
+            roomId={roomId}
+            archers={archers}
+            players={players}
+            playersList={playersList}
+            mePlayer={mePlayer}
+            oppPlayer={oppPlayer}
+            socketId={socketId}
+            chatMsgs={chatMsgs}
+            onInput={actions.sendArcherInput}
+            onShoot={actions.shootArrow}
+            onBless={actions.pickBlessing}
             onChat={actions.sendChat}
             onForfeit={actions.forfeitGame}
             onLeave={actions.leaveRoom}

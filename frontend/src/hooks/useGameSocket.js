@@ -374,6 +374,27 @@ export function useGameSocket() {
       showResult(GAME_TYPES.BOMB_ARENA, payload);
     });
 
+    // ── LANTERN RUN ───────────────────────────────────────────
+    socket.on(EVENTS.TUNNEL_RACE, (payload) => dispatch({ type: 'TUNNEL_RACE', payload }));
+    socket.on(EVENTS.TUNNEL_RACE_END, (payload) => dispatch({ type: 'TUNNEL_RACE_END', payload }));
+    socket.on(EVENTS.TUNNEL_QUIT, (payload) => dispatch({ type: 'TUNNEL_QUIT', payload }));
+    socket.on(EVENTS.TUNNEL_GAME_OVER, (payload) => {
+      dispatch({ type: 'TUNNEL_OVER_MARK', payload });
+      playOutcome(payload.winnerId === myId && !payload.stats?.quit?.[myId], Boolean(payload.winnerId));
+      showResult(GAME_TYPES.LANTERN_RUN, payload);
+    });
+
+    // ── PUPPET ARCHERS ────────────────────────────────────────
+    socket.on(EVENTS.ARCHER_MATCH, (payload) => dispatch({ type: 'ARCHER_MATCH', payload }));
+    socket.on(EVENTS.ARCHER_QUIT, (payload) => dispatch({ type: 'ARCHER_QUIT', payload }));
+    socket.on(EVENTS.ARCHER_GAME_OVER, (payload) => {
+      dispatch({ type: 'ARCHER_OVER_MARK', payload });
+      const { winnerId, winnerTeam, teamMap, stats } = payload;
+      const won = teamMap ? winnerTeam && teamMap[myId] === winnerTeam : winnerId === myId;
+      playOutcome(stats?.coop ? stats.waves > 0 : won && !stats?.quit?.[myId], Boolean(winnerId || winnerTeam || stats?.coop));
+      showResult(GAME_TYPES.PUPPET_ARCHERS, payload);
+    });
+
     // ── HEAD SOCCER ───────────────────────────────────────────
     socket.on(EVENTS.SOCCER_MATCH, (payload) => dispatch({ type: 'SOCCER_MATCH', payload }));
     socket.on(EVENTS.SOCCER_GOAL, (payload) => dispatch({ type: 'SOCCER_GOAL', payload }));
@@ -566,6 +587,12 @@ export function useGameSocket() {
   const castIce = useCallback((use) => sendLive(EVENTS.ICE_USE, use), [sendLive]);
   const sendSoccerInput = useCallback((k) => sendLive(EVENTS.SOCCER_INPUT, { k }), [sendLive]);
   const pickSoccer = useCallback((pick) => socket.emit(EVENTS.SOCCER_PICK, pick), []);
+  const sendArcherInput = useCallback((input) => sendLive(EVENTS.ARCHER_INPUT, input), [sendLive]);
+  const shootArrow = useCallback((shot) => sendLive(EVENTS.ARCHER_SHOOT, shot), [sendLive]);
+  const pickBlessing = useCallback((id) => sendLive(EVENTS.ARCHER_BLESS, { id }), [sendLive]);
+  const sendTunnelInput = useCallback((input) => sendLive(EVENTS.TUNNEL_INPUT, input), [sendLive]);
+  const pickShoes = useCallback((pick) => socket.emit(EVENTS.TUNNEL_PICK, pick), []);
+  const pickArcher = useCallback((pick) => socket.emit(EVENTS.ARCHER_PICK, pick), []);
   const sendPoolAim = useCallback((aim) => socket.emit(EVENTS.POOL_AIM, aim), []);
   const shootPool = useCallback((shot) => socket.emit(EVENTS.POOL_SHOOT, shot), []);
   const playUno = useCallback((action) => sendLive(EVENTS.UNO_ACTION, action), [sendLive]);
@@ -643,6 +670,12 @@ export function useGameSocket() {
       castIce,
       sendSoccerInput,
       pickSoccer,
+      sendArcherInput,
+      shootArrow,
+      pickBlessing,
+      pickArcher,
+      sendTunnelInput,
+      pickShoes,
       sendPoolAim,
       shootPool,
       playUno,

@@ -1,7 +1,11 @@
 import { useState, useEffect, useRef } from 'react';
 import { AVATARS, sanitizeAvatar } from '../constants';
 import iceCover from '../assets/covers/ice_cream.webp';
+import { loadArcher } from '../utils/archerStore';
 import { loadBest } from '../utils/store2048';
+import { TRACKS, loadLantern } from '../utils/tunnelStore';
+import lanternCover from '../assets/covers/lantern_run.webp';
+import archerCover from '../assets/covers/puppet_archers.webp';
 import RecentRooms from './RecentRooms';
 import styles from './MenuScreen.module.css';
 
@@ -25,6 +29,10 @@ export default function MenuScreen({
   onPlaySolo,
 }) {
   const [soloBest] = useState(loadBest);
+  const [archer] = useState(loadArcher);
+  const [lantern] = useState(loadLantern);
+  const lanternStars = lantern.stars.reduce((a, b) => a + b, 0);
+  const archerStars = archer.stars.reduce((a, b) => a + b, 0);
   const [name, setName] = useState(() => myName || '');
   const [selectedAvatar, setSelectedAvatar] = useState(() => sanitizeAvatar(myAvatar));
   const [tab, setTab] = useState(() => (inviteRoomId ? 'join' : 'create'));
@@ -263,6 +271,20 @@ export default function MenuScreen({
 
         <section className={styles.solo} aria-label="Chơi một mình">
           <h2 className={styles.soloHeading}>Chơi một mình</h2>
+          <button type="button" className={styles.soloCard} disabled={isBusy} onClick={() => onPlaySolo('lantern', name, selectedAvatar)}>
+            <img className={styles.soloPicture} src={lanternCover} alt="" width="88" height="50" />
+            <span className={styles.soloText}>
+              <strong>Đèn Kéo Quân</strong>
+              <span>{lanternStars > 0 ? `${lanternStars}/${TRACKS.length * 3} sao` : '12 đường đua với máy và chạy vô tận'}</span>
+            </span>
+          </button>
+          <button type="button" className={styles.soloCard} disabled={isBusy} onClick={() => onPlaySolo('archers', name, selectedAvatar)}>
+            <img className={styles.soloPicture} src={archerCover} alt="" width="88" height="50" />
+            <span className={styles.soloText}>
+              <strong>Rối Gỗ Bắn Cung</strong>
+              <span>{archerStars > 0 ? `${archerStars}/${archer.stars.length * 3} sao` : '20 ải, vô tận và tự chọn thế đứng'}</span>
+            </span>
+          </button>
           <button
             type="button"
             className={styles.soloCard}

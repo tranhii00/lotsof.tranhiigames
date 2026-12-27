@@ -2,11 +2,15 @@
 // Runs in a browser page opened by make-covers.mjs; nothing here ships to players.
 import { DOWN, LEFT, RIGHT } from '../shared/bombRules.js';
 import { Quaternion, Vector3 } from 'three';
+import { BONES, poseOf } from '../shared/archerRules.js';
+import * as puppet from '../src/canvas/archerArt.js';
 import * as bomb from '../src/canvas/bombArt.js';
 import { drawCritter, drawCritterHead } from '../src/canvas/critters.js';
 import * as ice from '../src/canvas/iceArt.js';
 import * as soccer from '../src/canvas/soccerArt.js';
 import { PoolScene } from '../src/three/poolScene.js';
+import { TunnelScene } from '../src/three/tunnelScene.js';
+import { LocalRace } from '../src/utils/tunnelSource.js';
 
 const W = 640;
 const H = 360;
@@ -488,6 +492,29 @@ function football(g) {
   g.restore();
 }
 
+function archery(g) {
+  const Z = 1.52;
+  g.save();
+  g.scale(Z, Z);
+  g.translate(-470, -290);
+  g.drawImage(puppet.buildBackdrop(0, Z), 0, 0, puppet.WORLD_W, puppet.WORLD_H);
+  const floors = [{ x: 11, y: 1.35, a: 0 }, { x: 16.2, y: 1.6, a: 0.16 }];
+  puppet.drawPerch(g, { kind: 'choi' }, floors[0], 1.05, 0.3, 0);
+  puppet.drawPerch(g, { kind: 'du' }, floors[1], 0.85, 0.16, 0);
+  const stand = (floor, avatar, color, o, more = {}) => {
+    const pose = { stance: 0, pull: 1, size: 1.35, time: 0, ...o };
+    const view = { p: poseOf(pose, floor.x, floor.y), aim: pose.aim, pull: pose.pull, stance: pose.stance, state: 'up', frozen: 0, armed: true };
+    puppet.drawPuppet(g, view, { id: avatar, avatar, size: pose.size, special: 1 }, color, { time: 0, blink: false, bones: BONES, ...more });
+  };
+  stand(floors[1], 'panda', '#e0563f', { aim: Math.PI - 0.1, stance: 6, ground: 0.16 });
+  stand(floors[0], 'fox', '#22b8cf', { aim: 0.3, stance: 2 });
+  for (const [x, y, a, type] of [[13.6, 4.35, 0.25, 0], [14.25, 2.75, Math.PI - 0.12, 3]]) {
+    at(g, puppet.px(x), puppet.py(y), 1.25, () => puppet.drawArrow(g, type), -a);
+  }
+  puppet.drawWater(g, 0, 0.6);
+  g.restore();
+}
+
 /** A real picture of the 3D table, taken from low over the cloth. */
 function billiards(g) {
   backdrop(g, W, H, '#1c3a78', '#0a1430');
@@ -513,6 +540,25 @@ function billiards(g) {
   scene.setView('cue');
   scene._look(-0.36, -0.14, 0.17, 0.4, 0.035, 0.02, 0, 0, 1, 36);
   scene.frame(0.016);
+  g.drawImage(scene.renderer.domElement, 0, 0, W, H);
+  scene.dispose();
+  box.remove();
+}
+
+/** The real race: three friends on three walls of a red lantern. */
+function lanterns(g) {
+  const box = document.createElement('div');
+  box.style.cssText = `position: fixed; left: 0; top: 0; width: ${W}px; height: ${H}px`;
+  document.body.append(box);
+  const scene = new TunnelScene(box);
+  scene.resize(W, H);
+  const source = new LocalRace('a');
+  source.start({ seed: 12, shape: 1, sections: 8, hard: 0.55 }, ['a', 'b', 'c'].map((id) => ({ id, shoe: 0 })));
+  const people = [['a', 'fox', AMBER], ['b', 'panda', ROSE], ['c', 'frog', GREEN]].map(([id, avatar, color]) => ({ id, avatar, color }));
+  scene.setRace(source, people, 0);
+  const pose = [{ f: 0, x: 1.6, h: 1.1, s: 77, ground: 0 }, { f: 1, x: 2.2, h: 0, s: 80.5, ground: 1 }, { f: 5, x: 2, h: 0, s: 83, ground: 1 }];
+  source.race.runners.forEach((r, i) => Object.assign(r, pose[i], { vs: 11, boost: i === 1 ? 50 : 0 }));
+  for (let i = 0; i < 60; i++) scene.update(0.03, 'a');
   g.drawImage(scene.renderer.domElement, 0, 0, W, H);
   scene.dispose();
   box.remove();
@@ -717,13 +763,15 @@ const COVERS = {
   bomb_arena: bombs,
   ice_cream: iceCream,
   head_soccer: football,
+  puppet_archers: archery,
+  lantern_run: lanterns,
   pool: billiards,
   uno,
   ludo,
 };
 
-/** { name: data URL } of every picture. */
-export async function drawAll() {
+/** { name: data URL } of every picture, or only of the covers in `only`. */
+export async function drawAll(only = []) {
   await Promise.all([700, 800, 900].map((w) => document.fonts.load(`${w} 40px 'Be Vietnam Pro'`, 'Đấu Trường')));
   const out = {};
   const shoot = (name, w, h, type, quality, paint) => {
@@ -731,7 +779,8 @@ export async function drawAll() {
     paint(g, w, h);
     out[name] = c.toDataURL(type, quality);
   };
-  for (const [id, paint] of Object.entries(COVERS)) shoot(`${id}.webp`, W, H, 'image/webp', 0.84, paint);
+  for (const [id, paint] of Object.entries(COVERS)) if (!only.length || only.includes(id)) shoot(`${id}.webp`, W, H, 'image/webp', 0.84, paint);
+  if (only.length) return out;
   shoot('invite.jpg', 1200, 630, 'image/jpeg', 0.86, invite);
   shoot('icon-180.png', 180, 180, 'image/png', 1, icon);
   shoot('icon-64.png', 64, 64, 'image/png', 1, icon);

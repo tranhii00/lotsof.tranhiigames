@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-const GAMES = ['2048', 'kem'];
-const openGame = () => GAMES.find((game) => window.location.hash === `#${game}`) || null;
+const GAMES = { '#2048': '2048', '#bancung': 'archers', '#denkeoquan': 'lantern', '#kem': 'kem' };
+const current = () => GAMES[window.location.hash] || null;
 
 /**
- * Single-player games live at #2048 and #kem: reloading stays in them, and the phone's Back button returns to the menu.
+ * Single-player games live at their own #address: reloading stays in the game, and the phone's Back button returns to the menu.
  * `inRoom`: a room always comes first, and leaving it must lead to the menu, so the address is cleaned there.
  */
 export function useSoloGame(inRoom) {
-  const [game, setGame] = useState(openGame);
+  const [game, setGame] = useState(current);
   const cameFromMenu = useRef(false);
   const goingBack = useRef(false);
 
@@ -21,8 +21,8 @@ export function useSoloGame(inRoom) {
   useEffect(() => {
     const sync = () => {
       goingBack.current = false;
-      setGame(openGame());
-      if (!openGame()) cameFromMenu.current = false;
+      setGame(current());
+      if (!current()) cameFromMenu.current = false;
     };
     window.addEventListener('hashchange', sync);
     return () => window.removeEventListener('hashchange', sync);
@@ -32,9 +32,9 @@ export function useSoloGame(inRoom) {
     if (inRoom && game) close();
   }, [inRoom, game, close]);
 
-  const start = useCallback((next) => {
+  const start = useCallback((id) => {
     cameFromMenu.current = true;
-    window.location.hash = next;
+    window.location.hash = Object.keys(GAMES).find((hash) => GAMES[hash] === id);
   }, []);
 
   const exit = useCallback(() => {
@@ -43,7 +43,7 @@ export function useSoloGame(inRoom) {
       goingBack.current = true;
       window.history.back();
     } else {
-      close(); // Opened or reloaded inside a game: the page before this one may be another site
+      close(); // Opened or reloaded at the game's address: the page before this one may be another site
     }
   }, [close]);
 

@@ -1,7 +1,10 @@
 import { BOARD_SIZE, BOMB_CONFIG, DEFAULT_SETTINGS, GAME_TYPES, ICE_CONFIG, sanitizeAvatar } from '../shared/protocol.js';
 import { AIM_UNIT, POWER_UNIT, SPIN_UNIT } from '../shared/poolPhysics.js';
 import { POOL_MODES } from '../shared/poolRules.js';
+import { STANCES } from '../shared/archerData.js';
+import { ALL_KEYS as ARCHER_KEYS, isPerch } from '../shared/archerRules.js';
 import { ALL_KEYS } from '../shared/soccerRules.js';
+import { ALL_KEYS as TUNNEL_KEYS, SHAPES } from '../shared/tunnelRules.js';
 import { clampInput } from '../shared/sumoPhysics.js';
 import { ICE_MODES } from '../shared/iceRules.js';
 import { LUDO_MODES, SKILLS } from '../shared/ludoRules.js';
@@ -96,6 +99,18 @@ export function sanitizeSettings(gameType, incoming = {}) {
     if ([3, 5, 7].includes(incoming.targetScore)) base.targetScore = incoming.targetScore;
     if ([90, 120, 180].includes(incoming.matchS)) base.matchS = incoming.matchS;
     if (['auto', 'on', 'off'].includes(incoming.bots)) base.bots = incoming.bots;
+  } else if (gameType === GAME_TYPES.LANTERN_RUN) {
+    if (['race', 'last'].includes(incoming.mode)) base.mode = incoming.mode;
+    if ([1, 3, 5].includes(incoming.targetScore)) base.targetScore = incoming.targetScore;
+    if (incoming.shape === 'random' || (Number.isInteger(incoming.shape) && SHAPES[incoming.shape])) base.shape = incoming.shape;
+    if ([8, 12, 18].includes(incoming.length)) base.length = incoming.length;
+    if ([0, 1, 2].includes(incoming.level)) base.level = incoming.level;
+    if (typeof incoming.items === 'boolean') base.items = incoming.items;
+  } else if (gameType === GAME_TYPES.PUPPET_ARCHERS) {
+    if (['ffa', '2v2', 'coop'].includes(incoming.teamMode)) base.teamMode = incoming.teamMode;
+    if ([3, 5].includes(incoming.targetScore)) base.targetScore = incoming.targetScore;
+    if (incoming.perch === 'random' || isPerch(incoming.perch)) base.perch = incoming.perch;
+    for (const key of ['wind', 'gifts']) if (typeof incoming[key] === 'boolean') base[key] = incoming[key];
   } else if (gameType === GAME_TYPES.POOL) {
     if (POOL_MODES.includes(incoming.mode)) base.mode = incoming.mode;
     if ([1, 2, 3].includes(incoming.racks)) base.racks = incoming.racks;
@@ -160,6 +175,43 @@ export function validateSoccerInput(payload) {
   const k = payload?.k;
   if (!Number.isInteger(k) || k < 0 || k > ALL_KEYS) return err('Dữ liệu điều khiển không hợp lệ');
   return { ok: true, k };
+}
+
+const isAim = (a) => Number.isInteger(a) && Math.abs(a) <= 20_000;
+const isShare = (p) => Number.isInteger(p) && p >= 0 && p <= 100;
+
+const isStep = (n) => Number.isInteger(n) && n >= 0 && n <= 1e6;
+
+/** n: the last step the page has run; e: [step, keys, step, keys, ...] for every change of the keys since the last message. */
+export function validateTunnelInput(payload) {
+  const { n, e } = payload || {};
+  if (!isStep(n) || !Array.isArray(e) || e.length > 80 || e.length % 2) return err('Dữ liệu điều khiển không hợp lệ');
+  const keys = [];
+  for (let i = 0; i < e.length; i += 2) {
+    if (!isStep(e[i]) || !Number.isInteger(e[i + 1]) || e[i + 1] < 0 || e[i + 1] > TUNNEL_KEYS) return err('Dữ liệu điều khiển không hợp lệ');
+    keys.push([e[i], e[i + 1]]);
+  }
+  return { ok: true, n, keys };
+}
+
+/** Only what changed: k keys, a aim in thousandths of a radian, p power 0..100, d drawing, s stance, x special arrow. */
+export function validateArcherInput(payload) {
+  if (!payload || typeof payload !== 'object') return err('Dữ liệu điều khiển không hợp lệ');
+  const { k, a, p, d, s, x } = payload;
+  const input = {};
+  if (Number.isInteger(k) && k >= 0 && k <= ARCHER_KEYS) input.k = k;
+  if (isAim(a)) input.a = a / 1000;
+  if (isShare(p)) input.p = p / 100;
+  if (typeof d === 'boolean') input.d = d;
+  if (Number.isInteger(s) && STANCES[s]) input.s = s;
+  if (typeof x === 'boolean') input.x = x;
+  return { ok: true, input };
+}
+
+export function validateArcherShot(payload) {
+  const { a, p } = payload || {};
+  if (!isAim(a) || !isShare(p)) return err('Phát bắn không hợp lệ');
+  return { ok: true, a: a / 1000, p: p / 100 };
 }
 
 /** The aim as whole numbers (see packShot): direction a/b, power p, spin s/t, cue ball spot x/y. */
