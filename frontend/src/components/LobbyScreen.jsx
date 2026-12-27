@@ -60,6 +60,9 @@ function summarizeSettings(gameType, s) {
   if (gameType === GAME_TYPES.POOL) {
     return `${POOL_MODE_INFO[s.mode].name} • ${s.turnMs / 1000}s/cú`;
   }
+  if (gameType === GAME_TYPES.JUNGLE) {
+    return `Bàn 7×9 • ${s.turnMs / 1000}s/lượt`;
+  }
   if (gameType === GAME_TYPES.LUDO) {
     return `${s.quick === false ? 'Truyền thống, 4 ngựa' : 'Ván nhanh, 2 ngựa'} • ${s.teamMode === '2v2' ? 'Đội 2v2' : s.mode === 'skill' ? 'Có phép' : 'Không phép'}`;
   }

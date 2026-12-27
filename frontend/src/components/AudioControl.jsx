@@ -83,7 +83,7 @@ export default function AudioControl({ compact = false }) {
     sfx.setVolume(v / 100);
   };
 
-  const track = BGM_TRACKS[0];
+  const track = bgm.guest || BGM_TRACKS[0];
 
   return (
     <div className={styles.wrap} ref={wrapRef}>

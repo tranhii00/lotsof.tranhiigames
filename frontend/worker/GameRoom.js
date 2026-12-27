@@ -123,6 +123,7 @@ import {
   initIceCream,
   startIceStage,
 } from './games/iceCream.js';
+import { buildJungleClientSnapshot, eliminateJunglePlayer, forfeitJungle, handleJungleAlarm, handleJungleEvent, initJungle } from './games/jungle.js';
 import { buildLudoClientSnapshot, eliminateLudoPlayer, forfeitLudo, handleLudoAlarm, handleLudoEvent, initLudo } from './games/ludo.js';
 import { buildUnoClientSnapshot, eliminateUnoPlayer, forfeitUno, handleUnoAlarm, handleUnoEvent, initUno } from './games/uno.js';
 
@@ -160,6 +161,7 @@ function defaultAllSettings() {
     [GAME_TYPES.POOL]: { ...DEFAULT_SETTINGS.pool },
     [GAME_TYPES.UNO]: { ...DEFAULT_SETTINGS.uno },
     [GAME_TYPES.LUDO]: { ...DEFAULT_SETTINGS.ludo },
+    [GAME_TYPES.JUNGLE]: { ...DEFAULT_SETTINGS.jungle },
   };
 }
 
@@ -500,6 +502,8 @@ export class GameRoom extends DurableObject {
       gameSnapshot = buildUnoClientSnapshot(room, clientId);
     } else if (gs && room.selectedGame === GAME_TYPES.LUDO) {
       gameSnapshot = buildLudoClientSnapshot(room);
+    } else if (gs && room.selectedGame === GAME_TYPES.JUNGLE) {
+      gameSnapshot = buildJungleClientSnapshot(room);
     }
 
     const finishedInfo =
@@ -606,6 +610,8 @@ export class GameRoom extends DurableObject {
       await initUno(this, room);
     } else if (room.selectedGame === GAME_TYPES.LUDO) {
       await initLudo(this, room);
+    } else if (room.selectedGame === GAME_TYPES.JUNGLE) {
+      await initJungle(this, room);
     }
   }
 
@@ -920,6 +926,7 @@ export class GameRoom extends DurableObject {
         [GAME_TYPES.POOL]: eliminatePoolPlayer,
         [GAME_TYPES.UNO]: eliminateUnoPlayer,
         [GAME_TYPES.LUDO]: eliminateLudoPlayer,
+        [GAME_TYPES.JUNGLE]: eliminateJunglePlayer,
       }[room.selectedGame];
       await eliminate?.(this, room, leavingId, reason === 'timeout' ? 'timeout' : 'left');
     } else if (room.status === 'finished') {
@@ -1003,6 +1010,8 @@ export class GameRoom extends DurableObject {
         await handleUnoAlarm(this, room, meta);
       } else if (room.selectedGame === GAME_TYPES.LUDO) {
         await handleLudoAlarm(this, room, meta);
+      } else if (room.selectedGame === GAME_TYPES.JUNGLE) {
+        await handleJungleAlarm(this, room, meta);
       }
     }
   }
@@ -1458,6 +1467,10 @@ export class GameRoom extends DurableObject {
         await forfeitUno(this, room, clientId);
         return;
       }
+      if (room.selectedGame === GAME_TYPES.JUNGLE) {
+        await forfeitJungle(this, room, clientId);
+        return;
+      }
       if (room.selectedGame === GAME_TYPES.LUDO) {
         await forfeitLudo(this, room, clientId);
         return;
@@ -1503,6 +1516,8 @@ export class GameRoom extends DurableObject {
         if (await handleUnoEvent(this, room, clientId, event, payload)) return;
       } else if (room.selectedGame === GAME_TYPES.LUDO) {
         if (await handleLudoEvent(this, room, clientId, event, payload)) return;
+      } else if (room.selectedGame === GAME_TYPES.JUNGLE) {
+        if (await handleJungleEvent(this, room, clientId, event, payload)) return;
       }
     }
 

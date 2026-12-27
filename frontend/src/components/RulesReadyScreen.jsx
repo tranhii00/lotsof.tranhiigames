@@ -366,6 +366,7 @@ export default function RulesReadyScreen({
     gameType === GAME_TYPES.LANTERN_RUN ||
     gameType === GAME_TYPES.POOL ||
     gameType === GAME_TYPES.UNO ||
+    gameType === GAME_TYPES.JUNGLE ||
     gameType === GAME_TYPES.LUDO;
 
   const ids = playerEntries.map((p) => p.id);
@@ -604,6 +605,14 @@ export default function RulesReadyScreen({
 
                 {gameType === GAME_TYPES.LANTERN_RUN && <TunnelSettings settings={currentSettings} patch={patch} />}
                 {isArchers && <ArcherSettings settings={currentSettings} patch={patch} canUse2v2={canUse2v2} />}
+                {gameType === GAME_TYPES.JUNGLE && (
+                  <SettingGroup
+                    label="Thời gian mỗi lượt"
+                    value={currentSettings.turnMs}
+                    onChange={(turnMs) => patch({ turnMs })}
+                    options={[20, 30, 60].map((n) => ({ label: `${n} giây`, value: n * 1000 }))}
+                  />
+                )}
                 {gameType === GAME_TYPES.LUDO && <LudoSettings settings={currentSettings} patch={patch} canUse2v2={canUse2v2} />}
                 {gameType === GAME_TYPES.UNO && <UnoSettings settings={currentSettings} patch={patch} canUse2v2={canUse2v2} />}
 

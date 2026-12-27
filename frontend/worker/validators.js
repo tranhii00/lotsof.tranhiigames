@@ -7,6 +7,7 @@ import { ALL_KEYS } from '../shared/soccerRules.js';
 import { ALL_KEYS as TUNNEL_KEYS, SHAPES } from '../shared/tunnelRules.js';
 import { clampInput } from '../shared/sumoPhysics.js';
 import { ICE_MODES } from '../shared/iceRules.js';
+import { SQUARES as JUNGLE_SQUARES } from '../shared/jungleRules.js';
 import { LUDO_MODES, SKILLS } from '../shared/ludoRules.js';
 import { UNO_COLORS, UNO_MODES } from '../shared/unoRules.js';
 
@@ -125,6 +126,8 @@ export function sanitizeSettings(gameType, incoming = {}) {
     if ([0, 200, 500, 1000].includes(incoming.target)) base.target = incoming.target;
     for (const key of ['stack', 'jumpIn', 'sevenZero']) if (typeof incoming[key] === 'boolean') base[key] = incoming[key];
     if ([15_000, 20_000, 30_000].includes(incoming.turnMs)) base.turnMs = incoming.turnMs;
+  } else if (gameType === GAME_TYPES.JUNGLE) {
+    if ([20_000, 30_000, 60_000].includes(incoming.turnMs)) base.turnMs = incoming.turnMs;
   } else if (gameType === GAME_TYPES.LUDO) {
     if (LUDO_MODES.includes(incoming.mode)) base.mode = incoming.mode;
     if (typeof incoming.quick === 'boolean') base.quick = incoming.quick;
@@ -243,6 +246,12 @@ export function validateUnoAction(payload) {
   if (UNO_COLORS.includes(payload.color)) action.color = payload.color;
   if (typeof payload.target === 'string') action.target = payload.target;
   return action;
+}
+
+/** Two squares of the board; the rules decide whether the move is allowed. */
+export function validateJungleMove(payload) {
+  const isSquare = (v) => Number.isInteger(v) && v >= 0 && v < JUNGLE_SQUARES;
+  return isSquare(payload?.from) && isSquare(payload.to) ? { from: payload.from, to: payload.to } : null;
 }
 
 /** Keeps only the known fields; the rules decide whether the move is allowed. */

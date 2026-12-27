@@ -451,6 +451,13 @@ export function useGameSocket() {
       showResult(GAME_TYPES.LUDO, payload);
     });
 
+    // ── CỜ THÚ ────────────────────────────────────────────────
+    socket.on(EVENTS.JUNGLE_STATE, (payload) => dispatch({ type: 'JUNGLE_PACKET', payload }));
+    socket.on(EVENTS.JUNGLE_GAME_OVER, (payload) => {
+      dispatch({ type: 'JUNGLE_PACKET', payload }); // The screen has its own fanfare
+      showResult(GAME_TYPES.JUNGLE, payload);
+    });
+
     // ── SHARED / CHAT / RECONNECT ─────────────────────────────
     socket.on(EVENTS.CHAT_MSG, (data) => {
       const isMine = data.senderId === myId;
@@ -597,6 +604,7 @@ export function useGameSocket() {
   const shootPool = useCallback((shot) => socket.emit(EVENTS.POOL_SHOOT, shot), []);
   const playUno = useCallback((action) => sendLive(EVENTS.UNO_ACTION, action), [sendLive]);
   const playLudo = useCallback((action) => sendLive(EVENTS.LUDO_ACTION, action), [sendLive]);
+  const playJungle = useCallback((from, to) => sendLive(EVENTS.JUNGLE_MOVE, { from, to }), [sendLive]);
   const sendChat = useCallback((message) => socket.emit(EVENTS.CHAT_MSG, { message }), []);
   const requestRematch = useCallback(() => socket.emit(EVENTS.REQUEST_REMATCH), []);
   const requestLobby = useCallback(() => socket.emit(EVENTS.REQUEST_LOBBY), []);
@@ -680,6 +688,7 @@ export function useGameSocket() {
       shootPool,
       playUno,
       playLudo,
+      playJungle,
       sendChat,
       requestRematch,
       requestLobby,

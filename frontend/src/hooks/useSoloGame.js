@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-const GAMES = { '#2048': '2048', '#bancung': 'archers', '#denkeoquan': 'lantern', '#kem': 'kem' };
+const GAMES = { '#2048': '2048', '#bancung': 'archers', '#denkeoquan': 'lantern', '#kem': 'kem', '#cothu': 'jungle' };
 const current = () => GAMES[window.location.hash] || null;
 
 /**

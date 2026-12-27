@@ -1,5 +1,6 @@
 import { BOARD_SIZE, DEFAULT_SETTINGS, GAME_TYPES, TANK_CONFIG, TEAM_LABELS } from '../constants';
 import { createInitialOthelloBoard } from '../../shared/othelloRules.js';
+import { buildJungleResult } from '../utils/jungleText';
 
 export const mkBoard = () =>
   Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(null));
@@ -344,6 +345,7 @@ export function createInitialState() {
       [GAME_TYPES.POOL]: { ...DEFAULT_SETTINGS.pool },
       [GAME_TYPES.UNO]: { ...DEFAULT_SETTINGS.uno },
       [GAME_TYPES.LUDO]: { ...DEFAULT_SETTINGS.ludo },
+      [GAME_TYPES.JUNGLE]: { ...DEFAULT_SETTINGS.jungle },
     },
     pendingAction: null, // 'create' | 'join' | null
     joinError: '',
@@ -367,6 +369,7 @@ export function createInitialState() {
     pool: initialPoolState(),
     uno: initialPacketState(),
     ludo: initialPacketState(),
+    jungle: initialPacketState(),
     chatMsgs: [],
     modal: null,
     reviewingBoard: false,
@@ -857,6 +860,7 @@ function buildOwnResult({
     return buildIceResult({ stats, scores, teamMap, winnerId, winnerTeam, winnerName, reason, myId });
   }
   if (gameType === GAME_TYPES.LUDO) return buildLudoResult({ stats, winnerName, winnerTeam, myId });
+  if (gameType === GAME_TYPES.JUNGLE) return buildJungleResult({ winnerId, winnerName, reason, stats, myId });
   if (gameType === GAME_TYPES.UNO) return buildUnoResult({ stats, scores, teamMap, winnerName, winnerTeam, myId });
 
   return {
@@ -911,6 +915,7 @@ function resetPerMatchSlices(state) {
     pool: initialPoolState(),
     uno: freshPackets(state.uno),
     ludo: freshPackets(state.ludo),
+    jungle: freshPackets(state.jungle),
   };
 }
 
@@ -1161,6 +1166,7 @@ export function gameReducer(state, action) {
         return { ...base, screen: GAME_TYPES.POOL, pool: { packet: null, syncToken: state.pool.syncToken + 1 } };
       }
       if (p.gameType === GAME_TYPES.LUDO) return { ...base, screen: GAME_TYPES.LUDO, ludo: freshPackets(state.ludo) };
+      if (p.gameType === GAME_TYPES.JUNGLE) return { ...base, screen: GAME_TYPES.JUNGLE, jungle: freshPackets(state.jungle) };
       if (p.gameType === GAME_TYPES.UNO) return { ...base, screen: GAME_TYPES.UNO, uno: freshPackets(state.uno) };
       return base;
     }
@@ -1312,6 +1318,8 @@ export function gameReducer(state, action) {
           next.uno = freshPackets(state.uno, gs);
         } else if (gs && snap.selectedGame === GAME_TYPES.LUDO) {
           next.ludo = freshPackets(state.ludo, gs);
+        } else if (gs && snap.selectedGame === GAME_TYPES.JUNGLE) {
+          next.jungle = freshPackets(state.jungle, gs);
         }
 
         if (snap.status === 'finished' && snap.finishedInfo) {
@@ -1825,6 +1833,9 @@ export function gameReducer(state, action) {
 
     case 'LUDO_PACKET':
       return { ...state, players: action.payload.players || state.players, ludo: addPacket(state.ludo, action.payload) };
+
+    case 'JUNGLE_PACKET':
+      return { ...state, players: action.payload.players || state.players, jungle: addPacket(state.jungle, action.payload) };
 
     // ── Shared / Modals / Chat / Reactions ─────────────────────
     case 'UPDATE_PLAYERS':

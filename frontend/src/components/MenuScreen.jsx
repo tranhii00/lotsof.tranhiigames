@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { AVATARS, sanitizeAvatar } from '../constants';
+import jungleCover from '../assets/covers/jungle.webp';
 import iceCover from '../assets/covers/ice_cream.webp';
 import { loadArcher } from '../utils/archerStore';
 import { loadBest } from '../utils/store2048';
@@ -271,6 +272,13 @@ export default function MenuScreen({
 
         <section className={styles.solo} aria-label="Chơi một mình">
           <h2 className={styles.soloHeading}>Chơi một mình</h2>
+          <button type="button" className={styles.soloCard} disabled={isBusy} onClick={() => onPlaySolo('jungle', name, selectedAvatar)}>
+            <img className={styles.soloPicture} src={jungleCover} alt="" width="88" height="50" />
+            <span className={styles.soloText}>
+              <strong>Cờ Thú</strong>
+              <span>8 đối thủ máy, bài học nhanh, hoặc 2 người một máy</span>
+            </span>
+          </button>
           <button type="button" className={styles.soloCard} disabled={isBusy} onClick={() => onPlaySolo('lantern', name, selectedAvatar)}>
             <img className={styles.soloPicture} src={lanternCover} alt="" width="88" height="50" />
             <span className={styles.soloText}>

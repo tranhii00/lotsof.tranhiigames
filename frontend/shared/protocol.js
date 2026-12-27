@@ -230,6 +230,7 @@ export const GAME_TYPES = {
   UNO: 'uno',
   LUDO: 'ludo',
   ICE_CREAM: 'ice_cream',
+  JUNGLE: 'jungle',
 };
 
 export const AVATARS = [
@@ -324,6 +325,9 @@ export const DEFAULT_SETTINGS = {
     teamMode: 'ffa', // 'ffa' | '2v2' (exactly four players)
     turnMs: 15_000,
   },
+  [GAME_TYPES.JUNGLE]: {
+    turnMs: 30_000,
+  },
   [GAME_TYPES.UNO]: {
     mode: 'classic', // 'classic' | 'nomercy' (168 cards, always stacks and swaps, out at 25 cards)
     teamMode: 'ffa', // 'ffa' | '2v2' (exactly four players, partners see each other's cards)
@@ -348,7 +352,7 @@ export const GAME_CATEGORIES = [
     title: 'Cờ Chiến Thuật',
     subtitle: '2 người chơi',
     accent: 'cyan',
-    games: [GAME_TYPES.CARO, GAME_TYPES.OTHELLO],
+    games: [GAME_TYPES.JUNGLE, GAME_TYPES.CARO, GAME_TYPES.OTHELLO],
   },
   {
     id: 'action',
@@ -609,6 +613,20 @@ GAME_META[GAME_TYPES.LUDO] = {
   },
 };
 
+GAME_META[GAME_TYPES.JUNGLE] = {
+  id: GAME_TYPES.JUNGLE,
+  title: 'Cờ Thú',
+  badge: 'ĐẤU THÚ KỲ • 7×9',
+  tagline: 'Voi, Sư Tử, Hổ... và cả Chuột ăn được Voi. Vượt sông, né bẫy, vào hang đối thủ trước là thắng!',
+  accent: 'emerald',
+  minPlayers: 2,
+  maxPlayers: 2,
+  getRules: () => [
+    'Mỗi lượt đi 1 ô. Con lớn ăn con bằng hoặc nhỏ hơn: Voi > Sư Tử > Hổ > Báo > Chó > Sói > Mèo > Chuột, riêng Chuột ăn được Voi. Chỉ Chuột bơi được, Sư Tử và Hổ nhảy qua sông.',
+    'Đưa một con vào hang đối thủ là thắng. Con nào đứng trong bẫy cạnh hang đối thủ thì mất hết sức, con gì cũng ăn được.',
+  ],
+};
+
 const UNO_HOUSE = [
   ['stack', 'cộng dồn +2/+4'],
   ['jumpIn', 'cướp lượt'],
@@ -659,6 +677,8 @@ export function resultDelayMs(gameType, reason) {
       return 600; // The table of places was already shown
     case GAME_TYPES.POOL:
       return 1_300;
+    case GAME_TYPES.JUNGLE:
+      return ['den', 'wiped', 'stuck'].includes(reason) ? 3_000 : 900;
     case GAME_TYPES.UNO:
     case GAME_TYPES.LUDO:
       return reason === 'win' ? 3_200 : 900;
@@ -722,6 +742,7 @@ export const EVENTS = {
   POOL_SHOOT: 'pool_shoot',
   UNO_ACTION: 'uno_action',
   LUDO_ACTION: 'ludo_action',
+  JUNGLE_MOVE: 'jungle_move',
 
   // Server -> Client
   ROOM_CREATED: 'room_created',
@@ -839,6 +860,10 @@ export const EVENTS = {
   // Cờ cá ngựa Server -> Client
   LUDO_STATE: 'ludo_state',
   LUDO_GAME_OVER: 'ludo_game_over',
+
+  // Cờ thú Server -> Client
+  JUNGLE_STATE: 'jungle_state',
+  JUNGLE_GAME_OVER: 'jungle_game_over',
 };
 
 /** The wanted character, or the first one nobody in the room has. */

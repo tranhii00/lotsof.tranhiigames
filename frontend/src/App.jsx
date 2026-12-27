@@ -41,6 +41,9 @@ const SoloArcherScreen = lazy(loadSoloArcher);
 const loadTunnel = () => import('./components/TunnelScreen');
 const TunnelScreen = lazy(loadTunnel);
 const SoloTunnelScreen = lazy(() => import('./components/SoloTunnelScreen'));
+const loadJungle = () => import('./components/JungleScreen');
+const JungleScreen = lazy(loadJungle);
+const SoloJungleScreen = lazy(() => import('./components/SoloJungleScreen'));
 const loadLudo = () => import('./components/LudoScreen');
 const LudoScreen = lazy(loadLudo);
 
@@ -82,6 +85,7 @@ export default function App() {
     pool,
     uno,
     ludo,
+    jungle,
     chatMsgs,
     modal,
     reviewingBoard,
@@ -110,6 +114,7 @@ export default function App() {
     if (rulesGameType === GAME_TYPES.POOL) loadPool().catch(() => {});
     if (rulesGameType === GAME_TYPES.UNO) loadUno().catch(() => {});
     if (rulesGameType === GAME_TYPES.LUDO) loadLudo().catch(() => {});
+    if (rulesGameType === GAME_TYPES.JUNGLE) loadJungle().catch(() => {});
   }, [rulesGameType]);
 
   return (
@@ -139,6 +144,12 @@ export default function App() {
       {solo.game === 'kem' && (
         <Suspense fallback={<div className={styles.loading3d}>Đang làm lạnh sân băng...</div>}>
           <SoloIceScreen myName={myName} myAvatar={myAvatar} onExit={solo.exit} />
+        </Suspense>
+      )}
+
+      {solo.game === 'jungle' && (
+        <Suspense fallback={<div className={styles.loading3d}>Đang vào rừng...</div>}>
+          <SoloJungleScreen myName={myName} myAvatar={myAvatar} onExit={solo.exit} />
         </Suspense>
       )}
 
@@ -481,6 +492,25 @@ export default function App() {
             socketId={socketId}
             chatMsgs={chatMsgs}
             onAction={actions.playUno}
+            onChat={actions.sendChat}
+            onForfeit={actions.forfeitGame}
+            onLeave={actions.leaveRoom}
+          />
+        </Suspense>
+      )}
+
+      {screen === 'jungle' && (
+        <Suspense fallback={<div className={styles.loading3d}>Đang vào rừng...</div>}>
+          <JungleScreen
+            roomId={roomId}
+            jungle={jungle}
+            players={players}
+            playersList={playersList}
+            mePlayer={mePlayer}
+            oppPlayer={oppPlayer}
+            socketId={socketId}
+            chatMsgs={chatMsgs}
+            onMove={actions.playJungle}
             onChat={actions.sendChat}
             onForfeit={actions.forfeitGame}
             onLeave={actions.leaveRoom}

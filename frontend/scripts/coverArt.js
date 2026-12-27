@@ -7,6 +7,8 @@ import * as puppet from '../src/canvas/archerArt.js';
 import * as bomb from '../src/canvas/bombArt.js';
 import { drawCritter, drawCritterHead } from '../src/canvas/critters.js';
 import * as ice from '../src/canvas/iceArt.js';
+import { SIDE_COLORS, drawPiece } from '../src/canvas/jungleAnimals.js';
+import { boardLayout, paintBoard, paintJungle } from '../src/canvas/jungleBoard.js';
 import * as soccer from '../src/canvas/soccerArt.js';
 import { PoolScene } from '../src/three/poolScene.js';
 import { TunnelScene } from '../src/three/tunnelScene.js';
@@ -752,7 +754,51 @@ function icon(g, w) {
   at(g, w / 2, w * 0.57, w / 54, () => drawCritterHead(g, 'fox', '#fde047', {}));
 }
 
+// The lion leaps over the river, the mouse looks the elephant in the eye
+function jungle(g) {
+  g.beginPath();
+  g.rect(0, 0, W, H);
+  g.save();
+  g.clip();
+  paintJungle(g, W, H, 1);
+  const layout = boardLayout(true, 0);
+  g.save();
+  g.translate(W / 2, H / 2 + 6);
+  g.rotate(-0.05);
+  g.scale(0.86, 0.86);
+  g.translate(-layout.w / 2, -layout.h / 2);
+  paintBoard(g, layout, SIDE_COLORS);
+  g.restore();
+  const shade = g.createLinearGradient(0, H * 0.35, 0, H);
+  shade.addColorStop(0, 'rgba(4,24,20,0)');
+  shade.addColorStop(1, 'rgba(4,24,20,0.5)');
+  g.fillStyle = shade;
+  g.fillRect(0, 0, W, H);
+  // The way of the leap
+  g.lineCap = 'round';
+  g.setLineDash([2, 21]);
+  g.lineWidth = 9;
+  g.strokeStyle = '#fff3c4';
+  g.beginPath();
+  g.moveTo(96, 236);
+  g.quadraticCurveTo(200, 40, 330, 92);
+  g.stroke();
+  g.setLineDash([]);
+  g.fillStyle = 'rgba(0,20,30,0.35)';
+  g.beginPath();
+  g.ellipse(338, 282, 82, 20, 0, 0, TAU);
+  g.fill();
+  at(g, 338, 140, 2.7, () => {
+    g.rotate(0.1);
+    drawPiece(g, 0, 7, { mood: 'roar' });
+  });
+  at(g, 530, 212, 2.15, () => drawPiece(g, 1, 8, { mood: 'dizzy' }));
+  at(g, 122, 268, 1.62, () => drawPiece(g, 0, 1, { mood: 'happy' }));
+  g.restore();
+}
+
 const COVERS = {
+  jungle,
   caro,
   othello,
   sentence_scramble: sentence,
