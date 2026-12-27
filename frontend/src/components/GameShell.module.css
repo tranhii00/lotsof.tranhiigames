@@ -60,6 +60,38 @@
   color: var(--text);
 }
 
+.seatBtn {
+  color: var(--green);
+  border-color: var(--green);
+  background: var(--green-dim);
+}
+
+.seatBtn:disabled {
+  color: var(--text-secondary);
+  border-color: var(--border);
+  background: var(--surface);
+  opacity: 1;
+}
+
+.membersBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 40px;
+  padding: 0 11px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--text-secondary);
+}
+
+.membersBtn:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
 .forfeitBtn:hover {
   border-color: rgba(251, 113, 133, 0.45);
   color: var(--rose);
@@ -496,6 +528,11 @@
     white-space: nowrap;
   }
 
+  .membersBtn {
+    height: 36px;
+    padding: 0 8px;
+  }
+
   .mobileChatBtn {
     height: 36px;
     padding: 0 9px;
@@ -546,6 +583,13 @@
     gap: 3px;
   }
 
+  .membersBtn {
+    height: 32px;
+    padding: 0 7px;
+    font-size: 0.74rem;
+    gap: 3px;
+  }
+
   .mobileChatBtn {
     height: 32px;
     padding: 0 8px;
@@ -574,10 +618,38 @@
   }
 }
 
-/* Smallest phones: the match has its own score, the session score is in the result dialog */
-@media (max-width: 350px) {
+/* Small phones: the match has its own score, the session score is in the result dialog */
+@media (max-width: 400px) {
   .topBarWithForfeit .sessionScore {
     display: none;
+  }
+}
+
+/* The narrowest phones: Leave, Forfeit, members, chat and sound still share one line */
+@media (max-width: 359px) {
+  .topBar {
+    padding: 7px 6px;
+  }
+
+  .leftGroup,
+  .rightGroup {
+    gap: 3px;
+  }
+
+  .ghostBtn,
+  .mobileChatBtn {
+    padding: 0 6px;
+    font-size: 0.69rem;
+  }
+
+  .membersBtn {
+    padding: 0 5px;
+  }
+
+  .ghostBtn.seatBtn {
+    width: 68px;
+    white-space: normal;
+    line-height: 1.1;
   }
 }
 
@@ -607,6 +679,7 @@
   .compactLandscape .ghostBtn,
   .compactLandscape .sessionScore,
   .compactLandscape .multiScoreStrip,
+  .compactLandscape .membersBtn,
   .compactLandscape .mobileChatBtn {
     height: 28px;
     font-size: 0.72rem;

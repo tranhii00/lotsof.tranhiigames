@@ -191,6 +191,20 @@ export const initialPoolState = () => ({
   syncToken: 0, // Changes when the packet must replace whatever is on the table
 });
 
+// UNO and other table games: every message is a view of the whole table plus what just happened
+export const initialPacketState = () => ({ packets: [], syncToken: 0 });
+
+const MAX_PACKETS = 24; // More than a page can fall behind before it jumps ahead
+
+const withDeadline = (p, seq) => ({ ...p, seq, deadline: Date.now() + (p.msLeft || 0) });
+
+const addPacket = (slice, packet) => ({
+  ...slice,
+  packets: [...slice.packets, withDeadline(packet, (slice.packets.at(-1)?.seq ?? -1) + 1)].slice(-MAX_PACKETS),
+});
+
+const freshPackets = (slice, packet = null) => ({ packets: packet ? [withDeadline({ ...packet, events: [] }, 0)] : [], syncToken: slice.syncToken + 1 });
+
 export function createInitialState() {
   return {
     connStatus: 'connecting',
@@ -199,6 +213,11 @@ export function createInitialState() {
     roomRole: null, // 'host' | 'guest'
     hostId: null,
     players: {},
+    spectators: {}, // { [id]: { id, name, avatar, wantsSeat } }
+    teams: {}, // { [playerId]: 'A' | 'B' }
+    locked: false,
+    choice: null, // After a match: { votes: { [playerId]: 'rematch' | 'lobby' }, endsAt }
+    notice: '', // Why I am suddenly alone on the waiting screen
     settings: {
       [GAME_TYPES.CARO]: { ...DEFAULT_SETTINGS.caro },
       [GAME_TYPES.OTHELLO]: { ...DEFAULT_SETTINGS.othello },
@@ -210,6 +229,8 @@ export function createInitialState() {
       [GAME_TYPES.BOMB_ARENA]: { ...DEFAULT_SETTINGS.bomb_arena },
       [GAME_TYPES.HEAD_SOCCER]: { ...DEFAULT_SETTINGS.head_soccer },
       [GAME_TYPES.POOL]: { ...DEFAULT_SETTINGS.pool },
+      [GAME_TYPES.UNO]: { ...DEFAULT_SETTINGS.uno },
+      [GAME_TYPES.LUDO]: { ...DEFAULT_SETTINGS.ludo },
     },
     pendingAction: null, // 'create' | 'join' | null
     joinError: '',
@@ -228,11 +249,11 @@ export function createInitialState() {
     bomb: initialBombState(),
     soccer: initialSoccerState(),
     pool: initialPoolState(),
+    uno: initialPacketState(),
+    ludo: initialPacketState(),
     chatMsgs: [],
     modal: null,
     reviewingBoard: false,
-    rematchStatus: null,
-    lobbyStatus: null,
     reconnectingPlayers: {}, // { [clientId]: { clientId, playerName, deadline } }
   };
 }
@@ -246,6 +267,46 @@ const POOL_WIN_TEXT = {
   points: ['Bạn đạt đủ điểm trước!', 'đã đạt đủ điểm trước.'],
   innings: ['Hết lượt cơ, bạn nhiều điểm nhất!', 'nhiều điểm hơn khi hết lượt cơ.'],
 };
+
+function buildLudoResult({ stats, winnerName, winnerTeam, myId }) {
+  const { winners = [], quit = {}, how, kicks = {} } = stats || {};
+  const detail = kicks[myId] ? `Bạn đã đá ${kicks[myId]} ngựa về chuồng` : null;
+  if (quit[myId]) {
+    return quit[myId] === 'idle'
+      ? { title: 'Hết giờ!', msg: 'Bạn để hết giờ 3 lần liên tiếp nên bị loại.', detail, type: 'lose' }
+      : { title: 'Đã đầu hàng', msg: 'Bạn đã đầu hàng ván này.', detail, type: 'lose' };
+  }
+  const team = winners.length > 1;
+  if (winners.includes(myId)) {
+    const msg = how === 'win' ? `${team ? 'Cả hai đã đưa' : 'Bạn đưa'} hết ngựa về đích đầu tiên!` : 'Đối thủ đã bỏ cuộc, chiến thắng thuộc về bạn!';
+    return { title: team ? 'Đội bạn thắng!' : 'Chiến thắng!', msg, detail, type: 'win' };
+  }
+  const who = winnerName || TEAM_LABELS[winnerTeam] || 'Đối thủ';
+  return { title: 'Thất bại', msg: `${who} ${how === 'win' ? 'đưa hết ngựa về đích trước.' : 'thắng ván này.'}`, detail, type: 'lose' };
+}
+
+function buildUnoResult({ stats, scores, teamMap, winnerName, winnerTeam, myId }) {
+  const { winners = [], quit = {}, how, points } = stats || {};
+  const detail = points && teamMap && scores ? `${TEAM_LABELS.A} ${scores.A}đ – ${scores.B}đ ${TEAM_LABELS.B}` : null;
+  if (quit[myId]) {
+    return quit[myId] === 'idle'
+      ? { title: 'Hết giờ!', msg: 'Bạn để hết giờ 3 lần liên tiếp nên bị loại.', detail, type: 'lose' }
+      : { title: 'Đã đầu hàng', msg: 'Bạn đã đầu hàng ván này.', detail, type: 'lose' };
+  }
+  const won = winners.includes(myId);
+  const who = winnerName || TEAM_LABELS[winnerTeam] || 'Đối thủ';
+  const mine = {
+    win: points ? 'Bạn gom đủ điểm trước cả bàn!' : winners.length > 1 && stats.by !== myId ? 'Đồng đội đã đánh hết bài!' : 'Bạn đánh hết bài đầu tiên!',
+    mercy: 'Cả bàn ôm quá 25 lá, chỉ còn bạn trụ lại!',
+  };
+  const theirs = { win: points ? 'gom đủ điểm trước.' : 'đánh hết bài trước.', mercy: 'là người trụ lại cuối cùng.' };
+  return {
+    title: won ? (winners.length > 1 ? 'Đội bạn thắng!' : 'Chiến thắng!') : 'Thất bại',
+    msg: won ? mine[how] || 'Đối thủ đã bỏ cuộc, chiến thắng thuộc về bạn!' : `${who} ${theirs[how] || 'thắng ván này.'}`,
+    detail,
+    type: won ? 'win' : 'lose',
+  };
+}
 
 function buildPoolResult({ stats, scores, teamMap, winnerName, winnerTeam, myId }) {
   const { winners = [], quit = {}, how } = stats || {};
@@ -277,7 +338,27 @@ function buildPoolResult({ stats, scores, teamMap, winnerName, winnerTeam, myId 
   };
 }
 
-export function buildResultModal({
+/** The result as seen by the person at this device; people who only watched get a neutral text. */
+export function buildResultModal({ spectating = false, ...result }) {
+  const own = buildOwnResult(result);
+  if (!spectating) return own;
+  const { winnerName, winnerTeam, winnerId, winner } = result;
+  const decided = Boolean(winnerName || winnerTeam || winnerId || winner);
+  return {
+    title: decided ? `${winnerName || TEAM_LABELS[winnerTeam] || 'Đã có người'} thắng!` : 'Trận hòa!',
+    msg: 'Trận bạn đang xem đã kết thúc.',
+    detail: own.detail,
+    canReviewBoard: own.canReviewBoard,
+    type: decided ? 'info' : 'draw',
+  };
+}
+
+/** Which of these sides is mine: null for spectators. */
+function sideOf(myId, sides) {
+  return Object.keys(sides).find((side) => sides[side] === myId) || null;
+}
+
+function buildOwnResult({
   gameType,
   reason,
   winnerId = null,
@@ -616,6 +697,9 @@ export function buildResultModal({
     return buildPoolResult({ stats, scores, teamMap, winnerName, winnerTeam, myId });
   }
 
+  if (gameType === GAME_TYPES.LUDO) return buildLudoResult({ stats, winnerName, winnerTeam, myId });
+  if (gameType === GAME_TYPES.UNO) return buildUnoResult({ stats, scores, teamMap, winnerName, winnerTeam, myId });
+
   return {
     title: isWin ? 'Chiến thắng!' : isDraw ? 'Hòa!' : 'Thất bại',
     msg:
@@ -630,19 +714,21 @@ export function buildResultModal({
   };
 }
 
-function buildVoteStatus(requests, players, myId, oppMsgFn, myMsgFn) {
-  const activeIds = Object.keys(players || {});
-  const total = activeIds.length || 2;
-  const ids = activeIds.filter((id) => Boolean(requests?.[id]));
-  if (ids.length === 0) return null;
-  const tag = total > 2 ? ` (${ids.length}/${total})` : '';
-  if (ids.includes(myId)) {
-    return { msg: `${myMsgFn()}${tag}...`, requested: true, byMe: true, count: ids.length, total };
-  }
-  const oppId = ids[0];
-  const oppName = players?.[oppId]?.name || 'Người chơi';
-  return { msg: `${oppMsgFn(oppName)}${tag}.`, requested: true, byMe: false, count: ids.length, total };
+/** Who is in the room; every message about members carries all of this. */
+function membersFrom(state, p, myId) {
+  const players = p.players || state.players;
+  return {
+    hostId: p.hostId ?? null,
+    players,
+    spectators: p.spectators || {},
+    teams: p.teams || {},
+    locked: Boolean(p.locked),
+    roomRole: players[myId]?.role || null,
+  };
 }
+
+/** Server clocks and mine differ, so only the remaining time travels. */
+const choiceFrom = (c) => (c ? { votes: c.votes || {}, endsAt: Date.now() + c.msLeft } : null);
 
 function resetPerMatchSlices(state) {
   return {
@@ -650,8 +736,7 @@ function resetPerMatchSlices(state) {
     timerInfo: null,
     modal: null,
     reviewingBoard: false,
-    rematchStatus: null,
-    lobbyStatus: null,
+    choice: null,
     caro: initialCaroState(),
     othello: initialOthelloState(),
     ss: initialSsState(),
@@ -662,6 +747,8 @@ function resetPerMatchSlices(state) {
     bomb: initialBombState(),
     soccer: initialSoccerState(),
     pool: initialPoolState(),
+    uno: freshPackets(state.uno),
+    ludo: freshPackets(state.ludo),
   };
 }
 
@@ -686,19 +773,24 @@ export function gameReducer(state, action) {
         pendingAction: null,
         joinError: '',
         chatMsgs: [],
+        hostId: action.myId,
+        players: {},
+        spectators: {},
+        teams: {},
+        locked: false,
+        notice: '',
       };
 
     case 'ROOM_READY':
     case 'RETURNED_TO_LOBBY': {
-      const { roomId, hostId, players, settings } = action.payload;
-      const myData = players?.[action.myId];
+      const { roomId, settings, alone, notice } = action.payload;
+      const members = membersFrom(state, action.payload, action.myId);
       return {
         ...resetPerMatchSlices(state),
-        screen: 'lobby',
+        ...members,
+        screen: alone ? 'waiting' : 'lobby',
+        notice: alone ? notice || '' : '',
         roomId: roomId || state.roomId,
-        hostId,
-        players: players || state.players,
-        roomRole: myData?.role || state.roomRole,
         settings: settings || state.settings,
         rulesGameType: null,
         readyStatus: {},
@@ -706,34 +798,28 @@ export function gameReducer(state, action) {
         countdownInfo: null,
         pendingAction: null,
         joinError: '',
-        reconnectingPlayers: {},
+        reconnectingPlayers: Object.fromEntries(
+          Object.entries(state.reconnectingPlayers).filter(([id]) => members.players[id])
+        ),
         chatMsgs: action.type === 'ROOM_READY' ? [] : state.chatMsgs,
       };
     }
 
-    case 'PLAYER_JOINED': {
-      const { hostId, players } = action.payload || {};
-      const myData = players?.[action.myId];
-      return {
-        ...state,
-        hostId: hostId ?? state.hostId,
-        players: players || state.players,
-        roomRole: myData?.role || state.roomRole,
-      };
-    }
+    case 'ROOM_MEMBERS':
+      return { ...state, ...membersFrom(state, action.payload, action.myId) };
+
+    case 'CHOICE_UPDATE':
+      return { ...state, choice: choiceFrom(action.payload) };
 
     case 'PLAYER_LEFT': {
-      const { clientId, hostId, players } = action.payload || {};
-      const myData = players?.[action.myId];
+      const { clientId } = action.payload || {};
       const nextReconnecting = { ...state.reconnectingPlayers };
       if (clientId) delete nextReconnecting[clientId];
       const nextReady = { ...state.readyStatus };
       if (clientId) delete nextReady[clientId];
       return {
         ...state,
-        hostId: hostId ?? state.hostId,
-        players: players || state.players,
-        roomRole: myData?.role || state.roomRole,
+        ...membersFrom(state, action.payload || {}, action.myId),
         readyStatus: nextReady,
         reconnectingPlayers: nextReconnecting,
       };
@@ -758,6 +844,10 @@ export function gameReducer(state, action) {
           ? { ...state.settings, [action.payload.gameType]: action.payload.settings }
           : state.settings,
         modal: null,
+        reviewingBoard: false,
+        choice: null,
+        showCountdown: false,
+        countdownInfo: null,
       };
 
     case 'READY_UPDATE':
@@ -768,8 +858,7 @@ export function gameReducer(state, action) {
         ...state,
         modal: null,
         reviewingBoard: false,
-        rematchStatus: null,
-        lobbyStatus: null,
+        choice: null,
         showCountdown: true,
         countdownInfo: {
           gameType: action.gameType,
@@ -792,14 +881,13 @@ export function gameReducer(state, action) {
         countdownInfo: null,
       };
       if (p.gameType === GAME_TYPES.CARO) {
-        const mySymbol = p.xPlayerId === action.myId ? 'X' : 'O';
         return {
           ...base,
           screen: GAME_TYPES.CARO,
           caro: {
             ...initialCaroState(),
             turn: p.turn || 'X',
-            symbol: mySymbol,
+            symbol: sideOf(action.myId, { X: p.xPlayerId, O: p.oPlayerId }),
             xPlayerId: p.xPlayerId,
             oPlayerId: p.oPlayerId,
             turnDuration: p.turnDuration ?? state.settings.caro.turnMs,
@@ -808,7 +896,6 @@ export function gameReducer(state, action) {
       }
       if (p.gameType === GAME_TYPES.OTHELLO) {
         const size = p.size === 6 ? 6 : 8;
-        const myColor = p.blackPlayerId === action.myId ? 'B' : 'W';
         const othelloSettings = p.settings || state.settings.othello || { ...DEFAULT_SETTINGS.othello };
         return {
           ...base,
@@ -818,7 +905,7 @@ export function gameReducer(state, action) {
             size,
             board: p.board || createInitialOthelloBoard(size),
             turn: p.turn || 'B',
-            myColor,
+            myColor: sideOf(action.myId, { B: p.blackPlayerId, W: p.whitePlayerId }),
             blackPlayerId: p.blackPlayerId,
             whitePlayerId: p.whitePlayerId,
             counts: p.counts || { B: 2, W: 2, empty: size * size - 4 },
@@ -904,12 +991,13 @@ export function gameReducer(state, action) {
       if (p.gameType === GAME_TYPES.POOL) {
         return { ...base, screen: GAME_TYPES.POOL, pool: { packet: null, syncToken: state.pool.syncToken + 1 } };
       }
+      if (p.gameType === GAME_TYPES.LUDO) return { ...base, screen: GAME_TYPES.LUDO, ludo: freshPackets(state.ludo) };
+      if (p.gameType === GAME_TYPES.UNO) return { ...base, screen: GAME_TYPES.UNO, uno: freshPackets(state.uno) };
       return base;
     }
 
     case 'ROOM_STATE_SYNC': {
       const snap = action.payload;
-      const myData = snap.players?.[action.myId];
       const restoredReconnecting = {};
       for (const [pid, info] of Object.entries(snap.reconnectingPlayers || {})) {
         restoredReconnecting[pid] = {
@@ -922,9 +1010,10 @@ export function gameReducer(state, action) {
         ...state,
         connStatus: 'connected',
         roomId: snap.roomId,
-        hostId: snap.hostId,
-        players: snap.players || {},
-        roomRole: myData?.role || null,
+        ...membersFrom(state, snap, action.myId),
+        choice: choiceFrom(snap.choice),
+        notice: '',
+        chatMsgs: snap.joined ? [] : state.chatMsgs,
         settings: snap.settings || state.settings,
         readyStatus: snap.readyStatus || {},
         timerInfo: snap.turnTimer || null,
@@ -936,8 +1025,6 @@ export function gameReducer(state, action) {
         countdownInfo: null,
         modal: null,
         reviewingBoard: false,
-        rematchStatus: null,
-        lobbyStatus: null,
       };
 
       if (snap.status === 'waiting') {
@@ -956,7 +1043,7 @@ export function gameReducer(state, action) {
             ...initialCaroState(),
             board: gs.board,
             turn: gs.turn,
-            symbol: gs.xPlayerId === action.myId ? 'X' : 'O',
+            symbol: sideOf(action.myId, { X: gs.xPlayerId, O: gs.oPlayerId }),
             xPlayerId: gs.xPlayerId,
             oPlayerId: gs.oPlayerId,
             lastMove: gs.lastMove,
@@ -971,7 +1058,7 @@ export function gameReducer(state, action) {
             size,
             board: gs.board || createInitialOthelloBoard(size),
             turn: gs.turn,
-            myColor: gs.blackPlayerId === action.myId ? 'B' : 'W',
+            myColor: sideOf(action.myId, { B: gs.blackPlayerId, W: gs.whitePlayerId }),
             blackPlayerId: gs.blackPlayerId,
             whitePlayerId: gs.whitePlayerId,
             counts: gs.counts || { B: 2, W: 2, empty: size * size - 4 },
@@ -1046,22 +1133,14 @@ export function gameReducer(state, action) {
           next.soccer = soccerFromPayload(state.soccer, gs);
         } else if (gs && snap.selectedGame === GAME_TYPES.POOL) {
           next.pool = { packet: gs, syncToken: state.pool.syncToken + 1 };
+        } else if (gs && snap.selectedGame === GAME_TYPES.UNO) {
+          next.uno = freshPackets(state.uno, gs);
+        } else if (gs && snap.selectedGame === GAME_TYPES.LUDO) {
+          next.ludo = freshPackets(state.ludo, gs);
         }
 
         if (snap.status === 'finished' && snap.finishedInfo) {
           const fi = snap.finishedInfo;
-          const myCaroSymbol =
-            snap.selectedGame === GAME_TYPES.CARO && gs
-              ? gs.xPlayerId === action.myId
-                ? 'X'
-                : 'O'
-              : null;
-          const myOthelloColor =
-            snap.selectedGame === GAME_TYPES.OTHELLO && gs
-              ? gs.blackPlayerId === action.myId
-                ? 'B'
-                : 'W'
-              : null;
           next.modal = buildResultModal({
             gameType: snap.selectedGame,
             reason: fi.reason,
@@ -1070,26 +1149,13 @@ export function gameReducer(state, action) {
             winnerName: fi.winnerName,
             winner: fi.winner,
             myId: action.myId,
-            myCaroSymbol,
-            myOthelloColor,
+            myCaroSymbol: next.caro.symbol,
+            myOthelloColor: next.othello.myColor,
+            spectating: !snap.players?.[action.myId],
             stats: fi.stats || null,
             teamMap: fi.teamMap,
             scores: fi.scores,
           });
-          next.rematchStatus = buildVoteStatus(
-            fi.rematchRequests,
-            snap.players,
-            action.myId,
-            (n) => `${n} muốn chơi ván nữa`,
-            () => 'Đang đợi người chơi khác đồng ý chơi lại'
-          );
-          next.lobbyStatus = buildVoteStatus(
-            fi.lobbyRequests,
-            snap.players,
-            action.myId,
-            (n) => `${n} muốn về Sảnh chọn game khác`,
-            () => 'Đang đợi người chơi khác đồng ý về Sảnh'
-          );
         }
       }
       return next;
@@ -1521,6 +1587,12 @@ export function gameReducer(state, action) {
         pool: { ...state.pool, packet: action.payload },
       };
 
+    case 'UNO_PACKET':
+      return { ...state, players: action.payload.players || state.players, uno: addPacket(state.uno, action.payload) };
+
+    case 'LUDO_PACKET':
+      return { ...state, players: action.payload.players || state.players, ludo: addPacket(state.ludo, action.payload) };
+
     // ── Shared / Modals / Chat / Reactions ─────────────────────
     case 'UPDATE_PLAYERS':
       return { ...state, players: action.players || state.players };
@@ -1530,12 +1602,6 @@ export function gameReducer(state, action) {
 
     case 'TOGGLE_REVIEW_BOARD':
       return { ...state, reviewingBoard: !state.reviewingBoard };
-
-    case 'REMATCH_UPDATE':
-      return { ...state, rematchStatus: action.payload };
-
-    case 'LOBBY_UPDATE':
-      return { ...state, lobbyStatus: action.payload };
 
     case 'CHAT_APPEND':
       return { ...state, chatMsgs: [...state.chatMsgs.slice(-100), action.msg] };

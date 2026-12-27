@@ -1,0 +1,590 @@
+.table {
+  position: relative;
+  width: 100%;
+  height: var(--fit-h, 520px);
+  display: grid;
+  grid-template:
+    'tl tr' 1fr
+    'board board' auto
+    'bl br' 1fr
+    'bar bar' auto / minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  overflow: hidden;
+  border-radius: 24px;
+  background: radial-gradient(ellipse 80% 65% at 50% 45%, #27435a 0%, #111b30 75%, #0d1424 100%);
+  border: 2px solid #26395a;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.table[data-wide] {
+  grid-template:
+    'tl board tr' auto
+    '. board bar' 1fr
+    'bl board br' auto / minmax(0, 1fr) auto minmax(0, 1fr);
+  padding: 8px;
+  column-gap: 12px;
+}
+
+.waiting {
+  grid-area: board;
+  justify-self: center;
+  color: var(--text-secondary);
+}
+
+/* ── People ────────────────────────────── */
+.panel {
+  position: relative;
+  min-width: 0;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 8px;
+  border-radius: 16px;
+  background: rgba(8, 11, 20, 0.4);
+  border: 1.5px solid transparent;
+}
+
+.panel[data-turn] {
+  background: color-mix(in srgb, var(--seat) 22%, rgba(8, 11, 20, 0.6));
+  border-color: var(--seat);
+}
+
+.panel[data-gone] {
+  opacity: 0.5;
+}
+
+.panel_tl {
+  grid-area: tl;
+  align-self: end;
+}
+
+.panel_tr {
+  grid-area: tr;
+  align-self: end;
+}
+
+.panel_bl {
+  grid-area: bl;
+  align-self: start;
+}
+
+.panel_br {
+  grid-area: br;
+  align-self: start;
+}
+
+.ring {
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 3px;
+  border-radius: 50%;
+  background: var(--seat);
+}
+
+.face {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.about {
+  flex: 1 1 0;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
+  container-type: inline-size;
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.82rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.state {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 14px;
+  font-size: 0.7rem;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.state em {
+  font-style: normal;
+  font-weight: 700;
+  color: var(--amber-soft);
+}
+
+.table:not([data-wide]) .panel {
+  gap: 7px;
+  padding: 0 5px;
+}
+
+.table:not([data-wide]) .state {
+  gap: 3px;
+}
+
+/* Little room: the colour of the name says which side */
+
+
+.pips {
+  display: flex;
+  gap: 3px;
+}
+
+.pips i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid var(--seat);
+}
+
+.pips i[data-at='out'] {
+  background: linear-gradient(90deg, var(--seat) 50%, transparent 50%);
+}
+
+.pips i[data-at='home'] {
+  background: var(--seat);
+  box-shadow: 0 0 6px var(--seat);
+}
+
+.skillIcon {
+  font-size: 0.8rem;
+}
+
+@container (max-width: 160px) {
+  .state b {
+    display: none;
+  }
+}
+
+/* Four horses and two skills beside a face, on the smallest screens */
+@container (max-width: 92px) {
+  .table .state {
+    gap: 2px;
+    font-size: 0.62rem;
+  }
+
+  .pips {
+    gap: 1px;
+  }
+
+  .pips i {
+    width: 7px;
+    height: 7px;
+    border-width: 1px;
+  }
+
+  .skillIcon {
+    font-size: 0.6rem;
+  }
+}
+
+/* ── Board ─────────────────────────────── */
+.boardBox {
+  position: relative;
+  grid-area: board;
+  justify-self: center;
+  width: var(--board);
+  height: var(--board);
+  margin-top: calc(var(--board) * 0.06); /* Ears and shields of the top row */
+  filter: drop-shadow(0 12px 22px rgba(0, 0, 0, 0.5));
+}
+
+.board {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.horse {
+  position: absolute;
+  width: calc(var(--board) / 15 * 1.12);
+  height: calc(var(--board) / 15 * 1.4);
+  margin-left: calc(var(--board) / 15 * -0.56);
+  margin-top: calc(var(--board) / 15 * -1.4);
+  padding: 0;
+  background: none;
+  pointer-events: none;
+}
+
+.horseBody {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.4));
+}
+
+.horseBody svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.horse[data-movable] {
+  pointer-events: auto;
+}
+
+/* A bigger area for the thumb than the horse itself */
+.horse[data-movable]::before {
+  content: '';
+  position: absolute;
+  inset: -22%;
+  border-radius: 50%;
+}
+
+.horse[data-movable] .horseBody {
+  animation: ready 460ms ease-in-out infinite alternate;
+  filter: drop-shadow(0 0 5px #fff) drop-shadow(0 0 3px #ffd84a);
+}
+
+.horse[data-movable] b {
+  position: absolute;
+  right: -28%;
+  top: -14%;
+  min-width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: #ffd84a;
+  color: #1b1320;
+  font-size: 0.68rem;
+  font-weight: 900;
+}
+
+@keyframes ready {
+  to {
+    transform: translateY(-14%);
+  }
+}
+
+.shield {
+  position: absolute;
+  inset: -14% -24% -10%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.75), rgba(90, 200, 255, 0.22) 45%, rgba(90, 200, 255, 0.5));
+  border: 1.5px solid #bfeaff;
+  animation: glint 1.4s ease-in-out infinite alternate;
+}
+
+@keyframes glint {
+  to {
+    opacity: 0.6;
+  }
+}
+
+.target {
+  position: absolute;
+  width: calc(var(--board) / 15);
+  height: calc(var(--board) / 15);
+  border-radius: 28%;
+  border: 3px solid #ffd84a;
+  box-shadow: 0 0 10px #ffd84a;
+  z-index: 8;
+  animation: glint 460ms ease-in-out infinite alternate;
+}
+
+.target[data-kick] {
+  border-color: #ff4438;
+  box-shadow: 0 0 12px #ff4438;
+}
+
+/* ── Die ───────────────────────────────── */
+.die {
+  position: absolute;
+  width: var(--die);
+  height: var(--die);
+  margin: calc(var(--die) / -2);
+  padding: 0;
+  background: none;
+  perspective: calc(var(--die) * 5);
+  z-index: 60;
+  filter: drop-shadow(0 4px 4px rgba(0, 0, 0, 0.4));
+}
+
+.die:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+.die[data-hot]::after {
+  content: '';
+  position: absolute;
+  inset: -20%;
+  border-radius: 34%;
+  border: 3px solid #ffd84a;
+  animation: glint 460ms ease-in-out infinite alternate;
+}
+
+.cube {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+}
+
+.dieFace {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+  place-items: center;
+  padding: 11%;
+  border-radius: 20%;
+  background: linear-gradient(145deg, #ffffff, #dcd9cf);
+  box-shadow: inset 0 0 0 1px rgba(60, 40, 20, 0.35);
+  backface-visibility: hidden;
+}
+
+.dieFace i {
+  width: 72%;
+  height: 72%;
+  border-radius: 50%;
+  background: #1d2438;
+}
+
+.dieFace i[data-red] {
+  background: #d9321f;
+}
+
+/* ── What I can do ─────────────────────── */
+.bar {
+  grid-area: bar;
+  position: relative;
+  min-width: 0;
+  height: 92px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 5px;
+  z-index: 70;
+}
+
+.hint {
+  min-height: 1.3em;
+  text-align: center;
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-secondary);
+}
+
+.hint[data-mine] {
+  color: #ffd84a;
+  font-weight: 800;
+}
+
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+}
+
+.tools button:not([aria-label]) {
+  min-width: 0;
+  min-height: 46px;
+  padding: 4px 8px;
+  border-radius: 14px;
+  font-size: 0.82rem;
+  font-weight: 800;
+  line-height: 1.2;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.4);
+}
+
+.tools span button {
+  box-shadow: none !important;
+}
+
+.tools .rollBtn {
+  flex: 1 0 auto;
+  white-space: nowrap;
+  background: #ffd84a;
+  color: #1b1320;
+  font-size: 1rem;
+}
+
+.tools .moveBtn,
+.tools .skillBtn {
+  color: #fff;
+}
+
+.tools .moveBtn {
+  flex: 1 1 0;
+  background: #1f7a4c;
+  overflow-wrap: anywhere;
+}
+
+.tools .moveBtn[data-kick] {
+  background: #d9321f;
+}
+
+.moveBtn b {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-right: 5px;
+  border-radius: 9px;
+  background: #ffd84a;
+  color: #1b1320;
+  font-size: 0.72rem;
+}
+
+.tools button.skillBtn:not([aria-label]) {
+  flex: 0 1 auto;
+  padding: 4px 6px;
+  background: #6d35d9;
+  font-size: 0.68rem;
+  white-space: nowrap;
+}
+
+.skillBtn i {
+  display: block;
+  font-style: normal;
+  font-size: 0.98rem;
+}
+
+.skillBtn[aria-pressed='true'] {
+  outline: 2px solid #ffd84a;
+}
+
+.ask {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% - 34px);
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  max-width: 100%;
+  width: max-content;
+  padding: 8px;
+  border-radius: 14px;
+  background: rgba(10, 14, 26, 0.97);
+  border: 1px solid #ffd84a;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.ask button {
+  width: 40px;
+  height: 42px;
+  border-radius: 10px;
+  background: #ffd84a;
+  color: #1b1320;
+  font-size: 1.05rem;
+  font-weight: 900;
+}
+
+/* ── Wide ──────────────────────────────── */
+.table[data-wide] .panel {
+  height: 60px;
+  gap: 6px;
+  padding: 0 4px;
+}
+
+.table[data-wide] .panel_tl,
+.table[data-wide] .panel_tr {
+  align-self: start;
+}
+
+.table[data-wide] .ring {
+  width: 40px;
+  height: 40px;
+}
+
+.table[data-wide] .face {
+  font-size: 1.25rem;
+}
+
+.table[data-wide] .bar {
+  height: auto;
+  align-self: center;
+}
+
+.table[data-wide] .tools {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.table[data-wide] .rollBtn,
+.table[data-wide] .moveBtn {
+  flex: 1 1 100%;
+}
+
+.table[data-wide] .skillBtn {
+  flex: 1 1 70px;
+}
+
+.table[data-low] .panel {
+  height: 44px;
+  gap: 7px;
+  padding: 0 5px;
+}
+
+.table[data-low] .ring {
+  width: 32px;
+  height: 32px;
+}
+
+.table[data-low] .face {
+  font-size: 0.9rem;
+}
+
+.table[data-low] .tools {
+  gap: 4px;
+  min-height: 0;
+}
+
+.table[data-low] .tools button:not([aria-label]) {
+  min-height: 38px;
+  font-size: 0.76rem;
+}
+
+.table[data-low] .tools button.skillBtn:not([aria-label]) {
+  flex: 1 1 36px;
+  font-size: 0;
+}
+
+.table[data-low] .skillBtn i {
+  font-size: 1.1rem;
+}
+
+.table[data-low] .moveBtn {
+  flex: 1 1 45%;
+}
+
+.table[data-low] .hint {
+  font-size: 0.75rem;
+}
+
+.table[data-low] .ask button {
+  width: 34px;
+  height: 36px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .table * {
+    animation: none !important;
+  }
+}

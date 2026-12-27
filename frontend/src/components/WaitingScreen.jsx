@@ -28,7 +28,7 @@ async function copyTextSafe(text) {
   }
 }
 
-export default function WaitingScreen({ myName, myAvatar, roomId, onCancel }) {
+export default function WaitingScreen({ myName, myAvatar, roomId, notice, onCancel }) {
   const [copiedType, setCopiedType] = useState(null); // 'id' | 'link' | null
   const [qrSvg, setQrSvg] = useState('');
   const [showQr, setShowQr] = useState(false);
@@ -81,6 +81,12 @@ export default function WaitingScreen({ myName, myAvatar, roomId, onCancel }) {
           <span className={styles.pulseDot} aria-hidden="true" />
           <span>Đang chờ bạn bè tham gia (2–4 người)</span>
         </div>
+
+        {notice && (
+          <p className={styles.notice} role="status">
+            {notice}
+          </p>
+        )}
 
         <div className={styles.hostBadge}>
           <span className={styles.avatar} style={{ background: av.color }} aria-hidden="true">

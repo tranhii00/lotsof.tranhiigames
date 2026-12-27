@@ -421,8 +421,6 @@ export async function initBombArena(ctx, room) {
     lastWinnerId: null,
     lastWinnerName: '',
     lastReason: null,
-    rematchRequests: {},
-    lobbyRequests: {},
   };
   ctx.saveRoom(room);
 

@@ -61,8 +61,6 @@ export async function initSentenceScramble(ctx, room) {
     lastWinnerId: null,
     lastReason: null,
     settings,
-    rematchRequests: {},
-    lobbyRequests: {},
     scores: zeroScores(room.players),
     playersState: initPlayerStates(room.players),
   };

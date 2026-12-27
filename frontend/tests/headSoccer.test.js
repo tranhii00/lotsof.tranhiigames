@@ -15,7 +15,6 @@ import {
   setKeys,
   sizeOf,
   stepSoccer,
-  switchTeam,
   unpackSoccer,
   usesBots,
 } from '../shared/soccerRules.js';
@@ -64,26 +63,11 @@ function run(state, seconds, options, onStep = () => {}) {
 const types = (events) => events.map((e) => e.type);
 
 describe('Teams', () => {
-  it('always fills both sides and gives everybody a skill', () => {
-    for (const ids of [['a', 'b'], ['a', 'b', 'c'], ['a', 'b', 'c', 'd']]) {
-      const greedy = Object.fromEntries(ids.map((id) => [id, { team: 'A', skill: 'nope' }]));
-      const picks = normalizePicks(ids, greedy);
-      const a = ids.filter((id) => picks[id].team === 'A').length;
-      expect(a).toBeGreaterThan(0);
-      expect(a).toBeLessThan(ids.length);
-      expect(Math.max(a, ids.length - a)).toBeLessThanOrEqual(2);
-      expect(ids.every((id) => SKILL_IDS.includes(picks[id].skill))).toBe(true);
-    }
-  });
-
-  it('moves to the free seat, or trades places when the other side is full', () => {
-    const three = ['a', 'b', 'c'];
-    const p3 = normalizePicks(three, { a: { team: 'A' }, b: { team: 'B' }, c: { team: 'A' } });
-    expect(switchTeam(three, p3, 'c')).toMatchObject({ a: { team: 'A' }, b: { team: 'B' }, c: { team: 'B' } });
-    expect(switchTeam(three, p3, 'b')).toMatchObject({ b: { team: 'A' } });
-    for (const id of three) expect(normalizePicks(three, switchTeam(three, p3, id))).toEqual(switchTeam(three, p3, id));
-    const duo = switchTeam(['a', 'b'], normalizePicks(['a', 'b']), 'a');
-    expect(duo).toMatchObject({ a: { team: 'B' }, b: { team: 'A' } });
+  it('gives everybody a skill', () => {
+    const ids = ['a', 'b', 'c', 'd'];
+    const picks = normalizePicks(ids, { a: { skill: 'nope' }, b: { skill: 'wall' } });
+    expect(ids.every((id) => SKILL_IDS.includes(picks[id].skill))).toBe(true);
+    expect(picks.b.skill).toBe('wall');
   });
 
   it('adds computer players only when wanted', () => {
@@ -369,12 +353,11 @@ describe('Server', () => {
 
   it('lets everybody change only their own pick', () => {
     const { room } = mockRoom(['a', 'b', 'c']);
-    expect(applySoccerPick(room, 'b', { skill: 'wall' })).toBe(false);
-    expect(applySoccerPick(room, 'c', { skill: 'hack' })).toBe(false);
+    applySoccerPick(room, 'b', { skill: 'wall' });
+    applySoccerPick(room, 'c', { skill: 'hack' });
     const { picks } = room.settings.head_soccer;
     expect(picks.b.skill).toBe('wall');
     expect(SKILL_IDS).toContain(picks.c.skill);
-    expect(applySoccerPick(room, 'a', { switchTeam: true })).toBe(true);
     expect(DEFAULT_SETTINGS.head_soccer.picks).toEqual({});
     expect(sanitizeSettings(GAME_TYPES.HEAD_SOCCER, { targetScore: 7, bots: 'x', picks: { a: 1 } })).toEqual({
       targetScore: 7,

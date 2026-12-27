@@ -46,6 +46,12 @@
   font-weight: 700;
 }
 
+.notice {
+  text-align: center;
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+}
+
 .pulseDot {
   width: 8px;
   height: 8px;

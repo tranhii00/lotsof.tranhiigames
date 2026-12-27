@@ -7,8 +7,8 @@ import {
   KEY_RIGHT,
   KEY_SKILL,
   SOCCER_SKILLS,
-  TEAMS,
 } from '../../shared/soccerRules.js';
+import { TEAMS } from '../../shared/teams.js';
 import { WORLD_H, WORLD_W } from '../canvas/soccerArt';
 import { SoccerScene } from '../canvas/soccerScene';
 import { socket } from '../socket';
@@ -86,8 +86,8 @@ export default function SoccerScreen({
   const latest = useRef({});
   latest.current = { soccer, onSendInput };
 
-  const [touchUi, setTouchUi] = useState(detectTouch);
-  const [isHybrid] = useState(detectHybrid);
+  const [touchUi, setTouchUi] = useState(() => Boolean(socketId) && detectTouch());
+  const [isHybrid] = useState(() => Boolean(socketId) && detectHybrid());
   const [cue, setCue] = useState(null); // 'ready' | 'go' | 'golden' | null
   const [feed, setFeed] = useState([]);
 
@@ -324,7 +324,7 @@ export default function SoccerScreen({
     const onFocusIn = () => {
       if (isUiFocused()) releaseAll();
     };
-    const onFirstTouch = () => setTouchUi(true);
+    const onFirstTouch = () => socketId && setTouchUi(true);
 
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
@@ -340,7 +340,7 @@ export default function SoccerScreen({
       window.removeEventListener('focusin', onFocusIn);
       window.removeEventListener('touchstart', onFirstTouch);
     };
-  }, [syncInput]);
+  }, [socketId, syncInput]);
 
   // ── Touch buttons: every finger holds one key; the run pad follows a sliding thumb ──
   const hold = (bitOf) => {
@@ -514,7 +514,7 @@ export default function SoccerScreen({
                 </button>
               </div>
             </div>
-          ) : (
+          ) : socketId && (
             <div className={styles.bottom} data-below-pitch>
               <button ref={skillRef} type="button" className={styles.skillBar} style={{ '--skill': mySkill?.color }} title={mySkill?.hint} {...hold(() => KEY_SKILL)}>
                 {skillFace}

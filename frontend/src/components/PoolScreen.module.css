@@ -321,6 +321,13 @@
   border-radius: 14px;
 }
 
+/* Spectators keep the same table size, only without a cue to handle */
+.arena[data-watching] .power,
+.arena[data-watching] .spinBtn,
+.arena[data-watching] .wheel {
+  visibility: hidden;
+}
+
 .left {
   grid-area: bar;
   min-height: 0;

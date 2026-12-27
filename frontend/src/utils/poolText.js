@@ -80,7 +80,8 @@ export function describeResult(result, view, me, players) {
   }
 
   if (result.notes.includes('groups')) {
-    return { tone: 'info', title: `Bạn đánh ${GROUP_LABELS[teamGroup(view, view.teams[me])]}`, text: '' };
+    const id = view.teams[me] ? me : result.by; // Spectators have no balls of their own
+    return { tone: 'info', title: `${name(id)} đánh ${GROUP_LABELS[teamGroup(view, view.teams[id])]}`, text: '' };
   }
   if (result.notes.includes('eight_respot')) return { tone: 'info', title: 'Bi 8 được đặt lại', text: '' };
 

@@ -48,6 +48,8 @@ export default function EnglishWordBuilderScreen({
   const isLastSetter = lastLetterPlayerId === socketId;
   const iSubmittedLetter = Boolean(lettersSubmitted[socketId]);
   const oppSubmittedLetter = Boolean(oppPlayer && lettersSubmitted[oppPlayer.id]);
+  const nameOf = (id) =>
+    id === socketId ? 'Bạn' : (id === mePlayer?.id ? mePlayer?.name : oppPlayer?.name) || 'Đối thủ';
 
   // Reset input, picked letter & submission lock on round/phase transition
   useEffect(() => {
@@ -78,7 +80,7 @@ export default function EnglishWordBuilderScreen({
     }
   }, [submitResult]);
 
-  const myScore = scores?.[socketId] || 0;
+  const myScore = scores?.[mePlayer?.id] || 0;
   const oppScore = oppPlayer ? scores?.[oppPlayer.id] || 0 : 0;
   const meAv = sanitizeAvatar(mePlayer?.avatar);
   const oppAv = sanitizeAvatar(oppPlayer?.avatar);
@@ -98,7 +100,7 @@ export default function EnglishWordBuilderScreen({
     phase === 'setting'
       ? isFirstSetter
         ? myPickedLetter || '?'
-        : oppSubmittedLetter
+        : lettersSubmitted[firstLetterPlayerId]
           ? '•'
           : '?'
       : (firstLetter || '?').toUpperCase();
@@ -107,7 +109,7 @@ export default function EnglishWordBuilderScreen({
     phase === 'setting'
       ? isLastSetter
         ? myPickedLetter || '?'
-        : oppSubmittedLetter
+        : lettersSubmitted[lastLetterPlayerId]
           ? '•'
           : '?'
       : (lastLetter || '?').toUpperCase();
@@ -154,7 +156,7 @@ export default function EnglishWordBuilderScreen({
               <span className={styles.avatar} style={{ background: meAv.color }} aria-hidden="true">
                 {meAv.emoji}
               </span>
-              <span className={styles.pName}>{mePlayer?.name || 'Bạn'} (Bạn)</span>
+              <span className={styles.pName}>{mePlayer?.name || 'Bạn'}{socketId ? ' (Bạn)' : ''}</span>
               <span className={`${styles.scoreValMe} tabular-nums`}>
                 {myScore}/{targetScore}
               </span>
@@ -199,7 +201,7 @@ export default function EnglishWordBuilderScreen({
                 {firstTileChar}
               </div>
               <span className={styles.slotRole}>
-                Chữ đầu ({isFirstSetter ? 'Bạn' : 'Đối thủ'})
+                Chữ đầu ({nameOf(firstLetterPlayerId)})
               </span>
             </div>
 
@@ -214,7 +216,7 @@ export default function EnglishWordBuilderScreen({
                 {lastTileChar}
               </div>
               <span className={styles.slotRole}>
-                Chữ cuối ({isLastSetter ? 'Bạn' : 'Đối thủ'})
+                Chữ cuối ({nameOf(lastLetterPlayerId)})
               </span>
             </div>
           </div>
@@ -222,7 +224,11 @@ export default function EnglishWordBuilderScreen({
           {/* PHASE 1: SETTING LETTERS */}
           {phase === 'setting' && (
             <div className={styles.settingArea}>
-              {!iSubmittedLetter ? (
+              {!socketId ? (
+                <div className={styles.waitingBox}>
+                  <span>Hai người đang chọn chữ...</span>
+                </div>
+              ) : !iSubmittedLetter ? (
                 <>
                   <div className={styles.settingPromptRow}>
                     <p className={styles.instruction}>
@@ -263,7 +269,9 @@ export default function EnglishWordBuilderScreen({
                 <div className={`${styles.skipPanel} ${!canOppStillSkip ? styles.skipDanger : ''}`}>
                   <div className={styles.skipHeader}>
                     <span className={styles.skipTitle}>
-                      {hasISkipped
+                      {!socketId
+                        ? `${nameOf(skipState.skippedFirstPlayerId)} đã bỏ qua, người còn lại phải trả lời`
+                        : hasISkipped
                         ? `Bạn đã bỏ qua — chờ ${oppPlayer?.name || 'đối thủ'} trả lời`
                         : canOppStillSkip
                           ? `${oppPlayer?.name || 'Đối thủ'} đã bỏ qua — bạn có 5s đầu để cùng bỏ qua`
@@ -304,7 +312,7 @@ export default function EnglishWordBuilderScreen({
                               ? ` (${roundEndResult.correctWord.toUpperCase()})`
                               : ''
                           }`
-                        : `${oppPlayer?.name || 'Đối thủ'} ghi +1 điểm${
+                        : `${nameOf(roundEndResult.winnerId)} ghi +1 điểm${
                             roundEndResult.correctWord
                               ? ` (${roundEndResult.correctWord.toUpperCase()})`
                               : ''
@@ -332,7 +340,7 @@ export default function EnglishWordBuilderScreen({
                     </span>
                   </div>
 
-                  <form className={styles.wordForm} onSubmit={handleWordSubmit}>
+                  {socketId && <form className={styles.wordForm} onSubmit={handleWordSubmit}>
                     <input
                       ref={wordInputRef}
                       type="text"
@@ -358,7 +366,7 @@ export default function EnglishWordBuilderScreen({
                     >
                       {isSubmitting ? '...' : 'Gửi'}
                     </button>
-                  </form>
+                  </form>}
 
                   {submitResult && submitResult.correct === false && (
                     <div className={styles.errorText} role="alert">
@@ -366,7 +374,7 @@ export default function EnglishWordBuilderScreen({
                     </div>
                   )}
 
-                  <button
+                  {socketId && <button
                     type="button"
                     className={styles.skipBtn}
                     onClick={onSkip}
@@ -379,7 +387,7 @@ export default function EnglishWordBuilderScreen({
                           ? `Cùng bỏ qua để hòa vòng (${Math.max(1, skipSecs - 10)}s)`
                           : 'Đã hết 5s đầu — bắt buộc phải nhập từ'
                         : 'Bỏ qua vòng này'}
-                  </button>
+                  </button>}
                 </>
               )}
             </div>

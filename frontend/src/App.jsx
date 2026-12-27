@@ -1,6 +1,7 @@
-import { Suspense, lazy, useEffect } from 'react';
+import { Fragment, Suspense, lazy, useEffect, useMemo } from 'react';
 import { GAME_TYPES } from './constants';
 import { useGameSocket } from './hooks/useGameSocket';
+import { RoomContext } from './state/RoomContext';
 import ConnectionBanner from './components/ConnectionBanner';
 import AudioControl from './components/AudioControl';
 import MenuScreen from './components/MenuScreen';
@@ -26,6 +27,10 @@ const loadSoccer = () => import('./components/SoccerScreen');
 const SoccerScreen = lazy(loadSoccer);
 const loadPool = () => import('./components/PoolScreen');
 const PoolScreen = lazy(loadPool);
+const loadUno = () => import('./components/UnoScreen');
+const UnoScreen = lazy(loadUno);
+const loadLudo = () => import('./components/LudoScreen');
+const LudoScreen = lazy(loadLudo);
 
 export default function App() {
   const {
@@ -58,14 +63,19 @@ export default function App() {
     bomb,
     soccer,
     pool,
+    uno,
+    ludo,
     chatMsgs,
     modal,
     reviewingBoard,
-    rematchStatus,
-    lobbyStatus,
+    choice,
+    notice,
+    teams,
+    room,
     reconnectingPlayers,
     actions,
   } = useGameSocket();
+  const roomValue = useMemo(() => ({ ...room, actions }), [room, actions]);
 
   // AudioControl lives in GameShell header on Lobby/Rules/Games, and floats cleanly top-right on Menu/Waiting
   const showFloatingAudio = screen === 'menu' || screen === 'waiting';
@@ -76,9 +86,12 @@ export default function App() {
     if (rulesGameType === GAME_TYPES.BOMB_ARENA) loadBombArena().catch(() => {});
     if (rulesGameType === GAME_TYPES.HEAD_SOCCER) loadSoccer().catch(() => {});
     if (rulesGameType === GAME_TYPES.POOL) loadPool().catch(() => {});
+    if (rulesGameType === GAME_TYPES.UNO) loadUno().catch(() => {});
+    if (rulesGameType === GAME_TYPES.LUDO) loadLudo().catch(() => {});
   }, [rulesGameType]);
 
   return (
+    <RoomContext.Provider value={roomValue}>
     <div className={styles.appContainer}>
       <ConnectionBanner status={connStatus} reconnectingPlayers={reconnectingPlayers} />
 
@@ -118,6 +131,7 @@ export default function App() {
           myName={mePlayer?.name || myName}
           myAvatar={mePlayer?.avatar || myAvatar}
           roomId={roomId}
+          notice={notice}
           onCancel={actions.cancelWait}
         />
       )}
@@ -142,6 +156,7 @@ export default function App() {
           roomId={roomId}
           gameType={rulesGameType}
           readyStatus={readyStatus}
+          teams={teams}
           settings={settings}
           players={players}
           playersList={playersList}
@@ -152,12 +167,14 @@ export default function App() {
           onToggleReady={actions.toggleReady}
           onUpdateSettings={actions.updateSettings}
           onPickSoccer={actions.pickSoccer}
+          onPickTeam={actions.pickTeam}
           onBackToLobby={actions.cancelGameSelect}
           onChat={actions.sendChat}
           onLeave={actions.leaveRoom}
         />
       )}
 
+      <Fragment key={room.spectating ? 'watching' : 'playing'}>
       {screen === 'caro' && (
         <GameScreen
           roomId={roomId}
@@ -343,6 +360,46 @@ export default function App() {
         </Suspense>
       )}
 
+      {screen === 'uno' && (
+        <Suspense fallback={<div className={styles.loading3d}>Đang chia bài...</div>}>
+          <UnoScreen
+            roomId={roomId}
+            uno={uno}
+            players={players}
+            playersList={playersList}
+            mePlayer={mePlayer}
+            oppPlayer={oppPlayer}
+            socketId={socketId}
+            chatMsgs={chatMsgs}
+            onAction={actions.playUno}
+            onChat={actions.sendChat}
+            onForfeit={actions.forfeitGame}
+            onLeave={actions.leaveRoom}
+          />
+        </Suspense>
+      )}
+
+      {screen === 'ludo' && (
+        <Suspense fallback={<div className={styles.loading3d}>Đang bày bàn cờ...</div>}>
+          <LudoScreen
+            roomId={roomId}
+            ludo={ludo}
+            players={players}
+            playersList={playersList}
+            mePlayer={mePlayer}
+            oppPlayer={oppPlayer}
+            socketId={socketId}
+            chatMsgs={chatMsgs}
+            onAction={actions.playLudo}
+            onChat={actions.sendChat}
+            onForfeit={actions.forfeitGame}
+            onLeave={actions.leaveRoom}
+          />
+        </Suspense>
+      )}
+
+      </Fragment>
+
       {modal && (
         <Modal
           title={modal.title}
@@ -354,10 +411,9 @@ export default function App() {
           reviewingBoard={reviewingBoard}
           playersList={playersList}
           socketId={socketId}
-          meScore={mePlayer?.score || 0}
-          oppScore={oppPlayer?.score || 0}
-          rematchStatus={rematchStatus}
-          lobbyStatus={lobbyStatus}
+          rejoinId={modal.rejoinId}
+          choice={choice}
+          onRejoin={actions.rejoinRoom}
           onRematch={actions.requestRematch}
           onBackToLobby={actions.requestLobby}
           onLeaveRoom={actions.leaveRoom}
@@ -365,5 +421,6 @@ export default function App() {
         />
       )}
     </div>
+    </RoomContext.Provider>
   );
 }

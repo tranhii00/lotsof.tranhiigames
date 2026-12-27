@@ -73,8 +73,6 @@ export async function initOthello(ctx, room) {
     lastReason: null,
     lastStats: null,
     settings,
-    rematchRequests: {},
-    lobbyRequests: {},
   };
   ctx.saveRoom(room);
 

@@ -11,6 +11,7 @@ import {
   buildWallRects,
   moveTankStep,
   resolveCircleWallCollisions,
+  shotComesBack,
   traceBounceRay,
 } from '../../shared/tankGeometry.js';
 import { socket } from '../socket';
@@ -205,8 +206,8 @@ export default function RicochetTanksScreen({
   // Low-frequency HUD snapshot (updated only when HP/alive/buff/zone seconds change)
   const [hudTanks, setHudTanks] = useState({});
   const [zoneSecLeft, setZoneSecLeft] = useState(Math.round(TANK_CONFIG.ZONE_DELAY_MS / 1000));
-  const [touchUiVisible, setTouchUiVisible] = useState(detectTouch);
-  const [isHybrid] = useState(detectHybrid);
+  const [touchUiVisible, setTouchUiVisible] = useState(() => Boolean(socketId) && detectTouch());
+  const [isHybrid] = useState(() => Boolean(socketId) && detectHybrid());
   const [firePressed, setFirePressed] = useState({ left: false, right: false });
   const [landscapeBox, setLandscapeBox] = useState(null); // { width, height, wingW, gap } | null
   const manualTouchToggleRef = useRef(false);
@@ -214,11 +215,11 @@ export default function RicochetTanksScreen({
   // A finger on the screen is the only sure sign that someone needs the gamepad
   useEffect(() => {
     const onFirstTouch = () => {
-      if (!manualTouchToggleRef.current) setTouchUiVisible(true);
+      if (socketId && !manualTouchToggleRef.current) setTouchUiVisible(true);
     };
     window.addEventListener('touchstart', onFirstTouch, { once: true, passive: true });
     return () => window.removeEventListener('touchstart', onFirstTouch);
-  }, []);
+  }, [socketId]);
 
   // The arena gets whatever height the score bar and controls leave free, so nothing scrolls
   useEffect(() => {
@@ -1149,12 +1150,14 @@ export default function RicochetTanksScreen({
             }
             ctx.setLineDash(hasLaser ? [8, 4] : [6, 7]);
             ctx.lineWidth = hasLaser ? 2 : 1.5;
-            ctx.strokeStyle = hasLaser ? 'rgba(192, 132, 252, 0.6)' : 'rgba(34, 211, 238, 0.34)';
+            const suicidal = !hasLaser && !myServer.shield && shotComesBack(myRender.x, myRender.y, myRender.aim, live.wallRects);
+            const guide = suicidal ? 'rgba(251, 80, 100, 0.95)' : 'rgba(34, 211, 238, 0.34)';
+            ctx.strokeStyle = hasLaser ? 'rgba(192, 132, 252, 0.6)' : guide;
             ctx.stroke();
 
             if (rayPts.length >= 3) {
               ctx.setLineDash([]);
-              ctx.fillStyle = hasLaser ? '#c084fc' : 'rgba(34, 211, 238, 0.65)';
+              ctx.fillStyle = hasLaser ? '#c084fc' : suicidal ? guide : 'rgba(34, 211, 238, 0.65)';
               ctx.beginPath();
               ctx.arc(rayPts[1].x, rayPts[1].y, 3.2, 0, Math.PI * 2);
               ctx.fill();
@@ -1591,7 +1594,7 @@ export default function RicochetTanksScreen({
   const myHudTank = hudTanks[socketId];
   const isMeDead = Boolean(myHudTank && !myHudTank.alive) || Boolean(tank.eliminated?.[socketId]);
   const isTeamMode = Boolean(tank.teamMap);
-  const canShoot = !isMeDead && tank.phase === 'fighting';
+  const canShoot = Boolean(socketId) && !isMeDead && tank.phase === 'fighting';
 
   // The SHOT button switches off under the finger when the tank blows up, so its release may never arrive
   useEffect(() => {
@@ -1841,7 +1844,7 @@ export default function RicochetTanksScreen({
         </div>
 
         {/* PC Key Hint */}
-        {!touchUiVisible && (
+        {!touchUiVisible && socketId && (
           <div className={styles.controlsHint}>
             <span>
               <strong>WASD / Mũi tên</strong>: Di chuyển

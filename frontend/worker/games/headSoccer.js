@@ -1,15 +1,14 @@
 import { AVATARS, DEFAULT_SETTINGS, EVENTS, GAME_TYPES, SOCCER_CONFIG, TEAM_LABELS } from '../../shared/protocol.js';
 import {
   SKILL_IDS,
-  TEAMS,
   createSoccerState,
   normalizePicks,
   packSoccer,
   setKeys,
   stepSoccer,
-  switchTeam,
   usesBots,
 } from '../../shared/soccerRules.js';
+import { TEAMS, balanceTeams } from '../../shared/teams.js';
 import { botKeys } from '../../shared/soccerBot.js';
 import { validateSoccerInput } from '../validators.js';
 
@@ -24,7 +23,7 @@ function seatOrder(room) {
 
 const settingsOf = (room) => ({ ...DEFAULT_SETTINGS.head_soccer, ...(room.settings?.[GAME_TYPES.HEAD_SOCCER] || {}) });
 
-// ── Teams and skills (rules screen) ─────────────────────────────
+// ── Skills (rules screen) ─────────────────────────────
 
 /** Settings with complete picks for exactly the people in the room. */
 export function refreshSoccerPicks(room) {
@@ -34,24 +33,19 @@ export function refreshSoccerPicks(room) {
   return settings;
 }
 
-/** Returns true when the teams changed, so everybody has to confirm again. */
 export function applySoccerPick(room, clientId, payload) {
   const settings = refreshSoccerPicks(room);
-  if (payload?.switchTeam === true) {
-    settings.picks = switchTeam(seatOrder(room), settings.picks, clientId);
-    return true;
-  }
   if (SKILL_IDS.includes(payload?.skill)) settings.picks[clientId].skill = payload.skill;
-  return false;
 }
 
 /** People first, then computer players until both teams are complete. */
 export function buildRoster(room, settings, rng = Math.random) {
   const ids = seatOrder(room);
   const picks = normalizePicks(ids, settings.picks);
+  const teams = balanceTeams(ids, room.teams);
   const roster = ids.map((id) => ({
     id,
-    team: picks[id].team,
+    team: teams[id],
     skill: picks[id].skill,
     name: room.players[id].name,
     avatar: room.players[id].avatar?.id || AVATARS[0].id,
@@ -117,8 +111,6 @@ export async function initHeadSoccer(ctx, room) {
     lastWinnerTeam: null,
     lastWinnerName: '',
     lastReason: null,
-    rematchRequests: {},
-    lobbyRequests: {},
   };
   ctx.saveRoom(room);
 

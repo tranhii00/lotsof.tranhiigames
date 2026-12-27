@@ -101,46 +101,6 @@
   line-height: 1.4;
 }
 
-.statsDivider {
-  width: 100%;
-  height: 1px;
-  background: var(--border);
-}
-
-.sessionBar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  padding: 10px 14px;
-}
-
-.sessionLabel {
-  font-size: 0.82rem;
-  font-weight: 700;
-  color: var(--muted);
-}
-
-.sessionScore {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-family: var(--font-mono);
-  font-size: 1.15rem;
-}
-
-.mePts {
-  color: var(--cyan);
-}
-
-.oppPts {
-  color: var(--rose);
-}
-
-.sep {
-  color: var(--muted);
-}
-
 .multiBoard {
   width: 100%;
   padding: 10px 12px;
@@ -197,41 +157,84 @@
   white-space: nowrap;
 }
 
-.multiBoardPts {
+.vote {
   margin-left: auto;
+  flex-shrink: 0;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.voteDone {
+  color: var(--text);
+}
+
+.multiBoardPts {
+  min-width: 18px;
+  text-align: right;
   font-family: var(--font-mono);
   font-size: 0.96rem;
   font-weight: 900;
 }
 
-.noticeStack {
+.clock {
+  position: relative;
+  width: 100%;
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-}
-
-.statusNotice {
-  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-  padding: 5px 13px;
-  border-radius: var(--r-pill);
-  background: rgba(34, 211, 238, 0.1);
-  border: 1px solid rgba(34, 211, 238, 0.28);
-  color: var(--cyan);
-  font-size: 0.8rem;
+  gap: 10px;
+  padding: 4px 4px 9px;
+  color: var(--text-secondary);
+}
+
+.clock strong {
+  min-width: 1ch;
+  font-family: var(--font-mono);
+  font-size: 1.7rem;
+  line-height: 1;
+  color: var(--text);
+}
+
+.clockText {
+  font-size: 0.82rem;
   font-weight: 700;
 }
 
-.statusDot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
+.clockTrack {
+  position: absolute;
+  inset: auto 0 0;
+  height: 4px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.clockTrack span {
+  display: block;
+  height: 100%;
   background: var(--cyan);
-  box-shadow: 0 0 8px var(--cyan);
-  flex-shrink: 0;
+  transform-origin: left;
+  transition: transform 100ms linear;
+}
+
+.clockHot,
+.clockHot strong {
+  color: var(--rose);
+}
+
+.clockHot .clockTrack span {
+  background: var(--rose);
+}
+
+.chosen {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.seatNote {
+  font-size: 0.84rem;
+  color: var(--text-secondary);
 }
 
 .actions {
@@ -342,15 +345,11 @@
   white-space: nowrap;
 }
 
-.reviewInviteNote {
-  font-size: 0.76rem;
-  font-weight: 700;
-  color: var(--cyan);
-  background: var(--cyan-dim);
-  border: 1px solid var(--cyan-ring);
-  padding: 3px 9px;
-  border-radius: var(--r-pill);
-  white-space: nowrap;
+.reviewClock {
+  font-family: var(--font-mono);
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--amber-soft);
 }
 
 .reviewActions {

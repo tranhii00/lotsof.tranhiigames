@@ -72,6 +72,15 @@ export default {
       );
     }
 
+    // Which of the rooms this player visited are still open
+    if (url.pathname === '/api/rooms/status') {
+      const ids = (url.searchParams.get('ids') || '').toUpperCase().split(',').filter((id) => /^[A-Z0-9]{6}$/.test(id));
+      const found = await Promise.all(
+        ids.slice(0, 6).map(async (id) => [id, await env.GAME_ROOMS.getByName(id).describe()])
+      );
+      return jsonWithCors(request, { rooms: Object.fromEntries(found) });
+    }
+
     if (url.pathname.startsWith('/ws/')) {
       const roomId = url.pathname.slice(4).trim().toUpperCase();
       if (!/^[A-Z0-9]{6}$/.test(roomId)) {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { advanceBulletSwept, buildWallRects, traceBounceRay } from '../shared/tankGeometry.js';
+import { advanceBulletSwept, buildWallRects, distToSegmentSq, shotComesBack, traceBounceRay } from '../shared/tankGeometry.js';
 import {
   eliminateTankPlayer,
   fireTankWeapon,
@@ -46,24 +46,62 @@ const makeRuntime = (tanks, maze = openMaze()) => ({
 describe('Shooting next to a wall', () => {
   const touching = TANK_CONFIG.WALL_HALF + TANK_CONFIG.TANK_RADIUS;
 
-  it('never swallows the shell or blows up the shooter, whatever the angle', () => {
+  it('never swallows the shell: it flies on, or it comes straight back and hits the shooter', () => {
     for (const y of [touching, touching + 5, 32]) {
       for (let deg = 0; deg < 360; deg += 3) {
         const rt = makeRuntime([makeTank('me', 400, y), makeTank('foe', 40, 540)]);
         fireTankWeapon(rt, 'me', (deg * Math.PI) / 180, 1);
         for (let i = 1; i <= 4; i++) stepTankRuntime(rt, 1 + i * TICK, TICK / 1000);
-        expect(rt.bullets.length, `shell lost at ${deg}°, y=${y}`).toBe(1);
-        expect(rt.tanks.me.alive, `shooter died at ${deg}°, y=${y}`).toBe(true);
+        // 270° points straight at the wall. Shots that slide along it leave the shooter alone
+        const steep = Math.abs(deg - 270) <= 24;
+        const flat = Math.abs(deg - 270) >= 48;
+        if (steep) expect(rt.tanks.me.alive, `shell went through its owner at ${deg}°, y=${y}`).toBe(false);
+        if (flat) expect(rt.tanks.me.alive, `shooter died at ${deg}°, y=${y}`).toBe(true);
+        expect(rt.bullets.length, `shell lost at ${deg}°, y=${y}`).toBe(rt.tanks.me.alive ? 1 : 0);
       }
     }
   });
 
-  it('does not kill the shooter with a laser fired into the wall it touches', () => {
-    // Other angles can come back legitimately after crossing the whole arena
-    for (const deg of [215, 225, 250, 262, 278, 290, 315, 325]) {
+  it('kills a shooter wedged in a corner who fires into that corner', () => {
+    for (let deg = 185; deg <= 265; deg += 5) {
+      const rt = makeRuntime([makeTank('me', touching, touching), makeTank('foe', 800, 540)]);
+      fireTankWeapon(rt, 'me', (deg * Math.PI) / 180, 1);
+      for (let i = 1; i <= 6; i++) stepTankRuntime(rt, 1 + i * TICK, TICK / 1000);
+      expect(rt.tanks.me.alive, `survived at ${deg}°`).toBe(false);
+    }
+  });
+
+  it('never lets a bounced shell fly through its owner, in the middle of a corridor either', () => {
+    const maze = openMaze();
+    maze.hWalls[1].fill(1); // A lane one cell high along the top
+    for (let deg = 0; deg < 360; deg += 2) {
+      const me = makeTank('me', 416, 32);
+      const rt = makeRuntime([me, makeTank('foe', 40, 540)], maze);
+      fireTankWeapon(rt, 'me', (deg * Math.PI) / 180, 1);
+      for (let i = 1; i <= 40 && me.alive && rt.bullets.length; i++) {
+        const { x, y, bounces } = rt.bullets[0];
+        stepTankRuntime(rt, 1 + i * TICK, TICK / 1000);
+        const [b] = rt.bullets;
+        if (!me.alive || !b || bounces === 0 || b.bounces !== bounces) continue;
+        const gap = Math.sqrt(distToSegmentSq(me.x, me.y, x, y, b.x, b.y));
+        const coming = (me.x - x) * (b.x - x) + (me.y - y) * (b.y - y) > 0;
+        expect(coming && gap < 20, `went through at ${deg}°`).toBe(false);
+      }
+    }
+  });
+
+  it('treats the laser the same way', () => {
+    for (const [deg, alive] of [[215, true], [325, true], [250, false], [270, false], [290, false]]) {
       const rt = makeRuntime([makeTank('me', 400, touching, { weapon: 'laser' }), makeTank('foe', 40, 540)]);
       fireTankWeapon(rt, 'me', (deg * Math.PI) / 180, 1);
-      expect(rt.tanks.me.alive, `laser suicide at ${deg}°`).toBe(true);
+      expect(rt.tanks.me.alive, `laser at ${deg}°`).toBe(alive);
+    }
+  });
+
+  it('warns about exactly the shots that come back', () => {
+    const rects = buildWallRects(openMaze());
+    for (const [x, y, deg, back] of [[400, touching, 270, true], [400, touching, 215, false], [touching, touching, 225, true], [400, 288, 45, false]]) {
+      expect(shotComesBack(x, y, (deg * Math.PI) / 180, rects), `${x},${y} ${deg}°`).toBe(back);
     }
   });
 
@@ -174,8 +212,7 @@ describe('Generated mazes', () => {
         const rt = makeRuntime([makeTank('me', x, y)], maze);
         fireTankWeapon(rt, 'me', Math.random() * Math.PI * 2, 1);
         stepTankRuntime(rt, 1 + TICK, TICK / 1000);
-        expect(rt.bullets.length).toBe(1);
-        expect(rt.tanks.me.alive).toBe(true);
+        expect(rt.bullets.length).toBe(rt.tanks.me.alive ? 1 : 0);
       }
     }
   });

@@ -1,6 +1,39 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { PLAYER_COLORS, sanitizeAvatar } from '../constants';
+import { RESULT_CHOICE_MS } from '../../shared/protocol.js';
+import { useRoom } from '../state/RoomContext';
 import styles from './Modal.module.css';
+
+const VOTE = {
+  rematch: { icon: '🔁', text: 'Chơi lại' },
+  lobby: { icon: '🎮', text: 'Menu game' },
+};
+
+function useMsLeft(endsAt) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!endsAt) return undefined;
+    const tick = () => setNow(Date.now());
+    tick();
+    const t = setInterval(tick, 100);
+    return () => clearInterval(t);
+  }, [endsAt]);
+  return endsAt ? Math.max(0, Math.min(RESULT_CHOICE_MS, endsAt - now)) : null;
+}
+
+function Clock({ msLeft, chosen, spectating }) {
+  const secs = Math.ceil(msLeft / 1000);
+  const text = msLeft === 0 ? 'Đang chốt...' : spectating ? 'Chờ mọi người chọn' : chosen ? 'Chờ người khác chọn' : 'Chọn nhanh, hết giờ là ra khỏi phòng';
+  return (
+    <div className={`${styles.clock} ${!chosen && !spectating && secs <= 3 ? styles.clockHot : ''}`} role="timer">
+      <strong className="tabular-nums">{secs}</strong>
+      <span className={styles.clockText}>{text}</span>
+      <span className={styles.clockTrack} aria-hidden="true">
+        <span style={{ transform: `scaleX(${msLeft / RESULT_CHOICE_MS})` }} />
+      </span>
+    </div>
+  );
+}
 
 export default function Modal({
   title,
@@ -8,19 +41,21 @@ export default function Modal({
   detail,
   type = 'info',
   roomClosed = false,
+  rejoinId = null,
   canReviewBoard = false,
   reviewingBoard = false,
   playersList = [],
   socketId = null,
-  meScore = 0,
-  oppScore = 0,
-  rematchStatus,
-  lobbyStatus,
+  choice,
   onRematch,
   onBackToLobby,
   onLeaveRoom,
+  onRejoin,
   onToggleReview,
 }) {
+  const { spectating, seat, actions } = useRoom();
+  const msLeft = useMsLeft(roomClosed ? null : choice?.endsAt);
+
   useEffect(() => {
     const onKey = (e) => {
       if (e.key === 'Escape' && canReviewBoard && !roomClosed) {
@@ -31,18 +66,30 @@ export default function Modal({
     return () => window.removeEventListener('keydown', onKey);
   }, [canReviewBoard, roomClosed, onToggleReview]);
 
-  const rematchClickedByMe = Boolean(rematchStatus?.byMe);
-  const rematchRequestedByOpp = Boolean(rematchStatus?.requested && !rematchStatus?.byMe);
-  const lobbyClickedByMe = Boolean(lobbyStatus?.byMe);
-  const lobbyRequestedByOpp = Boolean(lobbyStatus?.requested && !lobbyStatus?.byMe);
-  const isMultiplayer = playersList.length > 2;
-  // Once I voted, the button itself shows the waiting state, so the notice would only repeat it
-  const rematchNotice = rematchClickedByMe ? null : rematchStatus?.msg;
-  const lobbyNotice = lobbyClickedByMe ? null : lobbyStatus?.msg;
-  const voteCount = (status) => (status?.count && status?.total ? ` (${status.count}/${status.total})` : '');
-  const rankedPlayers = isMultiplayer
-    ? [...playersList].sort((a, b) => (b.score || 0) - (a.score || 0))
-    : [];
+  const votes = choice?.votes || {};
+  const myVote = votes[socketId];
+  const count = (vote) => playersList.filter((p) => votes[p.id] === vote).length;
+  const label = (vote) => {
+    const n = count(vote);
+    return `${myVote === vote ? '✓ ' : ''}${VOTE[vote].text}${n > 0 ? ` (${n}/${playersList.length})` : ''}`;
+  };
+  const clock = msLeft !== null && <Clock msLeft={msLeft} chosen={Boolean(myVote)} spectating={spectating} />;
+  const choose = (vote, className) => (
+    <button
+      type="button"
+      className={`${className} ${myVote === vote ? styles.chosen : ''}`}
+      aria-pressed={myVote === vote}
+      disabled={msLeft === 0}
+      onClick={vote === 'rematch' ? onRematch : onBackToLobby}
+    >
+      {label(vote)}
+    </button>
+  );
+  const seatButton = (className) => (
+    <button type="button" className={className} aria-pressed={seat?.wanted} onClick={() => actions.takeSeat(!seat?.wanted)}>
+      {seat?.wanted ? '✓ Ván sau bạn vào chơi' : 'Vào chơi ván sau'}
+    </button>
+  );
 
   // Compact floating post-game bar when inspecting final Caro board
   if (reviewingBoard) {
@@ -52,44 +99,12 @@ export default function Modal({
           <span className={styles.reviewText}>
             <strong>{title}</strong>
           </span>
-          {(rematchRequestedByOpp || lobbyRequestedByOpp) && (
-            <span className={styles.reviewInviteNote}>
-              {rematchRequestedByOpp ? 'Đối thủ mời chơi lại' : 'Đối thủ muốn đổi game'}
-            </span>
-          )}
+          {msLeft !== null && <span className={`${styles.reviewClock} tabular-nums`}>{Math.ceil(msLeft / 1000)}s</span>}
         </div>
 
         <div className={styles.reviewActions}>
-          {!roomClosed && onRematch && (
-            <button
-              type="button"
-              className={styles.reviewRematchBtn}
-              onClick={onRematch}
-              disabled={rematchClickedByMe}
-            >
-              {rematchClickedByMe
-                ? 'Đang đợi...'
-                : rematchRequestedByOpp
-                  ? 'Đồng ý chơi lại'
-                  : 'Chơi lại'}
-            </button>
-          )}
-
-          {!roomClosed && onBackToLobby && (
-            <button
-              type="button"
-              className={styles.reviewLobbyBtn}
-              onClick={onBackToLobby}
-              disabled={lobbyClickedByMe}
-            >
-              {lobbyClickedByMe
-                ? 'Đang đợi...'
-                : lobbyRequestedByOpp
-                  ? 'Đồng ý đổi game'
-                  : 'Đổi game'}
-            </button>
-          )}
-
+          {!spectating && choose('rematch', styles.reviewRematchBtn)}
+          {!spectating && choose('lobby', styles.reviewLobbyBtn)}
           <button type="button" className={styles.reviewRestoreBtn} onClick={onToggleReview}>
             Chi tiết
           </button>
@@ -97,6 +112,8 @@ export default function Modal({
       </div>
     );
   }
+
+  const ranked = [...playersList].sort((a, b) => (b.score || 0) - (a.score || 0));
 
   return (
     <div className={styles.backdrop} role="dialog" aria-modal="true" aria-labelledby="result-modal-title">
@@ -111,101 +128,53 @@ export default function Modal({
           <div className={styles.statsPanel}>
             {detail && <div className={styles.detailRow}>{detail}</div>}
 
-            {detail && !roomClosed && <div className={styles.statsDivider} aria-hidden="true" />}
-
-            {!roomClosed &&
-              (isMultiplayer ? (
-                <div className={styles.multiBoard}>
-                  <div className={styles.multiBoardTitle}>Bảng điểm phiên</div>
-                  <div className={styles.multiBoardList}>
-                    {rankedPlayers.map((p, idx) => {
-                      const av = sanitizeAvatar(p.avatar);
-                      const col = PLAYER_COLORS[(p.slotIndex ?? idx) % PLAYER_COLORS.length];
-                      return (
-                        <div
-                          key={p.id}
-                          className={`${styles.multiBoardRow} ${p.id === socketId ? styles.multiBoardSelf : ''}`}
-                        >
-                          <span className={styles.multiBoardAvatar} style={{ background: av.color }}>
-                            {av.emoji}
-                          </span>
-                          <span className={styles.multiBoardName}>
-                            {p.name} {p.id === socketId ? '(Bạn)' : ''}
-                          </span>
-                          <strong className={`${styles.multiBoardPts} tabular-nums`} style={{ color: col }}>
-                            {p.score || 0}
-                          </strong>
-                        </div>
-                      );
-                    })}
-                  </div>
+            {!roomClosed && (
+              <div className={styles.multiBoard}>
+                <div className={styles.multiBoardTitle}>Tỉ số phiên</div>
+                <div className={styles.multiBoardList}>
+                  {ranked.map((p, idx) => {
+                    const av = sanitizeAvatar(p.avatar);
+                    const col = PLAYER_COLORS[(p.slotIndex ?? idx) % PLAYER_COLORS.length];
+                    const vote = VOTE[votes[p.id]];
+                    return (
+                      <div key={p.id} className={`${styles.multiBoardRow} ${p.id === socketId ? styles.multiBoardSelf : ''}`}>
+                        <span className={styles.multiBoardAvatar} style={{ background: av.color }}>
+                          {av.emoji}
+                        </span>
+                        <span className={styles.multiBoardName}>
+                          {p.name} {p.id === socketId ? '(Bạn)' : ''}
+                        </span>
+                        <span className={`${styles.vote} ${vote ? styles.voteDone : ''}`}>
+                          {vote ? `${vote.icon} ${vote.text}` : 'đang chọn...'}
+                        </span>
+                        <strong className={`${styles.multiBoardPts} tabular-nums`} style={{ color: col }}>
+                          {p.score || 0}
+                        </strong>
+                      </div>
+                    );
+                  })}
                 </div>
-              ) : (
-                <div className={`${styles.sessionBar} tabular-nums`}>
-                  <span className={styles.sessionLabel}>Tỉ số phiên</span>
-                  <span className={styles.sessionScore}>
-                    <strong className={styles.mePts}>{meScore}</strong>
-                    <span className={styles.sep}>–</span>
-                    <strong className={styles.oppPts}>{oppScore}</strong>
-                  </span>
-                </div>
-              ))}
-          </div>
-        )}
-
-        {(rematchNotice || lobbyNotice) && (
-          <div className={styles.noticeStack}>
-            {rematchNotice && (
-              <div className={styles.statusNotice}>
-                <span className={styles.statusDot} aria-hidden="true" />
-                <span>{rematchNotice}</span>
-              </div>
-            )}
-            {lobbyNotice && (
-              <div className={styles.statusNotice}>
-                <span className={styles.statusDot} aria-hidden="true" />
-                <span>{lobbyNotice}</span>
               </div>
             )}
           </div>
         )}
+
+        {clock}
 
         <div className={styles.actions}>
-          {!roomClosed && onRematch && (
-            <button
-              type="button"
-              className={styles.primaryBtn}
-              onClick={onRematch}
-              disabled={rematchClickedByMe}
-            >
-              {rematchClickedByMe
-                ? isMultiplayer
-                  ? `Đang đợi người khác chơi lại${voteCount(rematchStatus)}...`
-                  : 'Đang đợi đối thủ chơi lại...'
-                : rematchRequestedByOpp
-                  ? 'Đồng ý chơi ván nữa'
-                  : 'Chơi ván nữa'}
+          {!roomClosed && !spectating && choose('rematch', styles.primaryBtn)}
+          {!roomClosed && !spectating && choose('lobby', styles.secondaryBtn)}
+          {!roomClosed && spectating && seat?.free && seatButton(styles.secondaryBtn)}
+          {!roomClosed && spectating && !seat?.free && (
+            <p className={styles.seatNote}>Game này đủ người rồi. Khi mọi người về Menu game, còn chỗ là bạn được vào chơi.</p>
+          )}
+          {roomClosed && rejoinId && (
+            <button type="button" className={styles.primaryBtn} onClick={() => onRejoin(rejoinId)}>
+              Vào lại phòng
             </button>
           )}
 
-          {!roomClosed && onBackToLobby && (
-            <button
-              type="button"
-              className={styles.secondaryBtn}
-              onClick={onBackToLobby}
-              disabled={lobbyClickedByMe}
-            >
-              {lobbyClickedByMe
-                ? isMultiplayer
-                  ? `Đang đợi người khác về Sảnh${voteCount(lobbyStatus)}...`
-                  : 'Đang chờ đối thủ về Sảnh...'
-                : lobbyRequestedByOpp
-                  ? 'Đồng ý chọn game khác'
-                  : 'Chọn game khác'}
-            </button>
-          )}
-
-          {!roomClosed && canReviewBoard && onToggleReview ? (
+          {!roomClosed && canReviewBoard ? (
             <div className={styles.utilityRow}>
               <button type="button" className={styles.ghostBtn} onClick={onToggleReview}>
                 Xem lại bàn cờ
@@ -216,7 +185,7 @@ export default function Modal({
             </div>
           ) : (
             <button type="button" className={styles.exitBtn} onClick={onLeaveRoom}>
-              {roomClosed ? 'Quay về Trang chủ' : 'Rời phòng về Trang chủ'}
+              {roomClosed ? 'Quay về Trang chủ' : 'Rời phòng'}
             </button>
           )}
         </div>

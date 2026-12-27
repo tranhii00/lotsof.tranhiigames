@@ -3,6 +3,8 @@ import { AIM_UNIT, POWER_UNIT, SPIN_UNIT } from '../shared/poolPhysics.js';
 import { POOL_MODES } from '../shared/poolRules.js';
 import { ALL_KEYS } from '../shared/soccerRules.js';
 import { clampInput } from '../shared/sumoPhysics.js';
+import { LUDO_MODES, SKILLS } from '../shared/ludoRules.js';
+import { UNO_COLORS, UNO_MODES } from '../shared/unoRules.js';
 
 function err(msg) {
   return { ok: false, error: msg };
@@ -95,6 +97,17 @@ export function sanitizeSettings(gameType, incoming = {}) {
     if ([0, 1, 3].includes(incoming.cushions)) base.cushions = incoming.cushions;
     if ([20_000, 30_000, 60_000].includes(incoming.turnMs)) base.turnMs = incoming.turnMs;
     if (['long', 'short', 'off'].includes(incoming.guide)) base.guide = incoming.guide;
+  } else if (gameType === GAME_TYPES.UNO) {
+    if (UNO_MODES.includes(incoming.mode)) base.mode = incoming.mode;
+    if (['ffa', '2v2'].includes(incoming.teamMode)) base.teamMode = incoming.teamMode;
+    if ([0, 200, 500, 1000].includes(incoming.target)) base.target = incoming.target;
+    for (const key of ['stack', 'jumpIn', 'sevenZero']) if (typeof incoming[key] === 'boolean') base[key] = incoming[key];
+    if ([15_000, 20_000, 30_000].includes(incoming.turnMs)) base.turnMs = incoming.turnMs;
+  } else if (gameType === GAME_TYPES.LUDO) {
+    if (LUDO_MODES.includes(incoming.mode)) base.mode = incoming.mode;
+    if (typeof incoming.quick === 'boolean') base.quick = incoming.quick;
+    if (['ffa', '2v2'].includes(incoming.teamMode)) base.teamMode = incoming.teamMode;
+    if ([10_000, 15_000, 25_000].includes(incoming.turnMs)) base.turnMs = incoming.turnMs;
   }
   return base;
 }
@@ -158,6 +171,30 @@ export function validatePoolShot(payload) {
   if (!v.ok || v.aim.p < 1 || !Number.isInteger(payload.n)) return err('Cú đánh không hợp lệ');
   const { x, y, ...shot } = v.aim;
   return { ok: true, shot, place: x === undefined ? null : { x, y } };
+}
+
+const UNO_ACTIONS = ['play', 'draw', 'keep', 'challenge', 'color', 'uno', 'catch'];
+
+/** Keeps only the known fields; the rules decide whether the move is allowed. */
+export function validateUnoAction(payload) {
+  if (!UNO_ACTIONS.includes(payload?.t)) return null;
+  const action = { t: payload.t };
+  if (payload.t === 'play' && !Number.isInteger(payload.card)) return null;
+  if (Number.isInteger(payload.card)) action.card = payload.card;
+  if (UNO_COLORS.includes(payload.color)) action.color = payload.color;
+  if (typeof payload.target === 'string') action.target = payload.target;
+  return action;
+}
+
+/** Keeps only the known fields; the rules decide whether the move is allowed. */
+export function validateLudoAction(payload) {
+  if (payload?.t === 'roll') return { t: 'roll' };
+  const action = { t: payload?.t };
+  if (Number.isInteger(payload?.i) && payload.i >= 0 && payload.i <= 3) action.i = payload.i;
+  if (action.t === 'move') return action.i === undefined ? null : action;
+  if (action.t !== 'skill' || !SKILLS.includes(payload.skill)) return null;
+  if (payload.skill === 'shield' && action.i === undefined) return null;
+  return { ...action, skill: payload.skill, die: payload.die };
 }
 
 export function validateBombInput(payload) {

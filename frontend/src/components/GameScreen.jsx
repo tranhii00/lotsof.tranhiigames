@@ -67,7 +67,9 @@ export default function GameScreen({
               ? 'Kết thúc'
               : isMyTurn
                 ? 'Lượt của bạn'
-                : 'Đợi đối thủ'}
+                : caro.symbol
+                  ? 'Đợi đối thủ'
+                  : `Lượt ${caro.turn}`}
           </div>
 
           <div
@@ -105,14 +107,16 @@ export default function GameScreen({
           <span className={styles.rulePill}>
             15×15 • Chặn 2 đầu • 30s/lượt
           </span>
-          <button
-            type="button"
-            className={`${styles.confirmToggle} ${confirmMode ? styles.confirmToggleOn : ''}`}
-            aria-pressed={confirmMode}
-            onClick={() => setConfirmMode((v) => !v)}
-          >
-            {confirmMode ? 'Xác nhận 2 chạm: Bật' : 'Chế độ 2 chạm: Tắt'}
-          </button>
+          {caro.symbol && (
+            <button
+              type="button"
+              className={`${styles.confirmToggle} ${confirmMode ? styles.confirmToggleOn : ''}`}
+              aria-pressed={confirmMode}
+              onClick={() => setConfirmMode((v) => !v)}
+            >
+              {confirmMode ? 'Xác nhận 2 chạm: Bật' : 'Chế độ 2 chạm: Tắt'}
+            </button>
+          )}
         </div>
       </div>
     </GameShell>

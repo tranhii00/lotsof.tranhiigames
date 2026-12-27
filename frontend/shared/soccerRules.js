@@ -2,6 +2,7 @@
 // server, so everything here must depend only on the state: no clock, no randomness.
 // World: x grows to the right, y grows upwards, y = 0 is the grass. Team A attacks to the right.
 import { SOCCER_CONFIG as C } from './protocol.js';
+import { TEAMS } from './teams.js';
 
 export const KEY_LEFT = 1;
 export const KEY_RIGHT = 2;
@@ -10,7 +11,6 @@ export const KEY_KICK = 8;
 export const KEY_SKILL = 16;
 export const ALL_KEYS = 31;
 
-export const TEAMS = ['A', 'B'];
 export const otherTeam = (team) => (team === 'A' ? 'B' : 'A');
 export const attackDir = (team) => (team === 'A' ? 1 : -1);
 /** x of the line the given team defends. */
@@ -28,44 +28,16 @@ export const SKILL_IDS = Object.keys(SOCCER_SKILLS);
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-// ── Teams and skills chosen before the match ────────────────────
+// ── Skills chosen before the match ────────────────────
 
-/** Complete and repair the picks so both teams have somebody. ids are in seat order. */
+/** Everybody in the room gets a valid skill. ids are in seat order. */
 export function normalizePicks(ids, picks = {}) {
-  const out = {};
-  const count = { A: 0, B: 0 };
-  const cap = ids.length <= 2 ? 1 : 2;
-  for (const id of ids) {
-    const team = picks[id]?.team;
-    if (TEAMS.includes(team) && count[team] < cap) {
-      out[id] = { team };
-      count[team] += 1;
-    }
-  }
-  ids.forEach((id, idx) => {
-    if (!out[id]) {
-      const team = count.A <= count.B ? 'A' : 'B';
-      out[id] = { team };
-      count[team] += 1;
-    }
-    out[id].skill = SKILL_IDS.includes(picks[id]?.skill) ? picks[id].skill : SKILL_IDS[idx % SKILL_IDS.length];
-  });
-  return out;
-}
-
-/** Move a player to the other team, trading places with somebody when that team is full. */
-export function switchTeam(ids, picks, id) {
-  const next = Object.fromEntries(Object.entries(picks).map(([k, v]) => [k, { ...v }]));
-  if (!next[id]) return next;
-  const from = next[id].team;
-  const to = otherTeam(from);
-  const mates = ids.filter((o) => next[o]?.team === from);
-  const rivals = ids.filter((o) => next[o]?.team === to);
-  next[id].team = to;
-  if (rivals.length >= 2 || mates.length === 1) {
-    if (rivals.length > 0) next[rivals.at(-1)].team = from;
-  }
-  return next;
+  return Object.fromEntries(
+    ids.map((id, idx) => [
+      id,
+      { skill: SKILL_IDS.includes(picks[id]?.skill) ? picks[id].skill : SKILL_IDS[idx % SKILL_IDS.length] },
+    ])
+  );
 }
 
 /** 'auto' adds a computer player only when the number of people is odd. */

@@ -83,6 +83,13 @@ function getBaseOrigin() {
   return window.location.origin;
 }
 
+/** What is going on in these rooms: { [id]: info, or null when the room is gone } */
+export async function fetchRoomStatus(ids) {
+  const res = await fetch(`${getBaseOrigin()}/api/rooms/status?ids=${ids.join(',')}`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json()).rooms;
+}
+
 function toWsOrigin(httpOrigin) {
   return httpOrigin.replace(/^http/, 'ws');
 }
@@ -328,6 +335,10 @@ class CloudflareGameSocket {
       } else if (msg.event === EVENTS.ROOM_STATE_SYNC) {
         this.isAutoResuming = false;
         this.connected = true;
+        if (msg.payload?.sessionToken) {
+          this.activeSession = { roomId: msg.payload.roomId, sessionToken: msg.payload.sessionToken };
+          saveSession(this.activeSession);
+        }
         if (typeof msg.payload?.serverNow === 'number') {
           this.clockOffsetMs = msg.payload.serverNow - Date.now();
         }
@@ -345,7 +356,7 @@ class CloudflareGameSocket {
           this._endSession('self_timeout');
           return;
         }
-      } else if (msg.event === EVENTS.OPPONENT_DISCONNECTED) {
+      } else if (msg.event === EVENTS.REMOVED_FROM_ROOM) {
         this.intentionalClose = true;
         this.clearSavedSession();
       }

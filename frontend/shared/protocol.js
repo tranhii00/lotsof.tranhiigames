@@ -6,6 +6,11 @@ export const RECONNECT_GRACE_MS = 25_000;
 // A host alone in the room usually left the browser to send the invite link, so keep the room much longer
 export const WAITING_GRACE_MS = 5 * 60_000;
 export const COUNTDOWN_MS = 2_400;
+export const MAX_SPECTATORS = 4;
+// After a match everybody chooses what comes next; whoever has not chosen by then leaves the room
+export const RESULT_CHOICE_MS = 10_000;
+// When everybody missed it the empty room stays open for a moment, so the same link still works
+export const EMPTY_ROOM_MS = 2 * 60_000;
 
 export const PLAYER_COLORS = ['#22d3ee', '#fb7185', '#f59e0b', '#10b981'];
 export const TEAM_COLORS = { A: '#22d3ee', B: '#fb7185' };
@@ -34,8 +39,6 @@ export const TANK_CONFIG = {
   BULLET_TTL_MS: 4_800,
   MAX_ACTIVE_BULLETS: 5,
   FIRE_COOLDOWN_MS: 280,
-  SELF_HIT_GRACE_MS: 160,
-  SELF_SAFE_DISTANCE: 32, // Your own shot can only hurt you once it has been this far away from you
   LASER_BOUNCES: 3,
   LASER_RANGE: 1650,
   CRATE_INTERVAL_MS: 7_500,
@@ -192,6 +195,8 @@ export const GAME_TYPES = {
   BOMB_ARENA: 'bomb_arena',
   HEAD_SOCCER: 'head_soccer',
   POOL: 'pool',
+  UNO: 'uno',
+  LUDO: 'ludo',
 };
 
 export const AVATARS = [
@@ -256,9 +261,31 @@ export const DEFAULT_SETTINGS = {
     turnMs: 30_000,
     guide: 'long', // Aiming line: 'long' | 'short' | 'off'
   },
+  [GAME_TYPES.LUDO]: {
+    mode: 'classic', // 'classic' | 'skill' (gift squares hand out one-time skills)
+    quick: true, // Two horses, one already out, straight into the home column
+    teamMode: 'ffa', // 'ffa' | '2v2' (exactly four players)
+    turnMs: 15_000,
+  },
+  [GAME_TYPES.UNO]: {
+    mode: 'classic', // 'classic' | 'nomercy' (168 cards, always stacks and swaps, out at 25 cards)
+    teamMode: 'ffa', // 'ffa' | '2v2' (exactly four players, partners see each other's cards)
+    target: 0, // Points to win the match; 0 = whoever goes out first wins
+    stack: true, // +2 on +2, +4 on +4
+    jumpIn: false, // The very same card may be played out of turn
+    sevenZero: false, // 7 swaps two hands, 0 passes all hands on
+    turnMs: 20_000,
+  },
 };
 
 export const GAME_CATEGORIES = [
+  {
+    id: 'party',
+    title: 'Bài & Cờ Vui',
+    subtitle: '2–4 người chơi',
+    accent: 'rose',
+    games: [GAME_TYPES.UNO, GAME_TYPES.LUDO],
+  },
   {
     id: 'strategy',
     title: 'Cờ Chiến Thuật',
@@ -361,7 +388,7 @@ export const GAME_META = {
     minPlayers: 2,
     maxPlayers: 4,
     getRules: (s = DEFAULT_SETTINGS.ricochet_tanks) => [
-      'Bắn đạn nảy tối đa 3 lần (coi chừng tự trúng mình), nhặt hòm Item và né vòng bo sau 40s.',
+      'Đạn nảy tối đa 3 lần, dội ngược lại trúng mình cũng nổ (đường ngắm đỏ là sắp dính). Nhặt hòm Item và né vòng bo sau 40s.',
       s.teamMode === '2v2'
         ? `Chế độ Đội 2v2: đạn đồng đội không gây sát thương, đội sống sót cuối ghi +1đ. Đạt ${s.targetScore} điểm trước thắng.`
         : `Người sống sót cuối mỗi round ghi +1đ — đạt ${s.targetScore} điểm trước thắng.`,
@@ -444,6 +471,80 @@ GAME_META[GAME_TYPES.POOL] = {
   },
 };
 
+GAME_META[GAME_TYPES.LUDO] = {
+  id: GAME_TYPES.LUDO,
+  title: 'Cờ Cá Ngựa',
+  badge: '2–4 NGƯỜI • PHÉP THUẬT • 2V2',
+  tagline: 'Đổ xúc xắc, cho ngựa ra quân, đá ngựa đối thủ về chuồng rồi leo lên đích trước!',
+  accent: 'amber',
+  minPlayers: 2,
+  maxPlayers: 4,
+  getRules: (s) => {
+    const set = { ...DEFAULT_SETTINGS.ludo, ...s };
+    const skills = set.mode === 'skill' ? ' Dừng ở ô quà được 1 phép: khiên, xúc xắc đôi, chọn số hoặc nhảy qua.' : '';
+    return [
+      `Đổ 1 hoặc 6 để ra quân và được đổ thêm. Không được nhảy qua đầu ngựa khác; dừng đúng ô có ngựa đối thủ là đá nó về chuồng.${skills}`,
+      set.quick
+        ? 'Đi hết 1 vòng thì chạy thẳng lên chuồng của mình. Ai đưa 2 ngựa vào ô 6 và 5 trước là thắng.'
+        : 'Đi hết 1 vòng phải dừng đúng cửa chuồng, đổ số mấy lên ô đó, rồi lên từng ô bằng đúng số kế tiếp. Đủ 4 ngựa ở ô 6, 5, 4, 3 trước là thắng.',
+    ];
+  },
+};
+
+const UNO_HOUSE = [
+  ['stack', 'cộng dồn +2/+4'],
+  ['jumpIn', 'cướp lượt'],
+  ['sevenZero', '7 đổi bài, 0 xoay bài'],
+];
+
+GAME_META[GAME_TYPES.UNO] = {
+  id: GAME_TYPES.UNO,
+  title: 'UNO',
+  badge: '2–4 NGƯỜI • NO MERCY • 2V2',
+  tagline: 'Cùng màu, cùng số là đánh. Còn 1 lá nhớ hô UNO, quên là bị bắt bốc thêm 2 lá!',
+  accent: 'rose',
+  minPlayers: 2,
+  maxPlayers: 4,
+  getRules: (s) => {
+    const set = { ...DEFAULT_SETTINGS.uno, ...s };
+    const goal = set.target > 0 ? `Hết bài thì ăn điểm bài còn lại của đối thủ, đủ ${set.target} điểm là thắng` : 'Hết bài trước là thắng';
+    if (set.mode === 'nomercy') {
+      return [
+        'Có lá hợp là phải đánh, không có thì bốc tới khi có. Lá phạt chồng được lên lá bằng hoặc lớn hơn; số 7 đổi bài, số 0 xoay bài.',
+        `Ôm đủ 25 lá là bị loại. Còn 1 lá phải hô UNO. ${goal}, hoặc là người trụ lại cuối cùng.`,
+      ];
+    }
+    const house = UNO_HOUSE.filter(([key]) => set[key]).map(([, name]) => name);
+    return [
+      'Đánh lá cùng màu, cùng số hoặc cùng ký hiệu; lá đổi màu đánh lúc nào cũng được. Không có thì bốc 1 lá. Nghi +4 đánh láo thì bấm Bắt bài.',
+      `Còn 1 lá phải hô UNO, bị bắt thì bốc 2. ${goal}.${house.length ? ` Luật nhà: ${house.join(', ')}.` : ''}`,
+    ];
+  },
+};
+
+/** How long the page shows the end of the match before the result box covers it. */
+export function resultDelayMs(gameType, reason) {
+  switch (gameType) {
+    case GAME_TYPES.CARO:
+      return reason === 'win' ? 1_400 : 400;
+    case GAME_TYPES.OTHELLO:
+      return reason === 'timeout' || reason === 'forfeit' ? 400 : 950;
+    case GAME_TYPES.SUMO_ARENA:
+      return 1_100;
+    case GAME_TYPES.BOMB_ARENA:
+      return 1_500;
+    case GAME_TYPES.HEAD_SOCCER:
+      return 1_600;
+    case GAME_TYPES.POOL:
+      return 1_300;
+    case GAME_TYPES.UNO:
+    case GAME_TYPES.LUDO:
+      return reason === 'win' ? 3_200 : 900;
+    default:
+      return 0;
+  }
+}
+
 export const EVENTS = {
   // Heartbeat & Sync
   PING: 'ping',
@@ -464,6 +565,11 @@ export const EVENTS = {
   REQUEST_REMATCH: 'request_rematch',
   REQUEST_LOBBY: 'request_lobby',
   CHAT_MSG: 'chat_message',
+  PICK_TEAM: 'pick_team',
+  TAKE_SEAT: 'take_seat', // Spectator -> player
+  KICK_MEMBER: 'kick_member',
+  TRANSFER_HOST: 'transfer_host',
+  LOCK_ROOM: 'lock_room',
 
   // Game Client -> Server
   MAKE_MOVE: 'make_move',
@@ -484,6 +590,8 @@ export const EVENTS = {
   SOCCER_INPUT: 'soccer_input',
   POOL_AIM: 'pool_aim',
   POOL_SHOOT: 'pool_shoot',
+  UNO_ACTION: 'uno_action',
+  LUDO_ACTION: 'ludo_action',
 
   // Server -> Client
   ROOM_CREATED: 'room_created',
@@ -499,8 +607,9 @@ export const EVENTS = {
   START_COUNTDOWN: 'start_countdown',
   GAME_STARTED: 'game_started',
   TURN_TIMER: 'turn_timer',
-  REMATCH_UPDATE: 'rematch_update',
-  LOBBY_UPDATE: 'lobby_update',
+  ROOM_MEMBERS: 'room_members', // Host, players, spectators, teams and lock, after any change
+  CHOICE_UPDATE: 'choice_update', // Votes for the next match and the time left
+  REMOVED_FROM_ROOM: 'removed_from_room',
   SYSTEM_MSG: 'system_message',
   OPPONENT_RECONNECTING: 'opponent_reconnecting',
   OPPONENT_RECONNECTED: 'opponent_reconnected',
@@ -572,6 +681,14 @@ export const EVENTS = {
   POOL_SHOT: 'pool_shot',
   POOL_TURN: 'pool_turn',
   POOL_GAME_OVER: 'pool_game_over',
+
+  // UNO Server -> Client
+  UNO_STATE: 'uno_state',
+  UNO_GAME_OVER: 'uno_game_over',
+
+  // Cờ cá ngựa Server -> Client
+  LUDO_STATE: 'ludo_state',
+  LUDO_GAME_OVER: 'ludo_game_over',
 };
 
 /** The wanted character, or the first one nobody in the room has. */

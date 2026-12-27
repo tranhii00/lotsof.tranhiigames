@@ -100,8 +100,8 @@ export default function BombArenaScreen({
   const latest = useRef({});
   latest.current = { bomb, players, onSendInput, onPlaceBomb };
 
-  const [touchUi, setTouchUi] = useState(detectTouch);
-  const [isHybrid] = useState(detectHybrid);
+  const [touchUi, setTouchUi] = useState(() => Boolean(socketId) && detectTouch());
+  const [isHybrid] = useState(() => Boolean(socketId) && detectHybrid());
   const [aliveMap, setAliveMap] = useState({});
   const [stats, setStats] = useState(null);
   const [feed, setFeed] = useState([]);
@@ -416,7 +416,7 @@ export default function BombArenaScreen({
     const onFocusIn = () => {
       if (isUiFocused()) releaseAll();
     };
-    const onFirstTouch = () => setTouchUi(true);
+    const onFirstTouch = () => socketId && setTouchUi(true);
 
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
@@ -432,7 +432,7 @@ export default function BombArenaScreen({
       window.removeEventListener('focusin', onFocusIn);
       window.removeEventListener('touchstart', onFirstTouch);
     };
-  }, [syncInput, tryBomb]);
+  }, [socketId, syncInput, tryBomb]);
 
   // ── Virtual joystick (direct DOM updates, no re-render per move) ──
   const moveJoy = (e) => {
@@ -639,7 +639,7 @@ export default function BombArenaScreen({
           )}
         </div>
 
-        {!touchUi && (
+        {!touchUi && socketId && (
           <div className={styles.hint}>
             <span>
               <strong>WASD / Mũi tên</strong>: Di chuyển

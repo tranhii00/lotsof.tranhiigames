@@ -10,6 +10,7 @@ import {
   simulateShot,
   viewMatch,
 } from '../../shared/poolRules.js';
+import { balanceTeams } from '../../shared/teams.js';
 import { sanitizeSettings, validatePoolAim, validatePoolShot } from '../validators.js';
 
 const LATE_MS = 700; // A shot released in the last moment may still be on its way
@@ -35,8 +36,10 @@ function packetFor(gs, playerId) {
   };
 }
 
+const audience = (room) => Object.keys({ ...room.players, ...room.spectators });
+
 function publish(ctx, room, event) {
-  for (const id of Object.keys(room.players)) ctx.sendTo(id, event, packetFor(room.gameState, id));
+  for (const id of audience(room)) ctx.sendTo(id, event, packetFor(room.gameState, id));
 }
 
 export function buildPoolClientSnapshot(room, clientId) {
@@ -50,7 +53,8 @@ export async function initPool(ctx, room) {
   const settings = sanitizeSettings(GAME_TYPES.POOL, room.settings?.[GAME_TYPES.POOL]);
   const played = room.gameCounts?.[GAME_TYPES.POOL] || 0;
   room.gameCounts = { ...(room.gameCounts || {}), [GAME_TYPES.POOL]: played + 1 };
-  const match = createPoolMatch(seatOrder(room), settings, { starter: played });
+  const ids = seatOrder(room);
+  const match = createPoolMatch(ids, settings, { starter: played, teams: balanceTeams(ids, room.teams) });
   room.gameState = {
     match,
     settings,
@@ -64,8 +68,6 @@ export async function initPool(ctx, room) {
     lastWinnerName: '',
     lastReason: null,
     lastStats: null,
-    rematchRequests: {},
-    lobbyRequests: {},
   };
   ctx.broadcast(EVENTS.GAME_STARTED, { gameType: GAME_TYPES.POOL });
   ctx.broadcast(
@@ -105,7 +107,7 @@ async function finishPool(ctx, room) {
   gs.scores = match.scores;
   ctx.saveRoom(room);
 
-  for (const id of Object.keys(room.players)) {
+  for (const id of audience(room)) {
     ctx.sendTo(id, EVENTS.POOL_GAME_OVER, {
       ...packetFor(gs, id),
       winnerId: gs.lastWinnerId,

@@ -2,7 +2,10 @@ import { useState, useEffect, useCallback, useReducer, useRef } from 'react';
 import { socket } from '../socket';
 import { EVENTS, GAME_TYPES, sanitizeAvatar } from '../constants';
 import { buildResultModal, createInitialState, gameReducer } from '../state/gameReducer';
+import { seatFor } from '../state/roomInfo';
+import { resultDelayMs } from '../../shared/protocol.js';
 import { loadProfile, saveProfile } from '../utils/profile';
+import { forgetRoom, rememberRoom } from '../utils/recentRooms';
 import { sfx } from '../utils/sfx';
 
 function readInviteRoomFromUrl() {
@@ -38,6 +41,16 @@ export function useGameSocket() {
   caroSymbolRef.current = state.caro.symbol;
   const othelloColorRef = useRef(null);
   othelloColorRef.current = state.othello.myColor;
+  const spectating = Boolean(state.spectators[socket.id]);
+  const spectatingRef = useRef(false);
+  spectatingRef.current = spectating;
+
+  // Keep the list of recent rooms up to date with the people met there
+  useEffect(() => {
+    if (!state.roomId) return;
+    const others = Object.values({ ...state.players, ...state.spectators }).filter((p) => p.id !== socket.id);
+    rememberRoom(state.roomId, others.map((p) => p.name));
+  }, [state.roomId, state.players, state.spectators]);
 
   const scheduleTimeout = useCallback((fn, ms) => {
     const id = setTimeout(() => {
@@ -65,6 +78,23 @@ export function useGameSocket() {
     const myId = socket.id;
     socket.connect();
 
+    const showResult = (gameType, payload, extra) => {
+      const { reason } = payload;
+      const modal = () =>
+        dispatch({
+          type: 'SET_MODAL',
+          modal: buildResultModal({ ...payload, gameType, myId, spectating: spectatingRef.current, ...extra }),
+        });
+      const delay = resultDelayMs(gameType, reason);
+      if (delay > 0) scheduleTimeout(modal, delay);
+      else modal();
+    };
+    // Spectators hear the fanfare no matter who wins
+    const playOutcome = (won, decided = true) => {
+      if (won || (decided && spectatingRef.current)) sfx.playWin();
+      else if (decided) sfx.playLose();
+    };
+
     socket.on('connect', () => dispatch({ type: 'CONN_STATUS', status: 'connected' }));
     socket.on('disconnect', () => dispatch({ type: 'CONN_STATUS', status: 'disconnected' }));
     socket.on('reconnect_attempt', () => dispatch({ type: 'CONN_STATUS', status: 'reconnecting' }));
@@ -74,7 +104,7 @@ export function useGameSocket() {
       clearAllTimers();
       clearInviteQueryParam();
       setInviteRoomId('');
-      dispatch({ type: 'ROOM_CREATED', payload });
+      dispatch({ type: 'ROOM_CREATED', payload, myId });
     });
 
     socket.on(EVENTS.JOIN_ERROR, (msg) => {
@@ -89,8 +119,29 @@ export function useGameSocket() {
     });
 
     socket.on(EVENTS.PLAYER_JOINED, (payload) => {
-      dispatch({ type: 'PLAYER_JOINED', payload, myId });
+      dispatch({ type: 'ROOM_MEMBERS', payload, myId });
       sfx.playChat();
+    });
+
+    socket.on(EVENTS.ROOM_MEMBERS, (payload) => dispatch({ type: 'ROOM_MEMBERS', payload, myId }));
+    socket.on(EVENTS.CHOICE_UPDATE, (payload) => dispatch({ type: 'CHOICE_UPDATE', payload }));
+
+    socket.on(EVENTS.REMOVED_FROM_ROOM, ({ reason, roomId } = {}) => {
+      clearAllTimers();
+      const kicked = reason === 'kicked';
+      if (kicked) forgetRoom(roomId);
+      dispatch({
+        type: 'SET_MODAL',
+        modal: {
+          title: kicked ? 'Bạn đã bị mời ra khỏi phòng' : 'Hết giờ chọn!',
+          msg: kicked
+            ? 'Chủ phòng đã mời bạn ra khỏi phòng này.'
+            : 'Bạn chưa chọn kịp Chơi lại hay Menu game nên đã ra khỏi phòng.',
+          type: 'info',
+          roomClosed: true,
+          rejoinId: kicked ? null : roomId,
+        },
+      });
     });
 
     socket.on(EVENTS.PLAYER_LEFT, (payload) => {
@@ -155,26 +206,9 @@ export function useGameSocket() {
       dispatch({ type: 'CARO_OVER_MARK', payload });
       const { winner, reason } = payload;
       const mySym = caroSymbolRef.current;
-
       if (reason === 'timeout') sfx.playBuzzer();
-      else if (winner === mySym) sfx.playWin();
-      else if (winner) sfx.playLose();
-
-      const delay = reason === 'win' ? 1400 : 400;
-      scheduleTimeout(() => {
-        dispatch({
-          type: 'SET_MODAL',
-          modal: buildResultModal({
-            gameType: GAME_TYPES.CARO,
-            reason,
-            winner,
-            winnerId: payload.winnerId,
-            winnerName: payload.winnerName,
-            myId,
-            myCaroSymbol: mySym,
-          }),
-        });
-      }, delay);
+      else playOutcome(winner && winner === mySym, Boolean(winner));
+      showResult(GAME_TYPES.CARO, payload, { myCaroSymbol: mySym });
     });
 
     // ── OTHELLO ───────────────────────────────────────────────
@@ -191,31 +225,11 @@ export function useGameSocket() {
 
     socket.on(EVENTS.OTHELLO_GAME_OVER, (payload) => {
       dispatch({ type: 'OTHELLO_OVER_MARK', payload });
-      const { winner, winnerId, winnerName, reason, stats } = payload || {};
+      const { winner, winnerId, reason } = payload;
       const myCol = othelloColorRef.current;
-      const isWin = winner ? winner === myCol : winnerId === myId;
-      const isDraw = !winner && !winnerId;
-
       if (reason === 'timeout') sfx.playBuzzer();
-      else if (isWin) sfx.playWin();
-      else if (!isDraw) sfx.playLose();
-
-      const delay = reason === 'timeout' || reason === 'forfeit' ? 400 : 950;
-      scheduleTimeout(() => {
-        dispatch({
-          type: 'SET_MODAL',
-          modal: buildResultModal({
-            gameType: GAME_TYPES.OTHELLO,
-            reason,
-            winner,
-            winnerId,
-            winnerName,
-            myId,
-            myOthelloColor: myCol,
-            stats: stats || null,
-          }),
-        });
-      }, delay);
+      else playOutcome(winner ? winner === myCol : winnerId === myId, Boolean(winner || winnerId));
+      showResult(GAME_TYPES.OTHELLO, payload, { myOthelloColor: myCol });
     });
 
     // ── SENTENCE SCRAMBLE ─────────────────────────────────────
@@ -237,24 +251,10 @@ export function useGameSocket() {
       dispatch({ type: 'SS_SKIP_RESULT', payload });
     });
 
-    socket.on(EVENTS.SENTENCE_GAME_OVER, ({ winnerId, winnerName, reason, lastAnswer, players }) => {
-      if (players) dispatch({ type: 'UPDATE_PLAYERS', players });
-      const isWin = winnerId === myId;
-      const isDraw = winnerId === null;
-      if (isWin) sfx.playWin();
-      else if (!isDraw) sfx.playLose();
-
-      dispatch({
-        type: 'SET_MODAL',
-        modal: buildResultModal({
-          gameType: GAME_TYPES.SENTENCE_SCRAMBLE,
-          reason,
-          winnerId,
-          winnerName,
-          myId,
-          lastAnswer,
-        }),
-      });
+    socket.on(EVENTS.SENTENCE_GAME_OVER, (payload) => {
+      if (payload.players) dispatch({ type: 'UPDATE_PLAYERS', players: payload.players });
+      playOutcome(payload.winnerId === myId, payload.winnerId !== null);
+      showResult(GAME_TYPES.SENTENCE_SCRAMBLE, payload);
     });
 
     // ── WORD CHAIN ────────────────────────────────────────────
@@ -273,24 +273,11 @@ export function useGameSocket() {
       else sfx.playBuzzer();
     });
 
-    socket.on(EVENTS.WORD_GAME_OVER, ({ winnerId, winnerName, reason, stats, players }) => {
-      if (players) dispatch({ type: 'UPDATE_PLAYERS', players });
+    socket.on(EVENTS.WORD_GAME_OVER, (payload) => {
+      if (payload.players) dispatch({ type: 'UPDATE_PLAYERS', players: payload.players });
       dispatch({ type: 'TURN_TIMER', payload: null });
-      const isWin = winnerId === myId;
-      if (isWin) sfx.playWin();
-      else sfx.playLose();
-
-      dispatch({
-        type: 'SET_MODAL',
-        modal: buildResultModal({
-          gameType: GAME_TYPES.WORD_CHAIN,
-          reason,
-          winnerId,
-          winnerName,
-          myId,
-          stats,
-        }),
-      });
+      playOutcome(payload.winnerId === myId);
+      showResult(GAME_TYPES.WORD_CHAIN, payload);
     });
 
     // ── ENGLISH WORD BUILDER ──────────────────────────────────
@@ -318,28 +305,15 @@ export function useGameSocket() {
 
     socket.on(EVENTS.EWB_ROUND_END, (payload) => {
       dispatch({ type: 'EWB_ROUND_END', payload });
-      if (payload.winnerId === myId) sfx.playWin();
-      else if (payload.winnerId) sfx.playLose();
+      if (payload.winnerId) playOutcome(payload.winnerId === myId);
       else sfx.playBuzzer();
     });
 
-    socket.on(EVENTS.EWB_GAME_OVER, ({ winnerId, winnerName, reason, players }) => {
-      if (players) dispatch({ type: 'UPDATE_PLAYERS', players });
+    socket.on(EVENTS.EWB_GAME_OVER, (payload) => {
+      if (payload.players) dispatch({ type: 'UPDATE_PLAYERS', players: payload.players });
       dispatch({ type: 'TURN_TIMER', payload: null });
-      const isWin = winnerId === myId;
-      if (isWin) sfx.playWin();
-      else sfx.playLose();
-
-      dispatch({
-        type: 'SET_MODAL',
-        modal: buildResultModal({
-          gameType: GAME_TYPES.ENGLISH_WORD_BUILDER,
-          reason,
-          winnerId,
-          winnerName,
-          myId,
-        }),
-      });
+      playOutcome(payload.winnerId === myId);
+      showResult(GAME_TYPES.ENGLISH_WORD_BUILDER, payload);
     });
 
     // ── RICOCHET TANKS ────────────────────────────────────────
@@ -349,37 +323,21 @@ export function useGameSocket() {
 
     socket.on(EVENTS.TANK_ROUND_END, (payload) => {
       dispatch({ type: 'TANK_ROUND_END', payload });
-      if (payload?.winnerId === myId) sfx.playWin();
-      else if (payload?.winnerTeam && payload?.teamMap?.[myId] === payload.winnerTeam) sfx.playWin();
-      else if (payload?.winnerId || payload?.winnerTeam) sfx.playLose();
+      const { winnerId, winnerTeam, teamMap } = payload;
+      if (winnerId || winnerTeam) playOutcome(winnerId === myId || (winnerTeam && teamMap?.[myId] === winnerTeam));
       else sfx.playBuzzer();
     });
 
     socket.on(EVENTS.TANK_GAME_OVER, (payload) => {
-      const { winnerId, winnerTeam, winnerName, scores, teamMap, reason, stats } = payload;
+      const { winnerId, winnerTeam, scores, teamMap, stats } = payload;
       dispatch({ type: 'TANK_OVER_MARK', payload });
       dispatch({ type: 'TURN_TIMER', payload: null });
 
       const isTeam = Boolean(teamMap && (winnerTeam || scores?.A !== undefined));
       const isWin = isTeam ? Boolean(winnerTeam && teamMap?.[myId] === winnerTeam) : winnerId === myId;
       const isDraw = isTeam ? !winnerTeam : winnerId === null;
-      if (isWin && !stats?.quit?.[myId]) sfx.playWin();
-      else if (!isDraw) sfx.playLose();
-
-      dispatch({
-        type: 'SET_MODAL',
-        modal: buildResultModal({
-          gameType: GAME_TYPES.RICOCHET_TANKS,
-          reason,
-          stats,
-          winnerId,
-          winnerTeam,
-          winnerName,
-          myId,
-          teamMap,
-          scores,
-        }),
-      });
+      playOutcome(isWin && !stats?.quit?.[myId], !isDraw);
+      showResult(GAME_TYPES.RICOCHET_TANKS, payload);
     });
 
     // ── SUMO ARENA ────────────────────────────────────────────
@@ -389,30 +347,14 @@ export function useGameSocket() {
 
     socket.on(EVENTS.SUMO_ROUND_END, (payload) => {
       dispatch({ type: 'SUMO_ROUND_END', payload });
-      if (payload?.winnerId === myId) sfx.playWin();
-      else if (payload?.winnerId) sfx.playLose();
+      if (payload.winnerId) playOutcome(payload.winnerId === myId);
       else sfx.playBuzzer();
     });
 
     socket.on(EVENTS.SUMO_GAME_OVER, (payload) => {
       dispatch({ type: 'SUMO_OVER_MARK', payload });
-      const { winnerId, winnerName, reason } = payload;
-      if (winnerId === myId) sfx.playWin();
-      else if (winnerId) sfx.playLose();
-
-      // Let the last fall finish playing before the result covers the arena
-      scheduleTimeout(() => {
-        dispatch({
-          type: 'SET_MODAL',
-          modal: buildResultModal({
-            gameType: GAME_TYPES.SUMO_ARENA,
-            reason,
-            winnerId,
-            winnerName,
-            myId,
-          }),
-        });
-      }, 1100);
+      playOutcome(payload.winnerId === myId, Boolean(payload.winnerId));
+      showResult(GAME_TYPES.SUMO_ARENA, payload);
     });
 
     // ── BOMB ARENA ────────────────────────────────────────────
@@ -422,24 +364,14 @@ export function useGameSocket() {
 
     socket.on(EVENTS.BOMB_ROUND_END, (payload) => {
       dispatch({ type: 'BOMB_ROUND_END', payload });
-      if (payload?.winnerId === myId) sfx.playWin();
-      else if (payload?.winnerId) sfx.playLose();
+      if (payload.winnerId) playOutcome(payload.winnerId === myId);
       else sfx.playBuzzer();
     });
 
     socket.on(EVENTS.BOMB_GAME_OVER, (payload) => {
       dispatch({ type: 'BOMB_OVER_MARK', payload });
-      const { winnerId, winnerName, reason } = payload;
-      if (winnerId === myId) sfx.playWin();
-      else if (winnerId) sfx.playLose();
-
-      // Let the winner celebrate for a moment before the result covers the arena
-      scheduleTimeout(() => {
-        dispatch({
-          type: 'SET_MODAL',
-          modal: buildResultModal({ gameType: GAME_TYPES.BOMB_ARENA, reason, winnerId, winnerName, myId }),
-        });
-      }, 1500);
+      playOutcome(payload.winnerId === myId, Boolean(payload.winnerId));
+      showResult(GAME_TYPES.BOMB_ARENA, payload);
     });
 
     // ── HEAD SOCCER ───────────────────────────────────────────
@@ -451,16 +383,8 @@ export function useGameSocket() {
       dispatch({ type: 'SOCCER_OVER_MARK', payload });
       const { winnerTeam, teamMap, stats } = payload;
       sfx.playWhistle(true);
-      if (winnerTeam && teamMap?.[myId] === winnerTeam && !stats?.quit?.[myId]) sfx.playWin();
-      else if (winnerTeam) sfx.playLose();
-
-      // Let the winners celebrate for a moment before the result covers the pitch
-      scheduleTimeout(() => {
-        dispatch({
-          type: 'SET_MODAL',
-          modal: buildResultModal({ ...payload, gameType: GAME_TYPES.HEAD_SOCCER, myId }),
-        });
-      }, 1600);
+      playOutcome(winnerTeam && teamMap?.[myId] === winnerTeam && !stats?.quit?.[myId], Boolean(winnerTeam));
+      showResult(GAME_TYPES.HEAD_SOCCER, payload);
     });
 
     // ── POOL ──────────────────────────────────────────────────
@@ -471,22 +395,29 @@ export function useGameSocket() {
     socket.on(EVENTS.POOL_GAME_OVER, (payload) => {
       dispatch({ type: 'POOL_PACKET', payload });
       const { winners = [], quit = {} } = payload.stats || {};
-      if (winners.includes(myId)) sfx.playWin();
-      else if (winners.length > 0 || quit[myId]) sfx.playLose();
+      playOutcome(winners.includes(myId), winners.length > 0 || Boolean(quit[myId]));
+      showResult(GAME_TYPES.POOL, payload);
+    });
 
-      // Leave the last ball on screen for a moment before the result covers the table
-      scheduleTimeout(() => {
-        dispatch({
-          type: 'SET_MODAL',
-          modal: buildResultModal({ ...payload, gameType: GAME_TYPES.POOL, myId }),
-        });
-      }, 1300);
+    // ── UNO ───────────────────────────────────────────────────
+    socket.on(EVENTS.UNO_STATE, (payload) => dispatch({ type: 'UNO_PACKET', payload }));
+    socket.on(EVENTS.UNO_GAME_OVER, (payload) => {
+      dispatch({ type: 'UNO_PACKET', payload });
+      const { winners = [] } = payload.stats || {};
+      scheduleTimeout(() => playOutcome(winners.includes(myId)), 700); // After the last card has landed
+      showResult(GAME_TYPES.UNO, payload);
+    });
+
+    // ── CỜ CÁ NGỰA ────────────────────────────────────────────
+    socket.on(EVENTS.LUDO_STATE, (payload) => dispatch({ type: 'LUDO_PACKET', payload }));
+    socket.on(EVENTS.LUDO_GAME_OVER, (payload) => {
+      dispatch({ type: 'LUDO_PACKET', payload });
+      const { winners = [] } = payload.stats || {};
+      scheduleTimeout(() => playOutcome(winners.includes(myId)), 1800); // After the last horse has arrived
+      showResult(GAME_TYPES.LUDO, payload);
     });
 
     // ── SHARED / CHAT / RECONNECT ─────────────────────────────
-    socket.on(EVENTS.REMATCH_UPDATE, (payload) => dispatch({ type: 'REMATCH_UPDATE', payload }));
-    socket.on(EVENTS.LOBBY_UPDATE, (payload) => dispatch({ type: 'LOBBY_UPDATE', payload }));
-
     socket.on(EVENTS.CHAT_MSG, (data) => {
       const isMine = data.senderId === myId;
       dispatch({ type: 'CHAT_APPEND', msg: { ...data, isMine } });
@@ -513,16 +444,12 @@ export function useGameSocket() {
       dispatch({ type: 'OPPONENT_RECONNECTED' });
       dispatch({ type: 'TURN_TIMER', payload: null });
       const msg =
-        payload?.reason === 'timeout'
-          ? 'Đối thủ mất kết nối quá lâu nên phòng đã đóng.'
-          : payload?.reason === 'self_timeout'
-            ? 'Bạn mất kết nối quá lâu hoặc phòng đã đóng. Hãy tạo phòng mới để chơi tiếp.'
-            : payload?.reason === 'replaced'
-              ? 'Bạn đang chơi phòng này ở một tab khác. Hãy chơi tiếp ở tab đó.'
-              : 'Đối thủ đã rời khỏi phòng.';
+        payload?.reason === 'replaced'
+          ? 'Bạn đang chơi phòng này ở một tab khác. Hãy chơi tiếp ở tab đó.'
+          : 'Bạn mất kết nối quá lâu hoặc phòng đã đóng. Về Trang chủ, mục Phòng gần đây cho biết phòng còn mở không.';
       dispatch({
         type: 'SET_MODAL',
-        modal: { title: 'Phòng đã đóng', msg, type: 'info', roomClosed: true },
+        modal: { title: 'Đã ra khỏi phòng', msg, type: 'info', roomClosed: true },
       });
     });
 
@@ -558,6 +485,16 @@ export function useGameSocket() {
       socket.emit(EVENTS.JOIN_ROOM, { ...me, roomId: rid });
     },
     [rememberMe]
+  );
+
+  /** Back into a room I dropped out of, with the name and character from before. */
+  const rejoinRoom = useCallback(
+    (rid) => {
+      clearAllTimers();
+      dispatch({ type: 'RESET_TO_MENU' });
+      joinRoom(myName, rid, myAvatar);
+    },
+    [clearAllTimers, joinRoom, myAvatar, myName]
   );
 
   const clearJoinError = useCallback(() => {
@@ -602,39 +539,54 @@ export function useGameSocket() {
   const submitEwbLetter = useCallback((letter) => socket.emit(EVENTS.EWB_SUBMIT_LETTER, { letter }), []);
   const submitEwbWord = useCallback((word) => socket.emit(EVENTS.EWB_SUBMIT_WORD, { word }), []);
   const skipEwb = useCallback(() => socket.emit(EVENTS.EWB_SKIP), []);
-  const sendTankInput = useCallback(
-    (mx, my, aim, seq) => socket.emit(EVENTS.TANK_INPUT, { mx, my, aim, seq }),
-    []
-  );
-  const fireTank = useCallback((aim) => socket.emit(EVENTS.TANK_FIRE, { aim }), []);
-  const sendSumoInput = useCallback(
-    (mx, my, seq) => socket.emit(EVENTS.SUMO_INPUT, { mx, my, seq }),
-    []
-  );
-  const sendSumoDash = useCallback(
-    (dx, dy, seq) => socket.emit(EVENTS.SUMO_DASH, { dx, dy, seq }),
-    []
-  );
-  const sendBombInput = useCallback((d, d2, seq) => socket.emit(EVENTS.BOMB_INPUT, { d, d2, seq }), []);
-  const placeBomb = useCallback((c, r, seq) => socket.emit(EVENTS.BOMB_PLACE, { c, r, seq }), []);
-  const sendSoccerInput = useCallback((k) => socket.emit(EVENTS.SOCCER_INPUT, { k }), []);
+  // Many of these go out every second, so people who only watch must not send them at all
+  const sendLive = useCallback((event, payload) => {
+    if (!spectatingRef.current) socket.emit(event, payload);
+  }, []);
+  const sendTankInput = useCallback((mx, my, aim, seq) => sendLive(EVENTS.TANK_INPUT, { mx, my, aim, seq }), [sendLive]);
+  const fireTank = useCallback((aim) => sendLive(EVENTS.TANK_FIRE, { aim }), [sendLive]);
+  const sendSumoInput = useCallback((mx, my, seq) => sendLive(EVENTS.SUMO_INPUT, { mx, my, seq }), [sendLive]);
+  const sendSumoDash = useCallback((dx, dy, seq) => sendLive(EVENTS.SUMO_DASH, { dx, dy, seq }), [sendLive]);
+  const sendBombInput = useCallback((d, d2, seq) => sendLive(EVENTS.BOMB_INPUT, { d, d2, seq }), [sendLive]);
+  const placeBomb = useCallback((c, r, seq) => sendLive(EVENTS.BOMB_PLACE, { c, r, seq }), [sendLive]);
+  const sendSoccerInput = useCallback((k) => sendLive(EVENTS.SOCCER_INPUT, { k }), [sendLive]);
   const pickSoccer = useCallback((pick) => socket.emit(EVENTS.SOCCER_PICK, pick), []);
   const sendPoolAim = useCallback((aim) => socket.emit(EVENTS.POOL_AIM, aim), []);
   const shootPool = useCallback((shot) => socket.emit(EVENTS.POOL_SHOOT, shot), []);
+  const playUno = useCallback((action) => sendLive(EVENTS.UNO_ACTION, action), [sendLive]);
+  const playLudo = useCallback((action) => sendLive(EVENTS.LUDO_ACTION, action), [sendLive]);
   const sendChat = useCallback((message) => socket.emit(EVENTS.CHAT_MSG, { message }), []);
   const requestRematch = useCallback(() => socket.emit(EVENTS.REQUEST_REMATCH), []);
   const requestLobby = useCallback(() => socket.emit(EVENTS.REQUEST_LOBBY), []);
+  const kickMember = useCallback((id) => socket.emit(EVENTS.KICK_MEMBER, { id }), []);
+  const transferHost = useCallback((id) => socket.emit(EVENTS.TRANSFER_HOST, { id }), []);
+  const lockRoom = useCallback((locked) => socket.emit(EVENTS.LOCK_ROOM, { locked }), []);
+  const pickTeam = useCallback((team, id) => socket.emit(EVENTS.PICK_TEAM, { team, id }), []);
+  const takeSeat = useCallback((wants = true) => socket.emit(EVENTS.TAKE_SEAT, { wants }), []);
   const toggleReviewBoard = useCallback(() => dispatch({ type: 'TOGGLE_REVIEW_BOARD' }), []);
 
   const playersList = Object.values(state.players || {}).sort(
     (a, b) => (a.slotIndex ?? 0) - (b.slotIndex ?? 0)
   );
-  const mePlayer = state.players?.[socket.id] || null;
-  const oppPlayer = playersList.find((p) => p.id !== socket.id) || null;
+  // Spectators see the match from the side of the first player, but nothing on it is "mine"
+  const viewerId = spectating ? '' : socket.id;
+  const mePlayer = state.players?.[socket.id] || (spectating ? playersList[0] : null) || null;
+  const oppPlayer = playersList.find((p) => p.id !== mePlayer?.id) || null;
 
   return {
     ...state,
-    socketId: socket.id,
+    socketId: viewerId,
+    room: {
+      roomId: state.roomId,
+      me: socket.id,
+      players: playersList,
+      spectators: Object.values(state.spectators),
+      awayIds: Object.keys(state.reconnectingPlayers),
+      isHost: Boolean(state.hostId) && state.hostId === socket.id,
+      spectating,
+      locked: state.locked,
+      seat: spectating ? seatFor(state, socket.id) : null,
+    },
     myName,
     setMyName,
     myAvatar,
@@ -646,6 +598,7 @@ export function useGameSocket() {
     actions: {
       createRoom,
       joinRoom,
+      rejoinRoom,
       clearJoinError,
       dismissInvite,
       cancelWait,
@@ -675,9 +628,16 @@ export function useGameSocket() {
       pickSoccer,
       sendPoolAim,
       shootPool,
+      playUno,
+      playLudo,
       sendChat,
       requestRematch,
       requestLobby,
+      kickMember,
+      transferHost,
+      lockRoom,
+      pickTeam,
+      takeSeat,
       toggleReviewBoard,
     },
   };

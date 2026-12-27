@@ -1,0 +1,979 @@
+.table {
+  position: relative;
+  width: 100%;
+  height: var(--fit-h, 480px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 10px 8px;
+  overflow: hidden;
+  border-radius: 26px;
+  background:
+    radial-gradient(ellipse 75% 60% at 50% 40%, color-mix(in srgb, var(--felt) 34%, #101829) 0%, transparent 100%),
+    #0d1424;
+  border: 2px solid color-mix(in srgb, var(--felt) 55%, #1b2440);
+  box-shadow: inset 0 0 60px rgba(0, 0, 0, 0.55);
+  transition: border-color 400ms;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.table[data-mercy] {
+  background:
+    radial-gradient(ellipse 75% 60% at 50% 40%, color-mix(in srgb, var(--felt) 30%, #1c0d14) 0%, transparent 100%),
+    repeating-linear-gradient(115deg, #14090f 0 26px, #190c13 26px 52px);
+}
+
+.waiting {
+  margin: auto;
+  color: var(--text-secondary);
+}
+
+/* A ring of the new colour washes over the table */
+.glow {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  width: 60px;
+  height: 60px;
+  margin: -30px;
+  border-radius: 50%;
+  background: radial-gradient(circle, transparent 45%, var(--felt) 62%, transparent 72%);
+  opacity: 0;
+  pointer-events: none;
+  animation: wash 800ms ease-out;
+}
+
+@keyframes wash {
+  from {
+    opacity: 0.9;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 0;
+    transform: scale(20);
+  }
+}
+
+/* ── Seats ─────────────────────────────── */
+.seats {
+  width: 100%;
+  display: flex;
+  justify-content: space-evenly;
+  align-items: flex-start;
+  gap: 6px;
+  z-index: 5;
+}
+
+.seat {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.seats .seat {
+  flex: 1 1 0;
+  max-width: 190px;
+}
+
+.seat[data-gone] {
+  opacity: 0.5;
+}
+
+.ring {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  flex: none;
+  border-radius: 50%;
+  padding: 4px;
+  background: var(--seat);
+}
+
+.seat[data-turn] .ring {
+  box-shadow: 0 0 22px color-mix(in srgb, var(--seat) 80%, transparent);
+}
+
+.seat[data-risk] .ring {
+  animation: shake 300ms linear infinite;
+}
+
+@keyframes shake {
+  25% {
+    transform: translateX(-3px) rotate(-3deg);
+  }
+  75% {
+    transform: translateX(3px) rotate(3deg);
+  }
+}
+
+.face {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 1.35rem;
+  line-height: 1;
+}
+
+.count {
+  position: absolute;
+  right: -7px;
+  bottom: -4px;
+  min-width: 23px;
+  height: 23px;
+  padding: 0 5px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: #fdfcf7;
+  color: #14182a;
+  font-size: 0.8rem;
+  font-weight: 900;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+  animation: bump 220ms ease-out;
+}
+
+@keyframes bump {
+  40% {
+    transform: scale(1.45);
+  }
+}
+
+.who {
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.points {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 0.72rem;
+  color: var(--amber-soft);
+}
+
+.goneText {
+  font-size: 0.72rem;
+  color: var(--rose);
+  font-weight: 700;
+}
+
+.fan {
+  position: relative;
+  width: 100%;
+  height: 38px;
+}
+
+.fanCard {
+  position: absolute;
+  left: calc(50% - 12px + var(--i) * 9px);
+  top: calc(1px + var(--i) * var(--i) * 0.5px);
+  width: 24px;
+  height: 36px;
+  transform: rotate(calc(var(--i) * 5deg));
+}
+
+.partnerHand {
+  display: flex;
+  justify-content: center;
+  max-width: 100%;
+  height: 38px;
+  padding-left: 10px;
+}
+
+.miniCard {
+  flex: 0 1 25px;
+  min-width: 0;
+  height: 37px;
+}
+
+.miniCard svg {
+  width: 25px !important;
+  margin-left: -10px;
+}
+
+.unoTag {
+  position: absolute;
+  top: -4px;
+  left: 50%;
+  translate: 12px 0;
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: #e2342f;
+  color: #ffd84a;
+  font-size: 0.72rem;
+  font-weight: 900;
+  font-style: italic;
+  rotate: 8deg;
+  animation: throb 700ms ease-in-out infinite alternate;
+}
+
+@keyframes throb {
+  to {
+    transform: scale(1.14);
+  }
+}
+
+.targetBtn {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  border-radius: 14px;
+  background: rgba(255, 216, 74, 0.18);
+  outline: 2px solid #ffd84a;
+  padding: 6px 12px 4px;
+  z-index: 40;
+  animation: throb 600ms ease-in-out infinite alternate;
+}
+
+.targetText {
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: #ffd84a;
+}
+
+/* ── Middle ────────────────────────────── */
+.middle {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  container-type: size;
+}
+
+/* The piles take what the hand and the seats leave them */
+.middle > * {
+  --pile-h: clamp(52px, 62cqh, 160px);
+}
+
+.spin {
+  position: absolute;
+  height: min(calc(var(--pile-h) * 2.05), 100cqh);
+  aspect-ratio: 1;
+  opacity: 0.5;
+  fill: none;
+  stroke: color-mix(in srgb, var(--felt) 60%, #ffffff);
+  stroke-width: 5;
+  stroke-linecap: round;
+  pointer-events: none;
+  animation: turn 14s linear infinite;
+}
+
+.spin .tip {
+  fill: color-mix(in srgb, var(--felt) 60%, #ffffff);
+  stroke: none;
+}
+
+.spin[data-dir='-1'] {
+  animation-name: turnBack;
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes turnBack {
+  from {
+    transform: scaleX(-1) rotate(0);
+  }
+  to {
+    transform: scaleX(-1) rotate(360deg);
+  }
+}
+
+.deck {
+  position: relative;
+  height: var(--pile-h);
+  aspect-ratio: 2 / 3;
+  flex: none;
+  background: none;
+  cursor: pointer;
+}
+
+.deck:disabled,
+.handCard:disabled {
+  cursor: default;
+  opacity: 1;
+}
+
+.deck > span {
+  position: absolute;
+  inset: 0;
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.5));
+}
+
+.deck > span:first-child {
+  transform: translate(4px, 4px);
+}
+
+.deck small {
+  position: absolute;
+  left: 50%;
+  bottom: -3px;
+  translate: -50% 0;
+  padding: 0 7px;
+  border-radius: 8px;
+  background: rgba(8, 11, 20, 0.85);
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: var(--text-secondary);
+}
+
+.deck[data-hot] {
+  border-radius: 10px;
+  animation: deckHot 700ms ease-in-out infinite alternate;
+}
+
+@keyframes deckHot {
+  to {
+    transform: translateY(-5px);
+    box-shadow: 0 0 26px #ffd84a;
+  }
+}
+
+.pile {
+  position: relative;
+  margin-left: calc(var(--pile-h) * 0.24);
+  height: var(--pile-h);
+  aspect-ratio: 2 / 3;
+  flex: none;
+}
+
+.pileCard {
+  position: absolute;
+  inset: 0;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.45));
+}
+
+.colorTag {
+  position: absolute;
+  left: 50%;
+  bottom: -11px;
+  translate: -50% 0;
+  white-space: nowrap;
+  padding: 1px 11px;
+  border-radius: 12px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+  border: 1.5px solid rgba(255, 255, 255, 0.55);
+}
+
+.pending {
+  position: absolute;
+  right: -22px;
+  top: -12px;
+  padding: 0 10px;
+  border-radius: 16px;
+  background: #0b0d14;
+  border: 2px solid #ff5a4f;
+  color: #ff8a80;
+  font-size: 1.5rem;
+  font-weight: 900;
+  animation: slam 320ms cubic-bezier(0.2, 1.5, 0.4, 1);
+  z-index: 6;
+}
+
+@keyframes slam {
+  from {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+}
+
+.reveal {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  z-index: 44;
+  translate: -50% -50%;
+  width: min(94%, 460px);
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--r-lg);
+  background: rgba(8, 11, 20, 0.93);
+  border: 1px solid var(--border-strong);
+  text-align: center;
+  font-size: 0.84rem;
+}
+
+.revealCards {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+}
+
+.revealCard {
+  width: 42px;
+  height: 63px;
+  animation: flip 260ms ease-out;
+}
+
+@keyframes flip {
+  from {
+    transform: rotateY(90deg) scale(1.2);
+  }
+}
+
+/* ── My bar ────────────────────────────── */
+.bar {
+  position: relative;
+  z-index: 20;
+  width: 100%;
+  max-width: 900px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.seat_bottom {
+  flex: none;
+  flex-direction: row;
+  gap: 9px;
+}
+
+.seat_bottom .who {
+  display: none;
+}
+
+.hint {
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-secondary);
+}
+
+.hint[data-mine] {
+  color: #ffd84a;
+  font-weight: 800;
+}
+
+.buttons {
+  flex: none;
+  display: flex;
+  gap: 7px;
+}
+
+.buttons button {
+  height: 46px;
+  padding: 0 14px;
+  border-radius: 14px;
+  font-size: 0.88rem;
+  font-weight: 800;
+  white-space: nowrap;
+  color: #fff;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.4);
+}
+
+.buttons button:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
+}
+
+.drawBtn {
+  background: #2b3a60;
+}
+
+.drawBtn[data-hot] {
+  background: #ffd84a;
+  color: #14182a !important;
+}
+
+.challengeBtn {
+  background: #7c3aed;
+}
+
+.buttons .unoBtn,
+.buttons .catchBtn {
+  min-width: 82px;
+  background: #e2342f;
+  color: #ffd84a;
+  font-size: 1.12rem;
+  font-weight: 900;
+  font-style: italic;
+}
+
+.buttons .unoBtn:disabled {
+  background: #232c44;
+  color: #65718e;
+  box-shadow: none;
+}
+
+.unoBtn[data-hot] {
+  animation: throb 380ms ease-in-out infinite alternate;
+  outline: 3px solid #ffd84a;
+}
+
+.buttons .catchBtn {
+  background: #ffd84a;
+  color: #b3130e;
+  animation: throb 300ms ease-in-out infinite alternate;
+}
+
+.catchBtn:disabled {
+  opacity: 0.6;
+  animation: none;
+}
+
+/* ── My hand ───────────────────────────── */
+.hand {
+  position: relative;
+  flex: none;
+  z-index: 10;
+}
+
+.handCard {
+  position: absolute;
+  padding: 0;
+  background: none;
+  transition:
+    left 220ms ease,
+    top 220ms ease;
+}
+
+.handInner {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: rotate(var(--turn));
+  transition:
+    transform 140ms ease,
+    filter 200ms ease;
+  filter: drop-shadow(-2px 2px 4px rgba(0, 0, 0, 0.4));
+}
+
+.handCard[data-dim] .handInner {
+  filter: brightness(0.48) saturate(0.7);
+}
+
+.handCard[data-playable] .handInner {
+  transform: translateY(-7px) rotate(var(--turn));
+}
+
+.handCard[data-jump] .handInner {
+  transform: translateY(-9px) rotate(var(--turn));
+  filter: drop-shadow(0 0 9px #ffd84a);
+}
+
+.handCard[data-chosen] {
+  z-index: 20;
+}
+
+.handCard[data-chosen] .handInner {
+  transform: translateY(-20px) rotate(var(--turn)) scale(1.07);
+  filter: drop-shadow(0 0 10px #ffffff);
+}
+
+@media (hover: hover) {
+  .handCard:hover:not(:disabled) {
+    z-index: 20;
+  }
+
+  .handCard:hover:not(:disabled) .handInner {
+    transform: translateY(-18px) rotate(var(--turn)) scale(1.07);
+  }
+}
+
+.handCard:active:not(:disabled) .handInner {
+  transform: translateY(-22px) scale(1.09);
+}
+
+/* ── Pickers ───────────────────────────── */
+.picker {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 48;
+  translate: -50% -50%;
+  width: min(94%, 340px);
+  max-height: calc(100% - 12px);
+  overflow: auto;
+  display: grid;
+  justify-items: center;
+  gap: 9px;
+  padding: 14px;
+  border-radius: 20px;
+  background: rgba(10, 14, 26, 0.96);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-float);
+  animation: bubbleIn 160ms ease-out;
+}
+
+@keyframes bubbleIn {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+}
+
+.pickerTitle {
+  font-size: 0.94rem;
+  text-align: center;
+}
+
+.wheel {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.wheel button {
+  min-height: 74px;
+  border-radius: 14px;
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 800;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+
+.wheel button:hover {
+  filter: brightness(1.15);
+}
+
+.wheel small {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.pickerNote {
+  font-size: 0.79rem;
+  color: var(--amber-soft);
+  text-align: center;
+}
+
+.cancel {
+  min-height: 38px;
+  padding: 0 16px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.targetNote {
+  position: absolute;
+  left: 50%;
+  top: 56%;
+  z-index: 40;
+  translate: -50% -50%;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 12px 18px;
+  border-radius: var(--r-lg);
+  background: rgba(10, 14, 26, 0.95);
+  border: 1px solid #ffd84a;
+  font-weight: 800;
+  font-size: 0.92rem;
+}
+
+/* ── End of a hand ─────────────────────── */
+.handResult {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 49;
+  translate: -50% -50%;
+  width: min(96%, 520px);
+  max-height: calc(100% - 12px);
+  overflow: auto;
+  display: grid;
+  gap: 9px;
+  padding: 14px;
+  border-radius: 20px;
+  background: rgba(10, 14, 26, 0.97);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-float);
+  animation: bubbleIn 220ms ease-out;
+}
+
+.resultTitle {
+  text-align: center;
+  font-size: 1.12rem;
+}
+
+.resultTitle em {
+  color: #ffd84a;
+}
+
+.handResult ul {
+  display: grid;
+  gap: 5px;
+  list-style: none;
+}
+
+.handResult li {
+  display: grid;
+  grid-template-columns: minmax(0, 92px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 3px 10px;
+  border-radius: 12px;
+  background: var(--surface);
+  font-size: 0.82rem;
+}
+
+.handResult li[data-win] {
+  background: var(--green-dim);
+  outline: 1px solid var(--green);
+}
+
+.resultName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+}
+
+.resultCards {
+  display: flex;
+  min-width: 0;
+  padding-left: 10px;
+}
+
+.resultPoints {
+  font-weight: 800;
+  color: var(--amber-soft);
+}
+
+.resultNote {
+  text-align: center;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+/* ── Flying backs ──────────────────────── */
+.layer {
+  position: absolute;
+  inset: 0;
+  z-index: 35;
+  pointer-events: none;
+}
+
+.flyer {
+  position: absolute;
+  width: 44px;
+  height: 66px;
+}
+
+/* ── Wide tables: people sit around it ─── */
+.table[data-wide] .seats {
+  position: static;
+  height: auto;
+  min-height: 0;
+}
+
+.table[data-wide] .seat_left,
+.table[data-wide] .seat_right {
+  position: absolute;
+  top: 32%;
+  width: 150px;
+}
+
+.table[data-wide] .seat_left {
+  left: 14px;
+}
+
+.table[data-wide] .seat_right {
+  right: 14px;
+}
+
+.table[data-wide] .ring {
+  width: 56px;
+  height: 56px;
+}
+
+.table[data-wide] .hint {
+  font-size: 0.94rem;
+}
+
+.table[data-wide] .buttons button {
+  height: 50px;
+  padding: 0 20px;
+}
+
+/* ── Phones held sideways ──────────────── */
+.table[data-low] {
+  gap: 2px;
+  padding: 5px 8px 4px;
+  border-radius: 16px;
+}
+
+.table[data-low] .ring {
+  width: 38px;
+  height: 38px;
+  padding: 3px;
+}
+
+.table[data-low] .face {
+  font-size: 1rem;
+}
+
+.table[data-low] .seat_top {
+  flex-direction: row;
+  justify-content: center;
+  max-width: 330px;
+  gap: 12px;
+}
+
+.table[data-low] .seat_top .fan {
+  width: 90px;
+  flex: none;
+}
+
+.table[data-low] .seat_left,
+.table[data-low] .seat_right {
+  top: 14%;
+}
+
+.table[data-low] .seat_left .fan,
+.table[data-low] .seat_right .fan {
+  display: none;
+}
+
+.table[data-low]:not([data-wide]) .fan {
+  display: none;
+}
+
+.table[data-low] .seat_bottom .ring {
+  margin: 0 4px;
+}
+
+.table[data-low] .buttons button {
+  height: 38px;
+}
+
+.table[data-low] .wheel button {
+  min-height: 48px;
+}
+
+.table[data-low] .wheel {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.table[data-low] .picker {
+  width: min(94%, 480px);
+  padding: 9px;
+  gap: 6px;
+}
+
+.table[data-low]:not([data-wide]) .bar[data-both] .buttons button {
+  min-width: 0;
+  padding: 0 10px;
+}
+
+/* Small phones: the hint gets its own line above the buttons */
+.table[data-narrow] .bar {
+  flex-wrap: wrap;
+  row-gap: 5px;
+}
+
+.table[data-narrow] .hint {
+  flex-basis: 100%;
+  order: -2;
+  text-align: center;
+}
+
+.table[data-narrow] .hint + * {
+  margin-right: auto;
+}
+
+.table[data-narrow] .buttons {
+  display: contents;
+}
+
+.table[data-narrow] .challengeBtn {
+  order: -1;
+}
+
+.table[data-narrow] .bar:has(.challengeBtn) .hint {
+  flex-basis: calc(100% - 100px);
+  text-align: left;
+}
+
+.table[data-narrow] .buttons button {
+  padding: 0 11px;
+}
+
+/* BẮT! goes up beside the hint, so UNO! stays where the thumb expects it */
+.table[data-narrow] .bar[data-both] .catchBtn {
+  order: -1;
+}
+
+.table[data-narrow] .bar[data-both] .hint {
+  flex-basis: calc(100% - 100px);
+  text-align: left;
+}
+
+.table[data-narrow] .bar[data-both]:has(.challengeBtn) .hint {
+  flex-basis: calc(100% - 200px);
+}
+
+/* Short ones too: every line counts */
+.table[data-short] {
+  gap: 4px;
+  padding: 7px 8px 6px;
+}
+
+.table[data-short] .ring {
+  width: 40px;
+  height: 40px;
+}
+
+.table[data-short] .face {
+  font-size: 1.1rem;
+}
+
+.table[data-short] .fan {
+  display: none;
+}
+
+.table[data-short] .buttons button {
+  height: 40px;
+  padding: 0 10px;
+}
+
+.table[data-short] .buttons .unoBtn,
+.table[data-short] .buttons .catchBtn {
+  min-width: 74px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .table *,
+  .table *::before {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

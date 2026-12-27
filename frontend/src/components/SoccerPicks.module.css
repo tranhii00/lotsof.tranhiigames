@@ -5,65 +5,6 @@
   gap: 10px;
 }
 
-.teams {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.team {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px;
-  border-radius: var(--r-lg);
-  background: var(--surface-inset);
-  border: 1px solid var(--border);
-  border-top: 3px solid var(--team);
-}
-
-.teamName {
-  font-size: 0.8rem;
-  font-weight: 800;
-  color: var(--team);
-}
-
-.member {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  font-size: 0.88rem;
-  font-weight: 700;
-}
-
-.memberName {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.bot {
-  color: var(--muted);
-}
-
-.switchBtn {
-  min-height: 34px;
-  margin-top: auto;
-  border-radius: var(--r-md);
-  background: var(--surface);
-  border: 1px solid var(--border-strong);
-  font-size: 0.8rem;
-  font-weight: 700;
-  color: var(--text);
-}
-
-.switchBtn:hover {
-  border-color: var(--team);
-}
-
 .skills {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));

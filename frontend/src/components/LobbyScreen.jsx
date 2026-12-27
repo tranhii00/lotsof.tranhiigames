@@ -9,7 +9,9 @@ import {
   sanitizeAvatar,
 } from '../constants';
 import { POOL_MODE_INFO } from '../../shared/poolRules.js';
+import { useRoom } from '../state/RoomContext';
 import GameShell from './GameShell';
+import MembersSheet from './MembersSheet';
 import styles from './LobbyScreen.module.css';
 
 // Drawn by scripts/make-covers.mjs, one picture per game type
@@ -48,6 +50,12 @@ function summarizeSettings(gameType, s) {
   if (gameType === GAME_TYPES.POOL) {
     return `${POOL_MODE_INFO[s.mode].name} • ${s.turnMs / 1000}s/cú`;
   }
+  if (gameType === GAME_TYPES.LUDO) {
+    return `${s.quick === false ? 'Truyền thống, 4 ngựa' : 'Ván nhanh, 2 ngựa'} • ${s.teamMode === '2v2' ? 'Đội 2v2' : s.mode === 'skill' ? 'Có phép' : 'Không phép'}`;
+  }
+  if (gameType === GAME_TYPES.UNO) {
+    return `${s.mode === 'nomercy' ? 'No Mercy' : 'Cổ điển'} • ${s.teamMode === '2v2' ? 'Đội 2v2' : s.target ? `Đích ${s.target}đ` : '1 ván'}`;
+  }
   return '';
 }
 
@@ -64,6 +72,8 @@ export default function LobbyScreen({
   onLeave,
 }) {
   const [copied, setCopied] = useState(null); // 'link' | 'code' | null
+  const { isHost, spectators, locked } = useRoom();
+  const [showMembers, setShowMembers] = useState(false);
   const [showInvite, setShowInvite] = useState(false);
   const [qrSvg, setQrSvg] = useState('');
 
@@ -76,6 +86,13 @@ export default function LobbyScreen({
 
   const meAv = sanitizeAvatar(mePlayer?.avatar);
   const oppAv = sanitizeAvatar(oppPlayer?.avatar);
+  const membersPill = (
+    <button type="button" className={styles.roomCopyPill} onClick={() => setShowMembers(true)}>
+      {locked ? '🔒 ' : ''}
+      {isHost ? 'Quản lý phòng' : 'Thành viên'}
+      {spectators.length > 0 ? ` • ${spectators.length} người xem` : ''}
+    </button>
+  );
 
   useEffect(() => {
     if (!showInvite) return;
@@ -178,6 +195,7 @@ export default function LobbyScreen({
                   + Mời ({playerCount}/{MAX_PLAYERS})
                 </button>
               )}
+              {membersPill}
             </div>
           </section>
         ) : (
@@ -207,6 +225,7 @@ export default function LobbyScreen({
                     + Mời bạn
                   </button>
                 )}
+                {membersPill}
               </div>
             </div>
 
@@ -299,14 +318,16 @@ export default function LobbyScreen({
           </div>
         )}
 
+        {showMembers && <MembersSheet onClose={() => setShowMembers(false)} />}
+
         {/* Game Selection Sections */}
         <section className={styles.gamesSection} aria-label="Chọn trò chơi">
           <div className={styles.sectionHead}>
             <h2 className={styles.heading}>Chọn trò chơi để bắt đầu</h2>
             <p className={styles.hint}>
               {isMultiplayer
-                ? `Phòng đang có ${playerCount} người — nhóm Hành Động (2–4 người) đang mở sẵn bên dưới.`
-                : 'Muốn chơi 3–4 người? Bấm “+ Mời” ở trên, đợi đủ người rồi hãy chọn game nhóm Hành Động.'}
+                ? `Phòng đang có ${playerCount} người — chọn game có ghi 2–4 người bên dưới nha.`
+                : 'Muốn chơi 3–4 người? Bấm “+ Mời” ở trên, đợi đủ người rồi hãy chọn game có ghi 2–4 người.'}
             </p>
           </div>
 

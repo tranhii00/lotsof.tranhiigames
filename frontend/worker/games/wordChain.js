@@ -28,8 +28,6 @@ export async function initWordChain(ctx, room) {
     lastWinnerId: null,
     lastReason: null,
     settings,
-    rematchRequests: {},
-    lobbyRequests: {},
   };
   ctx.saveRoom(room);
 

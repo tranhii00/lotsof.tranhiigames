@@ -1,8 +1,12 @@
-import { useEffect } from 'react';
+import { useCallback, useEffect } from 'react';
 import { DEFAULT_SETTINGS, GAME_META, GAME_TYPES, sanitizeAvatar } from '../constants';
 import { POOL_MODES, POOL_MODE_INFO } from '../../shared/poolRules.js';
+import { SOCCER_SKILLS, normalizePicks, usesBots } from '../../shared/soccerRules.js';
+import { teamProblem, usesTeams } from '../../shared/teams.js';
+import { useRoom } from '../state/RoomContext';
 import GameShell from './GameShell';
 import SoccerPicks from './SoccerPicks';
+import TeamPicker from './TeamPicker';
 import styles from './RulesReadyScreen.module.css';
 
 function SettingGroup({ label, options, value, onChange }) {
@@ -98,10 +102,105 @@ function PoolSettings({ settings, patch }) {
   );
 }
 
+const onOff = (label) => [
+  { label: `Bật ${label}`, value: true },
+  { label: 'Tắt', value: false },
+];
+
+function LudoSettings({ settings, patch, canUse2v2 }) {
+  return (
+    <>
+      <SettingGroup
+        label="Độ dài ván"
+        value={settings.quick}
+        onChange={(quick) => patch({ quick })}
+        options={[
+          { label: '⚡ Nhanh: 2 ngựa, 5–15 phút', value: true },
+          { label: '🐎 Truyền thống: 4 ngựa, 15–90 phút', value: false },
+        ]}
+      />
+      <SettingGroup
+        label="Kiểu chơi"
+        value={settings.mode}
+        onChange={(mode) => patch({ mode })}
+        options={[
+          { label: 'Cổ điển', value: 'classic' },
+          { label: '🎁 Có phép thuật', value: 'skill' },
+        ]}
+      />
+      {canUse2v2 && (
+        <SettingGroup
+          label="Chế độ đấu"
+          value={settings.teamMode}
+          onChange={(teamMode) => patch({ teamMode })}
+          options={[
+            { label: 'Mạnh ai nấy chạy', value: 'ffa' },
+            { label: 'Đội 2v2', value: '2v2' },
+          ]}
+        />
+      )}
+      <SettingGroup
+        label="Thời gian mỗi lượt"
+        value={settings.turnMs}
+        onChange={(turnMs) => patch({ turnMs })}
+        options={[10, 15, 25].map((n) => ({ label: `${n} giây`, value: n * 1000 }))}
+      />
+    </>
+  );
+}
+
+function UnoSettings({ settings, patch, canUse2v2 }) {
+  const noMercy = settings.mode === 'nomercy';
+  return (
+    <>
+      <SettingGroup
+        label="Kiểu chơi"
+        value={settings.mode}
+        onChange={(mode) => patch({ mode, target: 0 })}
+        options={[
+          { label: '🃏 Cổ điển', value: 'classic' },
+          { label: '💀 No Mercy (168 lá)', value: 'nomercy' },
+        ]}
+      />
+      {canUse2v2 && (
+        <SettingGroup
+          label="Chế độ đấu"
+          value={settings.teamMode}
+          onChange={(teamMode) => patch({ teamMode })}
+          options={[
+            { label: 'Mạnh ai nấy đánh', value: 'ffa' },
+            { label: 'Đánh cặp 2v2', value: '2v2' },
+          ]}
+        />
+      )}
+      {!noMercy && (
+        <>
+          <SettingGroup label="Cộng dồn +2/+4" value={settings.stack} onChange={(stack) => patch({ stack })} options={onOff('cộng dồn')} />
+          <SettingGroup label="Luật 7–0" value={settings.sevenZero} onChange={(sevenZero) => patch({ sevenZero })} options={onOff('đổi bài')} />
+        </>
+      )}
+      <SettingGroup label="Đánh lá giống hệt" value={settings.jumpIn} onChange={(jumpIn) => patch({ jumpIn })} options={onOff('cướp lượt')} />
+      <SettingGroup
+        label="Thắng khi"
+        value={settings.target}
+        onChange={(target) => patch({ target })}
+        options={[0, ...(noMercy ? [500, 1000] : [200, 500])].map((n) => ({ label: n ? `Đủ ${n} điểm` : 'Hết bài trước', value: n }))}
+      />
+      <SettingGroup
+        label="Thời gian mỗi lượt"
+        value={settings.turnMs}
+        onChange={(turnMs) => patch({ turnMs })}
+        options={[15, 20, 30].map((n) => ({ label: `${n} giây`, value: n * 1000 }))}
+      />
+    </>
+  );
+}
+
 export default function RulesReadyScreen({
   roomId,
   gameType,
   readyStatus,
+  teams = {},
   settings,
   players,
   playersList = [],
@@ -112,10 +211,12 @@ export default function RulesReadyScreen({
   onToggleReady,
   onUpdateSettings,
   onPickSoccer,
+  onPickTeam,
   onBackToLobby,
   onChat,
   onLeave,
 }) {
+  const { isHost, spectating, seat, spectators, actions } = useRoom();
   const meta = GAME_META[gameType];
   const currentSettings = settings?.[gameType] || DEFAULT_SETTINGS[gameType] || {};
   const rules = meta ? meta.getRules(currentSettings) : [];
@@ -131,19 +232,31 @@ export default function RulesReadyScreen({
     gameType === GAME_TYPES.SUMO_ARENA ||
     gameType === GAME_TYPES.BOMB_ARENA ||
     gameType === GAME_TYPES.HEAD_SOCCER ||
-    gameType === GAME_TYPES.POOL;
+    gameType === GAME_TYPES.POOL ||
+    gameType === GAME_TYPES.UNO ||
+    gameType === GAME_TYPES.LUDO;
+
+  const ids = playerEntries.map((p) => p.id);
+  const hasTeams = usesTeams(gameType, currentSettings, ids.length);
+  const problem = hasTeams ? teamProblem(ids, teams) : null;
+  const isSoccer = gameType === GAME_TYPES.HEAD_SOCCER;
+  const picks = isSoccer ? normalizePicks(ids, currentSettings.picks) : null;
+  const canReady = !spectating && !problem;
+  const toggleReady = useCallback(() => {
+    if (canReady) onToggleReady(isMeReady);
+  }, [canReady, isMeReady, onToggleReady]);
 
   // Enter key toggles Ready when not focused on an input or button
   useEffect(() => {
     const onKey = (e) => {
       const tag = document.activeElement?.tagName;
       if (e.key === 'Enter' && tag !== 'INPUT' && tag !== 'BUTTON') {
-        onToggleReady(isMeReady);
+        toggleReady();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isMeReady, onToggleReady]);
+  }, [toggleReady]);
 
   if (!meta) return null;
 
@@ -166,8 +279,8 @@ export default function RulesReadyScreen({
     >
       <div className={`${styles.container} ${styles[`accent_${meta.accent}`] || ''}`}>
         <div className={styles.topRow}>
-          <button type="button" className={styles.backBtn} onClick={onBackToLobby}>
-            ← Chọn game khác
+          <button type="button" className={styles.backBtn} onClick={onBackToLobby} disabled={spectating}>
+            ← Menu game
           </button>
           <span className={styles.badge}>{meta.badge}</span>
         </div>
@@ -193,20 +306,37 @@ export default function RulesReadyScreen({
             </ul>
           </div>
 
-          {gameType === GAME_TYPES.HEAD_SOCCER && (
+          {hasTeams && (
             <div className={styles.section}>
-              <h2 className={styles.sectionTitle}>Đội và skill của bạn</h2>
-              <SoccerPicks
-                settings={currentSettings}
+              <div className={styles.sectionHeader}>
+                <h2 className={styles.sectionTitle}>Chọn đội</h2>
+                <span className={styles.hostNote}>
+                  {isHost && ids.length > 2 ? 'Bấm ⇄ để chuyển người khác' : 'Đổi qua lại thoải mái'}
+                </span>
+              </div>
+              <TeamPicker
                 playersList={playerEntries}
+                teams={teams}
                 socketId={socketId}
-                onPick={onPickSoccer}
+                isHost={isHost}
+                readyStatus={readyStatus}
+                problem={problem}
+                bots={isSoccer && usesBots(currentSettings.bots, ids.length) ? 2 : 0}
+                badgeOf={isSoccer ? (id) => <span title={SOCCER_SKILLS[picks[id].skill].name}>{SOCCER_SKILLS[picks[id].skill].icon}</span> : null}
+                onPick={onPickTeam}
               />
             </div>
           )}
 
+          {isSoccer && !spectating && (
+            <div className={styles.section}>
+              <h2 className={styles.sectionTitle}>Skill của bạn</h2>
+              <SoccerPicks skill={picks[socketId]?.skill} onPick={onPickSoccer} />
+            </div>
+          )}
+
           {/* Minimal Essential Room Settings (only shown for games with active choices) */}
-          {hasSettings && (
+          {hasSettings && !spectating && (
             <div className={styles.section}>
               <div className={styles.sectionHeader}>
                 <h2 className={styles.sectionTitle}>Cài đặt trận đấu</h2>
@@ -314,6 +444,9 @@ export default function RulesReadyScreen({
                   <PoolSettings settings={currentSettings} patch={patch} />
                 )}
 
+                {gameType === GAME_TYPES.LUDO && <LudoSettings settings={currentSettings} patch={patch} canUse2v2={canUse2v2} />}
+                {gameType === GAME_TYPES.UNO && <UnoSettings settings={currentSettings} patch={patch} canUse2v2={canUse2v2} />}
+
                 {gameType === GAME_TYPES.RICOCHET_TANKS && (
                   <>
                     <SettingGroup
@@ -369,22 +502,31 @@ export default function RulesReadyScreen({
             })}
           </div>
 
+          {spectators.length > 0 && (
+            <p className={styles.watchers}>👁 Đang xem: {spectators.map((s) => s.name).join(', ')}</p>
+          )}
+
           {/* Primary & Switch-Game CTA Row */}
           <div className={styles.ctaRow}>
-            <button
-              type="button"
-              className={styles.switchGameBtn}
-              onClick={onBackToLobby}
-            >
-              ← Đổi game
-            </button>
-            <button
-              type="button"
-              className={`${styles.readyBtn} ${isMeReady ? styles.readyBtnActive : ''}`}
-              onClick={() => onToggleReady(isMeReady)}
-            >
-              {isMeReady ? 'Đã sẵn sàng (Bấm để hủy)' : 'Sẵn sàng vào trận'}
-            </button>
+            {spectating ? (
+              <button type="button" className={styles.readyBtn} disabled={!seat?.free} onClick={() => actions.takeSeat(true)}>
+                {seat?.free ? 'Vào chơi luôn' : 'Đủ người chơi rồi, bạn đang xem'}
+              </button>
+            ) : (
+              <>
+                <button type="button" className={styles.switchGameBtn} onClick={onBackToLobby}>
+                  ← Menu game
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.readyBtn} ${isMeReady ? styles.readyBtnActive : ''}`}
+                  disabled={!canReady}
+                  onClick={toggleReady}
+                >
+                  {problem ? 'Hai đội chưa cân' : isMeReady ? 'Đã sẵn sàng (Bấm để hủy)' : 'Sẵn sàng vào trận'}
+                </button>
+              </>
+            )}
           </div>
         </div>
       </div>

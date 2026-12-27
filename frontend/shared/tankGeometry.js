@@ -435,6 +435,29 @@ export function distToSegmentSq(px, py, ax, ay, bx, by) {
 }
 
 /**
+ * Own shots only count after a bounce and while they fly towards the tank. A shot that slides away along
+ * the wall next to the tank is harmless; one that comes straight back is a hit, however close the wall is.
+ */
+export function fliesTowards(seg, x, y) {
+  return (x - seg.x1) * (seg.x2 - seg.x1) + (y - seg.y1) * (seg.y2 - seg.y1) > 0;
+}
+
+/** True when a shell fired from here soon returns and hits the tank that fired it (used by the aim guide). */
+export function shotComesBack(x, y, angle, rects) {
+  const path = traceBounceRay(x, y, angle, rects, {
+    maxBounces: TANK_CONFIG.MAX_BOUNCES,
+    maxTotalDist: 320,
+    inflate: TANK_CONFIG.BULLET_RADIUS,
+  });
+  const reach = (TANK_CONFIG.TANK_RADIUS + TANK_CONFIG.BULLET_RADIUS) ** 2;
+  for (let i = 1; i < path.length - 1; i++) {
+    const seg = { x1: path[i].x, y1: path[i].y, x2: path[i + 1].x, y2: path[i + 1].y };
+    if (fliesTowards(seg, x, y) && distToSegmentSq(x, y, seg.x1, seg.y1, seg.x2, seg.y2) <= reach) return true;
+  }
+  return false;
+}
+
+/**
  * Trace a multi-bounce ray (used for Client 1-bounce aim guide AND Server Laser power-up).
  * `inflate` is the radius of whatever flies along the ray, so the guide bends where a shell really bounces.
  * Returns array of polyline vertices [{ x, y }, ...].

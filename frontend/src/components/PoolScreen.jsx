@@ -795,7 +795,7 @@ export default function PoolScreen({
       <div ref={wrapRef} className={styles.wrap}>
         {view && <PoolHud view={view} players={players} me={socketId} ringRef={ringRef} awayIds={awayIds} />}
 
-        <div ref={arenaRef} className={styles.arena} data-mine={myTurn || undefined}>
+        <div ref={arenaRef} className={styles.arena} data-mine={myTurn || undefined} data-watching={!socketId || undefined}>
           <div className={styles.left}>
             <div ref={powerRef} className={styles.power} role="slider" aria-label="Lực đánh" aria-valuemin={0} aria-valuemax={100} aria-valuenow={0} tabIndex={-1} {...powerHandlers}>
               <span className={styles.powerFill} />
@@ -847,7 +847,7 @@ export default function PoolScreen({
         </div>
 
         {view && <PoolTray view={view} me={socketId} />}
-        {!touchUi && (
+        {!touchUi && socketId && (
           <div className={styles.keys}>
             <span><strong>Kéo chuột / bấm</strong>: Ngắm</span>
             <span><strong>← →</strong>: Xoay (Shift: thật nhẹ)</span>

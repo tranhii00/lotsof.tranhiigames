@@ -522,6 +522,93 @@ class SoundEngine {
     [0.13, 0.2, 0.26].forEach((t, i) => this._sweep('triangle', 620 - i * 90, 300, 0.08 - i * 0.02, 0.05, t)); // Rolling into the tray
   }
 
+  playCard(many = false) {
+    this._noise(4200, 900, 0.26, 0.06);
+    this._sweep('triangle', 260, 120, 0.2, 0.07);
+    if (many) [0.09, 0.17, 0.25].forEach((t) => this._noise(3600, 900, 0.16, 0.05, t));
+  }
+
+  playCardDraw(n = 1) {
+    for (let i = 0; i < Math.min(n, 10); i++) this._noise(1500, 4600, 0.13, 0.055, i * 0.085);
+  }
+
+  playShuffle() {
+    for (let i = 0; i < 9; i++) this._noise(1800 + i * 160, 4200, 0.11, 0.045, i * 0.05);
+  }
+
+  /** A die rattling over wood. */
+  playDice() {
+    [0, 0.09, 0.17, 0.27, 0.38, 0.52].forEach((t, i) => {
+      this._noise(2600 - i * 220, 700, 0.24 - i * 0.025, 0.045, t);
+      this._sweep('triangle', 520 - i * 40, 260, 0.13, 0.04, t);
+    });
+  }
+
+  /** One hoof beat; higher the further the horse has run. */
+  playHop(step = 0, delay = 0) {
+    const f = 300 + Math.min(step, 12) * 26;
+    this._sweep('sine', f, f * 1.35, 0.2, 0.07, delay);
+    this._noise(1200, 300, 0.1, 0.035, delay + 0.05);
+  }
+
+  playHorseOut() {
+    [392, 523.25, 659.25].forEach((f, i) => this._sweep('triangle', f, f * 1.02, 0.18, 0.12, i * 0.08));
+  }
+
+  /** A whinny and a thump: somebody goes back to the stable. */
+  playHorseKick() {
+    this._noise(1600, 120, 0.42, 0.2);
+    this._sweep('sawtooth', 190, 50, 0.3, 0.26);
+    [1180, 980, 1100, 820, 620].forEach((f, i) => this._sweep('sawtooth', f, f * 0.86, 0.06, 0.09, 0.14 + i * 0.085));
+  }
+
+  playHorseHome() {
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => this._sweep('triangle', f, f, 0.2, 0.16, i * 0.09));
+  }
+
+  playMagic() {
+    [660, 990, 1320, 1760].forEach((f, i) => this._sweep('sine', f, f * 1.2, 0.12, 0.14, i * 0.05));
+  }
+
+  playSkip() {
+    this._sweep('square', 330, 160, 0.1, 0.16);
+    this._sweep('square', 250, 120, 0.1, 0.18, 0.13);
+  }
+
+  playReverse() {
+    this._sweep('sine', 420, 980, 0.18, 0.16);
+    this._sweep('sine', 980, 420, 0.18, 0.18, 0.15);
+  }
+
+  /** The more cards, the heavier the thud. */
+  playPenalty(n = 2) {
+    const k = Math.min(1, n / 10);
+    this._sweep('sawtooth', 210 - 80 * k, 55, 0.14 + 0.14 * k, 0.24 + 0.2 * k);
+    this._noise(900, 120, 0.14 + 0.2 * k, 0.22);
+  }
+
+  playCatch() {
+    [660, 880, 1320].forEach((f, i) => this._sweep('square', f, f * 1.02, 0.09, 0.1, i * 0.07));
+    this._noise(3000, 700, 0.2, 0.14, 0.2);
+  }
+
+  /** Fanfare plus a real voice where the browser has one. */
+  playUno() {
+    [523.25, 783.99].forEach((f, i) => this._sweep('triangle', f, f, 0.22, i ? 0.32 : 0.11, i * 0.11));
+    if (!this._canPlay() || typeof speechSynthesis === 'undefined') return;
+    try {
+      const shout = new SpeechSynthesisUtterance('Uno!');
+      shout.lang = 'es-ES';
+      shout.rate = 1.15;
+      shout.pitch = 1.35;
+      shout.volume = Math.min(1, this.volume * 1.4);
+      speechSynthesis.cancel();
+      speechSynthesis.speak(shout);
+    } catch {
+      // ignore
+    }
+  }
+
   playOthelloPlace() {
     if (!this._canPlay()) return;
     try {

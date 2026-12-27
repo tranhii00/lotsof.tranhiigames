@@ -2,6 +2,8 @@ import { useState, useEffect, useRef } from 'react';
 import { PLAYER_COLORS, sanitizeAvatar } from '../constants';
 import AudioControl from './AudioControl';
 import ChatPanel from './ChatPanel';
+import MembersSheet from './MembersSheet';
+import { useRoom } from '../state/RoomContext';
 import styles from './GameShell.module.css';
 
 export default function GameShell({
@@ -21,6 +23,8 @@ export default function GameShell({
   headerCenter = null,
   children,
 }) {
+  const { me, players, spectators, spectating, seat, actions } = useRoom();
+  const [membersOpen, setMembersOpen] = useState(false);
   const [chatOpenMobile, setChatOpenMobile] = useState(false);
   const [unread, setUnread] = useState(0);
   const [confirmAction, setConfirmAction] = useState(null); // 'leave' | 'forfeit' | null
@@ -34,22 +38,24 @@ export default function GameShell({
       return;
     }
     const newMsgs = chatMsgs.slice(lastSeenCountRef.current);
-    const oppCount = newMsgs.filter((m) => !m.system && !m.isMine && m.senderId !== socketId).length;
+    const oppCount = newMsgs.filter((m) => !m.system && !m.isMine && m.senderId !== me).length;
     if (oppCount > 0) {
       setUnread((u) => u + oppCount);
     }
     lastSeenCountRef.current = chatMsgs.length;
-  }, [chatMsgs, chatOpenMobile, socketId]);
+  }, [chatMsgs, chatOpenMobile, me]);
 
   const myWins = mePlayer?.score || 0;
   const oppWins = oppPlayer?.score || 0;
   const activePlayers = Array.isArray(playersList) && playersList.length > 0 ? playersList : null;
   const isMultiplayer = Boolean(activePlayers && activePlayers.length > 2);
+  const hasSecondButton = spectating || (canForfeit && Boolean(onForfeit));
+  const seatText = !seat?.free ? '👁 Đang xem' : seat.now ? '+ Vào chơi' : seat.wanted ? '✓ Ván sau vào' : '+ Chơi ván sau';
 
   return (
     <div className={`${styles.shell} ${compactLandscape ? styles.compactLandscape : ''}`}>
       {/* Unified Top Bar */}
-      <header className={`${styles.topBar} ${canForfeit && onForfeit ? styles.topBarWithForfeit : ''}`}>
+      <header className={`${styles.topBar} ${hasSecondButton ? styles.topBarWithForfeit : ''}`}>
         <div className={styles.leftGroup}>
           <button
             type="button"
@@ -61,7 +67,20 @@ export default function GameShell({
             <span className={styles.btnText}>Thoát</span>
           </button>
 
-          {canForfeit && onForfeit && (
+          {spectating && (
+            <button
+              type="button"
+              className={`${styles.ghostBtn} ${styles.seatBtn}`}
+              disabled={!seat?.free}
+              aria-pressed={seat?.wanted}
+              title={seat?.free ? 'Bạn đang xem. Bấm để vào chơi.' : 'Bạn đang xem, phòng đã đủ người chơi'}
+              onClick={() => actions.takeSeat(!seat.wanted)}
+            >
+              {seatText}
+            </button>
+          )}
+
+          {!spectating && canForfeit && onForfeit && (
             <button
               type="button"
               className={`${styles.ghostBtn} ${styles.forfeitBtn}`}
@@ -84,6 +103,21 @@ export default function GameShell({
         </div>
 
         <div className={styles.rightGroup}>
+          <button
+            type="button"
+            className={styles.membersBtn}
+            onClick={() => setMembersOpen(true)}
+            title="Người trong phòng"
+            aria-label="Người trong phòng"
+          >
+            <svg viewBox="0 0 20 16" width="17" height="14" fill="currentColor" aria-hidden="true">
+              <circle cx="7" cy="4.2" r="3.4" />
+              <path d="M0.6 15.4a6.4 6.4 0 0 1 12.8 0z" />
+              <path d="M12.6 7.4a3.2 3.2 0 1 0-.9-6.2 5 5 0 0 1 0 5.9zM14.9 15.4h4.5a5.6 5.6 0 0 0-6.2-6 8 8 0 0 1 1.7 6z" />
+            </svg>
+            <span className="tabular-nums">{players.length + spectators.length}</span>
+          </button>
+
           {isMultiplayer ? (
             <div className={`${styles.multiScoreStrip} tabular-nums`} title="Điểm phiên của từng người chơi">
               {activePlayers.map((p, idx) => {
@@ -135,10 +169,12 @@ export default function GameShell({
             {roomId && <span className={`${styles.sidebarRoom} tabular-nums`}>Phòng {roomId}</span>}
           </div>
           <div className={styles.sidebarBody}>
-            <ChatPanel messages={chatMsgs} socketId={socketId} onSend={onChat} />
+            <ChatPanel messages={chatMsgs} socketId={me} onSend={onChat} />
           </div>
         </aside>
       </div>
+
+      {membersOpen && <MembersSheet onClose={() => setMembersOpen(false)} />}
 
       {/* Mobile Slide-Up Chat Sheet */}
       {chatOpenMobile && (
@@ -162,7 +198,7 @@ export default function GameShell({
               </button>
             </div>
             <div className={styles.sheetContent}>
-              <ChatPanel messages={chatMsgs} socketId={socketId} onSend={onChat} />
+              <ChatPanel messages={chatMsgs} socketId={me} onSend={onChat} />
             </div>
           </div>
         </div>
@@ -183,12 +219,10 @@ export default function GameShell({
             </h3>
             <p className={styles.confirmDesc}>
               {confirmAction === 'leave'
-                ? isMultiplayer
-                  ? 'Bạn sẽ rời khỏi phòng. Những người chơi còn lại vẫn tiếp tục chơi bình thường.'
-                  : 'Phòng sẽ đóng lại và đối thủ cũng sẽ bị ngắt kết nối.'
+                ? 'Phòng vẫn mở khi còn người. Muốn vào lại thì ra Trang chủ, mục Phòng gần đây.'
                 : isMultiplayer
                   ? 'Bạn sẽ rút khỏi trận đấu này (những người còn lại vẫn tiếp tục), nhưng vẫn ở trong phòng chờ ván sau.'
-                  : 'Đối thủ sẽ thắng ván hiện tại, nhưng hai bạn vẫn ở nguyên trong phòng để chơi lại hoặc đổi game khác.'}
+                  : 'Đối thủ sẽ thắng ván hiện tại, nhưng hai bạn vẫn ở nguyên trong phòng để chơi lại hoặc về Menu game.'}
             </p>
             <div className={styles.confirmBtns}>
               <button

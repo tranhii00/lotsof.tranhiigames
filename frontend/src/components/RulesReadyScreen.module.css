@@ -343,7 +343,19 @@
   box-shadow: 0 8px 24px -6px rgba(16, 185, 129, 0.45);
 }
 
-.readyBtn:hover {
+.readyBtn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.watchers {
+  text-align: center;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.readyBtn:hover:not(:disabled) {
   filter: brightness(1.06);
   transform: translateY(-1px);
 }

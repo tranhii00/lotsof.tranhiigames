@@ -49,7 +49,10 @@ export default function WordChainScreen({
   const historyEndRef = useRef(null);
 
   const isMyTurn = activePlayerId === socketId;
-  const myHp = hp?.[socketId] ?? maxHp;
+  const leftId = mePlayer?.id; // Me, or the first player when I only watch
+  const leftTurn = activePlayerId === leftId;
+  const activeName = (leftTurn ? mePlayer : oppPlayer)?.name || 'đối thủ';
+  const myHp = hp?.[leftId] ?? maxHp;
   const oppHp = oppPlayer ? hp?.[oppPlayer.id] ?? maxHp : maxHp;
   const meAv = sanitizeAvatar(mePlayer?.avatar);
   const oppAv = sanitizeAvatar(oppPlayer?.avatar);
@@ -136,24 +139,24 @@ export default function WordChainScreen({
         {/* Players & HP Strip */}
         <div className={styles.playersRow}>
           <div
-            className={`${styles.playerCard} ${isMyTurn ? styles.activeMe : ''} ${
-              damagedEvent?.playerId === socketId ? styles.hurtShake : ''
+            className={`${styles.playerCard} ${leftTurn ? styles.activeMe : ''} ${
+              damagedEvent?.playerId === leftId ? styles.hurtShake : ''
             }`}
           >
             <span className={styles.avatar} style={{ background: meAv.color }} aria-hidden="true">
               {meAv.emoji}
             </span>
             <div className={styles.pMeta}>
-              <span className={styles.pName}>{mePlayer?.name || 'Bạn'} (Bạn)</span>
+              <span className={styles.pName}>{mePlayer?.name || 'Bạn'}{socketId ? ' (Bạn)' : ''}</span>
               <div className={styles.hearts} aria-label={`${myHp} trên ${maxHp} máu`}>
                 {renderHearts(myHp, maxHp)}
               </div>
             </div>
-            {isMyTurn && <span className={styles.turnDotMe}>Lượt bạn</span>}
+            {leftTurn && <span className={styles.turnDotMe}>{isMyTurn ? 'Lượt bạn' : 'Đang gõ...'}</span>}
           </div>
 
           <div
-            className={`${styles.playerCard} ${!isMyTurn ? styles.activeOpp : ''} ${
+            className={`${styles.playerCard} ${!leftTurn ? styles.activeOpp : ''} ${
               oppPlayer && damagedEvent?.playerId === oppPlayer.id ? styles.hurtShake : ''
             }`}
           >
@@ -166,7 +169,7 @@ export default function WordChainScreen({
                 {renderHearts(oppHp, maxHp)}
               </div>
             </div>
-            {!isMyTurn && <span className={styles.turnDotOpp}>Đang gõ...</span>}
+            {!leftTurn && <span className={styles.turnDotOpp}>Đang gõ...</span>}
           </div>
         </div>
 
@@ -192,14 +195,14 @@ export default function WordChainScreen({
               </>
             ) : (
               <>
-                Đang chờ <strong>{oppPlayer?.name || 'đối thủ'}</strong> nối chữ{' '}
+                Đang chờ <strong>{activeName}</strong> nối chữ{' '}
                 <strong className={styles.reqInline}>{req.toUpperCase()}</strong>...
               </>
             )}
           </p>
 
           {/* Word Input Form */}
-          <form className={styles.inputRow} onSubmit={handleSubmit}>
+          {socketId && <form className={styles.inputRow} onSubmit={handleSubmit}>
             <div className={styles.inputWrap}>
               <span className={styles.prefixChip} aria-hidden="true">
                 {req.toUpperCase()}
@@ -227,7 +230,7 @@ export default function WordChainScreen({
             >
               {isSubmitting ? '...' : 'Gửi'}
             </button>
-          </form>
+          </form>}
 
           {/* Instant Client Hint or Server Error */}
           {submitResult && submitResult.correct === false ? (
@@ -246,7 +249,7 @@ export default function WordChainScreen({
             <div className={styles.historyList}>
               {historyItems.map((entry, idx) => {
                 const cls =
-                  entry.by === socketId
+                  entry.by && entry.by === leftId
                     ? styles.chipMe
                     : entry.by
                       ? styles.chipOpp

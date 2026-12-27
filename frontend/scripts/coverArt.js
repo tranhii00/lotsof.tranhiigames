@@ -517,6 +517,131 @@ function billiards(g) {
   box.remove();
 }
 
+/** One UNO card, 100 x 150 around the origin. */
+function unoCard(g, color, label, { wild = false, size = 74 } = {}) {
+  g.shadowColor = 'rgba(0, 0, 0, 0.45)';
+  g.shadowBlur = 18;
+  g.shadowOffsetY = 8;
+  rounded(g, -50, -75, 100, 150, 14, '#fdfcf7');
+  g.shadowColor = 'transparent';
+  rounded(g, -44, -69, 88, 138, 10, color);
+  g.save();
+  g.rotate(0.42);
+  g.beginPath();
+  g.ellipse(0, 0, 36, 62, 0, 0, TAU);
+  g.fillStyle = '#fdfcf7';
+  g.fill();
+  if (wild) {
+    g.clip();
+    ['#e2342f', '#1b6fd8', '#1f9d4d', '#f2b10f'].forEach((c, i) => {
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.arc(0, 0, 80, (i * TAU) / 4 - 0.42, ((i + 1) * TAU) / 4 - 0.42);
+      g.fillStyle = c;
+      g.fill();
+    });
+  }
+  g.restore();
+  outlined(g, label, size, 10, wild ? '#ffffff' : color);
+}
+
+/** Fat letters with a dark edge. */
+function outlined(g, label, size, edge, fill, style = '') {
+  g.font = `${style} 900 ${size}px 'Be Vietnam Pro', sans-serif`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.lineJoin = 'round';
+  g.lineWidth = edge;
+  g.strokeStyle = '#14182a';
+  g.strokeText(label, 0, size * 0.04);
+  g.fillStyle = fill;
+  g.fillText(label, 0, size * 0.04);
+}
+
+function uno(g) {
+  backdrop(g, W, H, '#c42d3a', '#3a0f2c');
+  glow(g, 330, 190, 330, '#ffcf4a88');
+  const cards = [
+    ['#1b6fd8', '7', -0.62, 120, 214], ['#1f9d4d', '+2', -0.32, 220, 166, 54], ['#f2b10f', '1', 0.02, 326, 150],
+    ['#e2342f', '5', 0.34, 432, 168],
+  ];
+  for (const [color, label, rot, x, y, size] of cards) at(g, x, y, 1.42, () => unoCard(g, color, label, { size }), rot);
+  at(g, 530, 220, 1.42, () => unoCard(g, '#14182a', '+4', { wild: true, size: 54 }), 0.64);
+  at(g, 322, 300, 1, () => outlined(g, 'UNO!', 96, 24, '#ffd84a', 'italic'), -0.09);
+}
+
+const HORSE = new Path2D('M11 40c0-8 7-11 7.5-17.5C15 25 11.5 27.5 8.500 26.500 5 25.300 5.200 21 8 18.500l6.200-8.300L13 3.500l6.500 4.200C29.500 8.500 34.500 18 33 28c-.7 4.600-1.800 8-1 12-5 2.500-16 2.500-21 0z');
+const HORSE_FOOT = new Path2D('M6 43c0-4 6-6 14-6s14 2 14 6-6 5.500-14 5.500S6 47 6 43z');
+
+/** The chess-like horse of the board, 40 x 50 with its foot on the origin. */
+function horse(g, color) {
+  g.translate(-20, -46);
+  g.fillStyle = 'rgba(0, 0, 0, 0.3)';
+  g.beginPath();
+  g.ellipse(22, 46, 19, 6, 0, 0, TAU);
+  g.fill();
+  g.lineJoin = 'round';
+  g.lineWidth = 2.4;
+  g.strokeStyle = '#1b1320';
+  for (const part of [HORSE_FOOT, HORSE]) {
+    g.fillStyle = color;
+    g.fill(part);
+    const shine = g.createLinearGradient(4, 4, 36, 34);
+    shine.addColorStop(0, 'rgba(255, 255, 255, 0.6)');
+    shine.addColorStop(0.5, 'rgba(255, 255, 255, 0)');
+    shine.addColorStop(1, 'rgba(0, 0, 0, 0.32)');
+    g.fillStyle = shine;
+    g.fill(part);
+    g.stroke(part);
+  }
+  g.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+  g.lineCap = 'round';
+  g.stroke(new Path2D('M22 9.500c6 2.500 8.800 9 7.800 17'));
+  g.fillStyle = '#1b1320';
+  g.beginPath();
+  g.arc(17, 15.500, 2.200, 0, TAU);
+  g.fill();
+}
+
+function die(g, face) {
+  rounded(g, -50, -44, 100, 100, 22, '#b9b3a2');
+  rounded(g, -50, -50, 100, 100, 22, '#fffdf6');
+  const at3 = { 1: [[0, 0]], 6: [[-1, -1], [-1, 0], [-1, 1], [1, -1], [1, 0], [1, 1]] }[face];
+  for (const [x, y] of at3) {
+    g.beginPath();
+    g.arc(x * 26, y * 27, face === 1 ? 17 : 11, 0, TAU);
+    g.fillStyle = face === 1 ? '#d9321f' : '#1d2438';
+    g.fill();
+  }
+}
+
+function ludo(g) {
+  backdrop(g, W, H, '#2a7a63', '#10263f');
+  // The board, seen from low over one corner
+  g.save();
+  g.transform(1.05, -0.2, 0.34, 0.66, -6, 176);
+  rounded(g, -20, -20, 640, 440, 30, '#7a4a26');
+  rounded(g, -8, -8, 616, 416, 22, '#f5e0b0');
+  [[0, 0, CYAN], [360, 0, ROSE], [0, 240, GREEN], [360, 240, AMBER]].forEach(([x, y, c]) => {
+    rounded(g, x + 6, y + 6, 228, 148, 24, c);
+    rounded(g, x + 28, y + 24, 184, 112, 18, 'rgba(255, 250, 235, 0.4)');
+  });
+  for (let i = 0; i < 15; i++) {
+    for (let k = 0; k < 3; k++) {
+      const mid = k === 1 && i > 0 && i < 14;
+      rounded(g, i * 40 + 3, 162 + k * 27, 34, 23, 7, mid ? (i < 7 ? CYAN : AMBER) : '#fffdf5');
+      if (i < 6 || i > 8) rounded(g, 243 + k * 40, i * 26.5 + 3, 34, 22, 7, mid ? (i < 7 ? ROSE : GREEN) : '#fffdf5');
+    }
+  }
+  g.restore();
+  at(g, 120, 196, 2.300, () => horse(g, CYAN));
+  at(g, 512, 178, 2.300, () => horse(g, ROSE));
+  at(g, 520, 322, 3.300, () => horse(g, AMBER));
+  at(g, 300, 318, 4.700, () => horse(g, GREEN), -0.12);
+  at(g, 398, 96, 0.900, () => die(g, 6), 0.32);
+  at(g, 132, 296, 0.780, () => die(g, 1), -0.28);
+}
+
 // ── Invite link picture and icon ────────────────────────────────
 
 function invite(g, w, h) {
@@ -559,6 +684,8 @@ const COVERS = {
   bomb_arena: bombs,
   head_soccer: football,
   pool: billiards,
+  uno,
+  ludo,
 };
 
 /** { name: data URL } of every picture. */

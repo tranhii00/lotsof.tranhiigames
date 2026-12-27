@@ -103,8 +103,9 @@ export function dealHands(ids, size, rng = Math.random) {
 /**
  * @param ids player ids in seat order
  * @param settings { mode, racks, handSize, points, cushions, ... } already sanitised
+ * @param teams { [playerId]: 'A' | 'B' } for 8-ball; every other seat when left out
  */
-export function createPoolMatch(ids, settings, { rng = Math.random, starter = 0 } = {}) {
+export function createPoolMatch(ids, settings, { rng = Math.random, starter = 0, teams = null } = {}) {
   const { mode } = settings;
   const match = {
     mode,
@@ -121,7 +122,7 @@ export function createPoolMatch(ids, settings, { rng = Math.random, starter = 0 
     how: null,
   };
   if (mode === 'eight') {
-    match.teams = Object.fromEntries(ids.map((id, i) => [id, i % 2 === 0 ? 'A' : 'B']));
+    match.teams = teams || Object.fromEntries(ids.map((id, i) => [id, i % 2 === 0 ? 'A' : 'B']));
     match.scores = { A: 0, B: 0 };
     match.lastShooter = {};
   }

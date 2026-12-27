@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { AVATARS, sanitizeAvatar } from '../constants';
+import RecentRooms from './RecentRooms';
 import styles from './MenuScreen.module.css';
 
 function extractRoomCode(raw) {
@@ -57,13 +58,13 @@ export default function MenuScreen({
     onCreateRoom(clean, selectedAvatar);
   };
 
-  const handleJoin = () => {
+  const joinWithCode = (code) => {
     const clean = name.trim();
     if (!clean) {
       setLocalError('Vui lòng nhập tên hiển thị trước khi vào phòng!');
       return;
     }
-    const rid = extractRoomCode(roomInput);
+    const rid = extractRoomCode(code);
     if (rid.length !== 6) {
       setLocalError('Mã phòng phải gồm đúng 6 ký tự (VD: AB12CD).');
       return;
@@ -76,7 +77,7 @@ export default function MenuScreen({
     e.preventDefault();
     if (isBusy) return;
     if (tab === 'create') handleCreate();
-    else handleJoin();
+    else joinWithCode(roomInput);
   };
 
   return (
@@ -253,6 +254,8 @@ export default function MenuScreen({
                   : `Vào phòng${roomInput.length === 6 ? ` #${roomInput}` : ''}`}
           </button>
         </form>
+
+        <RecentRooms busy={isBusy} onJoin={joinWithCode} />
       </div>
     </div>
   );

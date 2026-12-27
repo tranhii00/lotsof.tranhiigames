@@ -12,10 +12,12 @@ import {
   buildWallRects,
   castRayAgainstWalls,
   distToSegmentSq,
+  fliesTowards,
   moveTankStep,
   resolveCircleWallCollisions,
   traceBounceRay,
 } from '../../shared/tankGeometry.js';
+import { alternateTeams, balanceTeams } from '../../shared/teams.js';
 import { validateTankInput } from '../validators.js';
 
 const CRATE_TYPES = ['laser', 'triple', 'shield', 'speed'];
@@ -248,7 +250,7 @@ function spawnCrate(runtime, rng = Math.random) {
 }
 
 /**
- * Check if `shooter` is allowed to damage `target` (respecting 2v2 teammates & self-hit grace).
+ * Check if `shooter` is allowed to damage `target` (respecting 2v2 teammates and shots that did not come back).
  */
 export function canDamageTank(shooterId, targetTank, { isSelfGrace = false, teamMap = null } = {}) {
   if (!targetTank || !targetTank.alive) return false;
@@ -376,16 +378,17 @@ export function stepTankRuntime(runtime, now, dtSec = TANK_CONFIG.TICK_MS / 1000
       continue;
     }
 
+    const bouncesBefore = b.bounces;
     const { segments, bounced, expired } = advanceBulletSwept(b, dtSec, rects, TANK_CONFIG.MAX_BOUNCES);
     if (bounced) {
       events.push({ type: 'bounce', x: b.x, y: b.y });
     }
 
     let hitConsumed = false;
-    const isSelfGrace = !b.armed;
 
-    for (const seg of segments) {
+    for (const [idx, seg] of segments.entries()) {
       for (const t of Object.values(tanks)) {
+        const isSelfGrace = bouncesBefore + idx === 0 || !fliesTowards(seg, t.x, t.y); // Every segment ends in a bounce
         if (!canDamageTank(b.ownerId, t, { isSelfGrace, teamMap })) continue;
         if (distToSegmentSq(t.x, t.y, seg.x1, seg.y1, seg.x2, seg.y2) <= hitRadiusSq) {
           hitConsumed = true;
@@ -403,16 +406,7 @@ export function stepTankRuntime(runtime, now, dtSec = TANK_CONFIG.TICK_MS / 1000
       if (hitConsumed) break;
     }
 
-    if (hitConsumed || expired) {
-      runtime.bullets.splice(i, 1);
-      continue;
-    }
-
-    // Harmless to its owner until it has really flown away, so firing into a nearby wall is not suicide
-    if (!b.armed && now - b.bornAt >= TANK_CONFIG.SELF_HIT_GRACE_MS) {
-      const owner = tanks[b.ownerId];
-      b.armed = !owner || Math.hypot(b.x - owner.x, b.y - owner.y) > TANK_CONFIG.SELF_SAFE_DISTANCE;
-    }
+    if (hitConsumed || expired) runtime.bullets.splice(i, 1);
   }
 
   // 5. Periodic crate spawning
@@ -479,15 +473,13 @@ export function fireTankWeapon(runtime, playerId, aimAngle, now) {
 
     const hitIds = new Set();
     const hitSq = (TANK_CONFIG.TANK_RADIUS + 4) ** 2;
-    let armed = false; // Same rule as shells: the beam must leave the shooter's surroundings first
     for (let s = 0; s < points.length - 1; s++) {
       const p1 = points[s];
       const p2 = points[s + 1];
-      armed = armed || Math.hypot(p1.x - tank.x, p1.y - tank.y) > TANK_CONFIG.SELF_SAFE_DISTANCE;
+      const comesBack = s > 0 && fliesTowards({ x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y }, tank.x, tank.y);
       for (const target of Object.values(runtime.tanks)) {
         if (hitIds.has(target.id)) continue;
-        const isSelfGrace = !armed;
-        if (!canDamageTank(playerId, target, { isSelfGrace, teamMap: runtime.teamMap })) continue;
+        if (!canDamageTank(playerId, target, { isSelfGrace: !comesBack, teamMap: runtime.teamMap })) continue;
         if (distToSegmentSq(target.x, target.y, p1.x, p1.y, p2.x, p2.y) <= hitSq) {
           hitIds.add(target.id);
           const res = applyDamageToTank(target, 1);
@@ -538,7 +530,6 @@ export function fireTankWeapon(runtime, playerId, aimAngle, now) {
       vy: dy * TANK_CONFIG.BULLET_SPEED,
       r: TANK_CONFIG.BULLET_RADIUS,
       bounces: 0,
-      armed: false,
       bornAt: now,
       color: tank.color,
     });
@@ -550,16 +541,6 @@ export function fireTankWeapon(runtime, playerId, aimAngle, now) {
 
 // ── Durable Object Integration ──────────────────────────────────
 
-function buildTeamMap(playerIds, settings) {
-  if (settings.teamMode !== '2v2' || playerIds.length !== 4) return null;
-  return {
-    [playerIds[0]]: 'A',
-    [playerIds[1]]: 'B',
-    [playerIds[2]]: 'A',
-    [playerIds[3]]: 'B',
-  };
-}
-
 function buildInitialScores(playerIds, teamMap) {
   if (teamMap) return { A: 0, B: 0 };
   const scores = {};
@@ -570,7 +551,7 @@ function buildInitialScores(playerIds, teamMap) {
 function createRuntimeFromState(room, gs, now) {
   const maze = generateMaze();
   const wallRects = buildWallRects(maze);
-  const activeIds = getOrderedPlayerIds(room).filter((id) => !gs.eliminated?.[id]);
+  const activeIds = alternateTeams(getOrderedPlayerIds(room), gs.teamMap).filter((id) => !gs.eliminated?.[id]);
   const tanks = {};
   activeIds.forEach((id, idx) => {
     // Rotate spawn corner slightly every round for fairness
@@ -628,7 +609,7 @@ export async function initRicochetTanks(ctx, room) {
   const playerIds = getOrderedPlayerIds(room);
   const effectiveTeamMode = rawSettings.teamMode === '2v2' && playerIds.length === 4 ? '2v2' : 'ffa';
   const settings = { ...rawSettings, teamMode: effectiveTeamMode };
-  const teamMap = buildTeamMap(playerIds, settings);
+  const teamMap = effectiveTeamMode === '2v2' ? balanceTeams(playerIds, room.teams) : null;
   const scores = buildInitialScores(playerIds, teamMap);
 
   room.gameState = {
@@ -644,8 +625,6 @@ export async function initRicochetTanks(ctx, room) {
     lastWinnerTeam: null,
     lastWinnerName: '',
     lastReason: null,
-    rematchRequests: {},
-    lobbyRequests: {},
   };
   ctx.saveRoom(room);
 

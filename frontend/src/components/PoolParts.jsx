@@ -136,7 +136,7 @@ export function PoolTray({ view, me, results }) {
       </div>
     );
   }
-  if (view.mode !== 'cards') return null;
+  if (view.mode !== 'cards' || !me) return null;
   if (view.quit?.[me]) return <div className={styles.tray}><span className={styles.note}>Bạn đã rút khỏi trận — đang xem</span></div>;
   const hand = view.hand || [];
   return (

@@ -40,8 +40,6 @@ export async function initWordBuilder(ctx, room) {
     lastWinnerId: null,
     lastReason: null,
     settings,
-    rematchRequests: {},
-    lobbyRequests: {},
   };
   ctx.saveRoom(room);
 

@@ -1,5 +1,6 @@
 import { SOCCER_CONFIG as C, TEAM_COLORS } from '../../shared/protocol.js';
-import { SOCCER_SKILLS, TEAMS, attackDir, goalHeight, goalLine, sizeOf } from '../../shared/soccerRules.js';
+import { SOCCER_SKILLS, attackDir, goalHeight, goalLine, sizeOf } from '../../shared/soccerRules.js';
+import { TEAMS } from '../../shared/teams.js';
 import {
   THEMES,
   U,

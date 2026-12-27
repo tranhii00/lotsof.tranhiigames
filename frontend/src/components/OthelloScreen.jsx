@@ -162,7 +162,9 @@ export default function OthelloScreen({
   const passText = passNotice
     ? passNotice.playerId === socketId
       ? `Bạn không còn nước đi hợp lệ — mất lượt! ${passNotice.nextPlayerName} đi tiếp.`
-      : `${passNotice.playerName} không còn nước đi hợp lệ — bạn được đi tiếp!`
+      : myColor
+        ? `${passNotice.playerName} không còn nước đi hợp lệ — bạn được đi tiếp!`
+        : `${passNotice.playerName} không còn nước đi hợp lệ — ${passNotice.nextPlayerName} đi tiếp.`
     : '';
 
   const myColorLabel = myColor === 'B' ? 'Đen' : myColor === 'W' ? 'Trắng' : '';
@@ -216,7 +218,9 @@ export default function OthelloScreen({
                 ? 'Kết thúc'
                 : isMyTurn
                   ? 'Lượt của bạn'
-                  : 'Đợi đối thủ'}
+                  : myColor
+                    ? 'Đợi đối thủ'
+                    : `Lượt ${othello.turn === 'B' ? 'Đen' : 'Trắng'}`}
             </span>
             <span className={`${styles.turnSub} tabular-nums`}>
               {othello.gameEnded
@@ -494,17 +498,19 @@ export default function OthelloScreen({
           <span className={styles.rulePill}>
             Bàn {size}×{size} • 30s/lượt{myColorLabel ? ` • Bạn cầm ${myColorLabel}` : ''}
           </span>
-          <button
-            type="button"
-            className={`${styles.confirmToggle} ${confirmMode ? styles.confirmToggleOn : ''}`}
-            aria-pressed={confirmMode}
-            onClick={() => {
-              setPendingCell(null);
-              setConfirmMode((v) => !v);
-            }}
-          >
-            {confirmMode ? 'Xác nhận 2 chạm: Bật' : 'Chế độ 2 chạm: Tắt'}
-          </button>
+          {myColor && (
+            <button
+              type="button"
+              className={`${styles.confirmToggle} ${confirmMode ? styles.confirmToggleOn : ''}`}
+              aria-pressed={confirmMode}
+              onClick={() => {
+                setPendingCell(null);
+                setConfirmMode((v) => !v);
+              }}
+            >
+              {confirmMode ? 'Xác nhận 2 chạm: Bật' : 'Chế độ 2 chạm: Tắt'}
+            </button>
+          )}
         </div>
       </div>
     </GameShell>

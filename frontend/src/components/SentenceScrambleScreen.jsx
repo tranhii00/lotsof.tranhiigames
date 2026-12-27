@@ -121,7 +121,7 @@ export default function SentenceScrambleScreen({
     return () => window.removeEventListener('keydown', onKey);
   }, [selectedWords, availableWords.length, isSubmitting, handleRemoveWord, handleSubmit, handleReset]);
 
-  const myScore = scores?.[socketId] || 0;
+  const myScore = scores?.[mePlayer?.id] || 0;
   const oppScore = oppPlayer ? scores?.[oppPlayer.id] || 0 : 0;
   const target = totalRounds || 5;
   const meAv = sanitizeAvatar(mePlayer?.avatar);
@@ -141,7 +141,7 @@ export default function SentenceScrambleScreen({
       onForfeit={onForfeit}
       headerCenter={
         <div className={`${styles.roundBadge} tabular-nums`}>
-          Câu #{round} • Đích {target} câu
+          {socketId ? `Câu #${round} • ` : ''}Đích {target} câu
         </div>
       }
     >
@@ -153,7 +153,7 @@ export default function SentenceScrambleScreen({
               <span className={styles.avatar} style={{ background: meAv.color }} aria-hidden="true">
                 {meAv.emoji}
               </span>
-              <span className={styles.racerName}>{mePlayer?.name || 'Bạn'} (Bạn)</span>
+              <span className={styles.racerName}>{mePlayer?.name || 'Bạn'}{socketId ? ' (Bạn)' : ''}</span>
               <span className={`${styles.racerScore} tabular-nums`}>
                 {myScore}/{target}
               </span>
@@ -201,7 +201,12 @@ export default function SentenceScrambleScreen({
         )}
 
         {/* Sentence Construction Area */}
-        <div className={styles.puzzleCard}>
+        {!socketId && (
+          <div className={styles.puzzleCard}>
+            <span className={styles.placeholder}>Mỗi người đang xếp câu của riêng mình. Ai đủ {target} câu trước là thắng.</span>
+          </div>
+        )}
+        {socketId && <div className={styles.puzzleCard}>
           <div className={styles.zoneHead}>
             <span className={styles.zoneLabel}>Câu bạn đang xếp</span>
             <span className={styles.shortcutHint}>Backspace: hoàn tác • Enter: gửi</span>
@@ -276,7 +281,7 @@ export default function SentenceScrambleScreen({
               {isSubmitting ? 'Đang kiểm tra...' : 'Gửi đáp án'}
             </button>
           </div>
-        </div>
+        </div>}
       </div>
     </GameShell>
   );

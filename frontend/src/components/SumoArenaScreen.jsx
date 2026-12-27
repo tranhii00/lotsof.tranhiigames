@@ -82,8 +82,8 @@ export default function SumoArenaScreen({
   latest.current = { sumo, players, onSendInput, onDash };
 
   const [webglFailed, setWebglFailed] = useState(false);
-  const [touchUi, setTouchUi] = useState(detectTouch);
-  const [isHybrid] = useState(detectHybrid);
+  const [touchUi, setTouchUi] = useState(() => Boolean(socketId) && detectTouch());
+  const [isHybrid] = useState(() => Boolean(socketId) && detectHybrid());
   const [aliveMap, setAliveMap] = useState({});
   const [feed, setFeed] = useState([]);
   const [startCue, setStartCue] = useState(null); // 'ready' | 'go' | null
@@ -373,7 +373,7 @@ export default function SumoArenaScreen({
     const onFocusIn = () => {
       if (isUiFocused()) releaseAll();
     };
-    const onFirstTouch = () => setTouchUi(true);
+    const onFirstTouch = () => socketId && setTouchUi(true);
 
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
@@ -389,7 +389,7 @@ export default function SumoArenaScreen({
       window.removeEventListener('focusin', onFocusIn);
       window.removeEventListener('touchstart', onFirstTouch);
     };
-  }, [syncInput, tryDash]);
+  }, [socketId, syncInput, tryDash]);
 
   // ── Virtual joystick (direct DOM updates, no re-render per move) ──
   const moveJoy = (e) => {
@@ -564,7 +564,7 @@ export default function SumoArenaScreen({
           )}
         </div>
 
-        {!touchUi && (
+        {!touchUi && socketId && (
           <div className={styles.hint}>
             <span>
               <strong>WASD / Mũi tên</strong>: Di chuyển

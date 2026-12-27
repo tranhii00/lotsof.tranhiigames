@@ -182,8 +182,6 @@ export async function initSumoArena(ctx, room) {
     lastWinnerId: null,
     lastWinnerName: '',
     lastReason: null,
-    rematchRequests: {},
-    lobbyRequests: {},
   };
   ctx.saveRoom(room);
 
