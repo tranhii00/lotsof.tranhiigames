@@ -232,6 +232,16 @@ img.face {
   margin: 0;
 }
 
+/* The great moments: one line, so that the board stays in sight */
+.table > [data-kind] strong {
+  white-space: nowrap;
+  font-size: clamp(1.7rem, 8vw, 3.2rem);
+}
+
+.table[data-lying] > [data-kind] strong {
+  font-size: 1.9rem;
+}
+
 /* ── Strength of the animals ───────────── */
 .ladder {
   grid-area: side;

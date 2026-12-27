@@ -4,7 +4,7 @@
 
 ---
 
-## 🕹️ 15 Trò Chơi Đối Kháng Real-time
+## 🕹️ 16 Trò Chơi Đối Kháng Real-time
 
 ### ⚡ Hành động & Thể thao (2–4 người)
 
@@ -26,18 +26,20 @@
 
 9. **✕◯ Cờ Caro (15×15):** Hỗ trợ luật **chặn kín 2 đầu không tính thắng** (có thể bật/tắt), tùy chỉnh thời gian lượt, luân phiên người đi trước, và chế độ **2 chạm xác nhận** cho điện thoại.
 10. **⚫⚪ Cờ Lật Othello (8×8):** Lật quân đối thủ, nhiều quân hơn khi hết nước đi thì thắng.
+11. **🦁 Cờ Thú (Đấu Thú Kỳ):** Voi > Sư Tử > Hổ > Báo > Chó > Sói > Mèo > Chuột, riêng Chuột ăn được Voi. Bàn 7×9 có sông, bẫy và hang; Sư Tử và Hổ nhảy qua sông; vào hang đối thủ là thắng. `20` / `30` / `60` giây mỗi lượt. Luật ở `shared/jungleRules.js`, máy chơi ở `shared/jungleAI.js`.
 
 ### 🔤 Tiếng Anh (2 người)
 
-11. **🧩 Đua Xếp Câu (Sentence Scramble):** 1.000 câu tiếng Anh chuẩn hóa, đua xếp đúng `5` / `7` / `10` câu trước đối thủ, hỗ trợ phím tắt `Backspace` / `Enter` / `Escape`.
-12. **🔗 Nối Từ Tiếng Anh (Word Chain):** Từ điển offline **369.652 từ (DWYL)** chia 26 gói trên Cloudflare Assets, tùy chỉnh `10s/15s/20s`, `3/5 HP` và Chế độ Khó.
-13. **🔤 Tạo Từ Tiếng Anh (Make a Word):** Bí mật đặt chữ ĐẦU & CUỐI, thanh đếm ngược Skip 2 vùng, tự gợi ý từ hợp lệ khi kết thúc vòng bỏ qua.
+12. **🧩 Đua Xếp Câu (Sentence Scramble):** 1.000 câu tiếng Anh chuẩn hóa, đua xếp đúng `5` / `7` / `10` câu trước đối thủ, hỗ trợ phím tắt `Backspace` / `Enter` / `Escape`.
+13. **🔗 Nối Từ Tiếng Anh (Word Chain):** Từ điển offline **369.652 từ (DWYL)** chia 26 gói trên Cloudflare Assets, tùy chỉnh `10s/15s/20s`, `3/5 HP` và Chế độ Khó.
+14. **🔤 Tạo Từ Tiếng Anh (Make a Word):** Bí mật đặt chữ ĐẦU & CUỐI, thanh đếm ngược Skip 2 vùng, tự gợi ý từ hợp lệ khi kết thúc vòng bỏ qua.
 
 ### 🧍 Chơi một mình (không cần phòng)
 
 * **🔢 2048:** mở từ mục **Chơi một mình** ở trang chủ hoặc thẳng link `/#2048`. Vuốt, kéo chuột, phím mũi tên hoặc `WASD`; tự lưu ván đang chơi và kỷ lục trên máy. Mở trang rồi thì mất mạng vẫn chơi tiếp được. Luật, màu ô và nhịp chuyển động theo [bản gốc của Gabriele Cirulli](https://github.com/gabrielecirulli/2048) (giấy phép MIT), mã viết lại. Luật ở `src/utils/rules2048.js`.
 * **🍦 Kem Băng:** link `/#kem`. Vượt 8 ải (nhớ ải đã mở trên máy) hoặc Hái & Bắt 2 đấu 2 với máy. Chạy đúng mã của máy chủ ngay trong trình duyệt (`src/utils/localIce.js`).
 * **🏮 Đèn Kéo Quân:** `/#denkeoquan`. Đua 12 đường với 3 máy (khó dần) hoặc chạy vô tận.
+* **🦁 Cờ Thú:** `/#cothu`. 8 đối thủ từ Chuột Nhắt tới Voi Thần, 7 bài học ngắn, hoặc 2 người một máy. Có gợi ý, đi lại, tự lưu ván dở.
 * **🏹 Rối Gỗ Bắn Cung:** `/#bancung`. Vượt ải, có trùm, chọn thế đứng và tên.
 
 ### ✨ Tính năng phòng chơi Online
@@ -70,6 +72,9 @@ npm run deploy
 
 # Vẽ lại hình thẻ game, ảnh link mời và biểu tượng (cần Playwright, chạy khi npm run dev đang mở)
 node frontend/scripts/make-covers.mjs
+
+# Soạn lại nhạc Cờ Thú (cần ffmpeg)
+node frontend/scripts/make-jungle-music.mjs
 ```
 
 ### Kiến trúc

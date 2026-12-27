@@ -71,7 +71,7 @@ describe('Cờ Thú on one device', () => {
   it('calls out catches, not steps', () => {
     const nameOf = (side) => ['Bạn', 'Lan'][side];
     expect(jungleShout({ t: 'move', side: 0, piece: piece(0, 4), prey: 0 }, nameOf)).toBeNull();
-    expect(jungleShout({ t: 'move', side: 0, piece: piece(0, 1), prey: piece(1, 8) }, nameOf).big).toBe('CHUỘT HẠ VOI!');
+    expect(jungleShout({ t: 'move', side: 0, piece: piece(0, 1), prey: piece(1, 8) }, nameOf)).toMatchObject({ big: 'CHUỘT HẠ VOI!', text: 'Chuột của bạn ăn Voi' });
     expect(jungleShout({ t: 'move', side: 1, piece: piece(1, 7), prey: piece(0, 3), leap: true }, nameOf)).toMatchObject({ big: 'VỒ MỒI!', text: 'Sư Tử ăn Sói' });
     expect(jungleShout({ t: 'move', side: 1, piece: piece(1, 4), prey: 0, auto: true }, nameOf).text).toContain('Lan');
   });

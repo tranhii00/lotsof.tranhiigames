@@ -347,6 +347,14 @@ export default function JungleTable({
     } else if (p) setToast(`${ANIMAL_NAMES[rankOf(p)]} (${rankOf(p)}): ${aboutAnimal(rankOf(p))}`);
   }, [goTo, mover, pick, say, selected, view]);
 
+  // Quick people tap while the other animal is still walking: remember it until the board stands still
+  const early = useRef([]);
+  const soonMine = Boolean(live) && busy && !live.view.over && hands.includes(live.view.turn);
+  useEffect(() => {
+    if (myTurn && early.current.length) tapSquare(early.current.shift());
+    else if (!myTurn && !soonMine) early.current = [];
+  }, [myTurn, soonMine, tapSquare]);
+
   // ── Mouse and fingers: tap twice, or drag ─────────────────────
   const grip = useRef(null);
   const pointAt = (e) => {
@@ -357,9 +365,13 @@ export default function JungleTable({
     if (!view || (e.pointerType === 'mouse' && e.button !== 0) || grip.current) return;
     document.activeElement?.blur?.();
     setCursor(-1);
-    if (!myTurn) return;
     const [px, py] = pointAt(e);
     const sq = stageRef.current.squareAt(px, py);
+    if (!myTurn) {
+      if (soonMine && sq >= 0) early.current = [...early.current, sq].slice(-2);
+      return;
+    }
+    early.current = [];
     const own = sq >= 0 && view.board[sq] && sideOf(view.board[sq]) === mover;
     grip.current = { id: e.pointerId, sq, px, py, own, wasSelected: sq === selected, moved: false };
     e.currentTarget.setPointerCapture?.(e.pointerId);

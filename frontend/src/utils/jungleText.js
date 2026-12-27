@@ -32,7 +32,7 @@ export function jungleShout(e, nameOf) {
   if (!e.prey) return null;
   const [hunter, prey] = [rankOf(e.piece), rankOf(e.prey)];
   const text = `${ANIMAL_NAMES[hunter]} ăn ${ANIMAL_NAMES[prey]}`;
-  if (hunter === RAT && prey === ELEPHANT) return { big: 'CHUỘT HẠ VOI!', text: `Của ${nameOf(e.side).replace('Bạn', 'bạn')}`, kind: 'uno' };
+  if (hunter === RAT && prey === ELEPHANT) return { big: 'CHUỘT HẠ VOI!', text: `Chuột của ${nameOf(e.side).replace(/^Bạn$/, 'bạn')} ăn Voi`, kind: 'uno' };
   if (e.leap) return { big: 'VỒ MỒI!', text, kind: 'uno' };
   return { text };
 }
