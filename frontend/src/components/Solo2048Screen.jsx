@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { GOAL, SIZE, canUndo, isWaiting, keepPlaying, move, newGame, undo } from '../utils/rules2048';
+import { GOAL, SIZE, isWaiting, keepPlaying, move, newGame } from '../utils/rules2048';
 import { loadBest, loadGame, saveGame } from '../utils/store2048';
 import { isUiFocused } from '../utils/uiFocus';
 import { sfx } from '../utils/sfx';
@@ -130,7 +130,7 @@ export default function Solo2048Screen({ onExit }) {
     const end = () => {
       start = null;
     };
-    // Without this the browser takes a fast swipe for a scroll and swallows the next tap, e.g. on "Hoàn tác"
+    // Without this the browser takes a fast swipe for a scroll and swallows the next tap on a button
     const noScroll = (e) => e.preventDefault();
     el.addEventListener('touchmove', noScroll, { passive: false });
     el.addEventListener('pointerdown', down);
@@ -152,11 +152,6 @@ export default function Solo2048Screen({ onExit }) {
   );
   const wonNow = game.won && !game.keepPlaying; // Also when that very move left no other
   const newRecord = game.score === best && game.score > game.bestBefore;
-  const undoButton = (className) => (
-    <button type="button" className={className} disabled={asking || !canUndo(game)} onClick={() => apply(undo(gameRef.current))}>
-      Hoàn tác ({game.undosLeft})
-    </button>
-  );
 
   return (
     <div className={styles.screen}>
@@ -187,12 +182,9 @@ export default function Solo2048Screen({ onExit }) {
               </div>
             </dl>
           </div>
-          <div className={styles.buttons}>
-            {undoButton(styles.quiet)}
-            <button type="button" className={styles.primary} onClick={askRestart}>
-              Ván mới
-            </button>
-          </div>
+          <button type="button" className={styles.primary} onClick={askRestart}>
+            Ván mới
+          </button>
           <p className={styles.hint}>Vuốt hoặc bấm phím mũi tên để dồn các ô. Hai ô cùng số chạm nhau thì gộp lại.</p>
         </div>
 
@@ -230,7 +222,6 @@ export default function Solo2048Screen({ onExit }) {
                   <button type="button" className={styles.primary} onClick={restart}>
                     Ván mới
                   </button>
-                  {canUndo(game) && undoButton(styles.quiet)}
                 </div>
               </div>
             )}

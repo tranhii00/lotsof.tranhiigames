@@ -1,11 +1,9 @@
 // Rules of 2048, following the original by Gabriele Cirulli (MIT, github.com/gabrielecirulli/2048):
 // two starting tiles, 90% "2" / 10% "4", a tile merges at most once per move, a merge scores its new value.
-// Pure functions: every call returns a new state, and the random generator lives in the state, so taking a
-// move back and repeating it brings the same new tile instead of a second chance at a better one.
+// Pure functions: every call returns a new state, and the random generator lives in the state.
 
 export const SIZE = 4;
 export const GOAL = 2048;
-export const UNDO_LIMIT = 3;
 
 const DIRECTIONS = ['up', 'right', 'down', 'left'];
 
@@ -43,8 +41,6 @@ export function newGame(seed, nextId = 1, bestBefore = 0) {
     won: false,
     keepPlaying: false,
     over: false,
-    undosLeft: UNDO_LIMIT,
-    history: [],
     seed: seed | 0,
     nextId,
     bestBefore,
@@ -108,39 +104,17 @@ export function move(state, dir) {
   if (isWaiting(state) || !DIRECTIONS.includes(dir)) return state;
   const s = slide(state.tiles, dir, state.nextId);
   if (!s.moved) return state;
-  const { tiles, score, won, keepPlaying, seed } = state;
   const next = spawn({
     ...state,
     tiles: s.tiles,
     leaving: s.leaving,
     nextId: s.nextId,
-    score: score + s.gained,
+    score: state.score + s.gained,
     gained: s.gained,
     moves: state.moves + 1,
-    won: won || s.best >= GOAL,
-    history: [...state.history, { tiles, score, won, keepPlaying, seed }].slice(-UNDO_LIMIT),
+    won: state.won || s.best >= GOAL,
   });
   return { ...next, over: !canMove(next.tiles) };
-}
-
-export function canUndo(state) {
-  return state.undosLeft > 0 && state.history.length > 0;
-}
-
-export function undo(state) {
-  if (!canUndo(state)) return state;
-  const back = state.history[state.history.length - 1];
-  return {
-    ...state,
-    ...back,
-    tiles: back.tiles.map(({ id, value, r, c }) => ({ id, value, r, c })),
-    leaving: [],
-    gained: 0,
-    moves: state.moves + 1, // Counts screen changes, not turns: never repeats a number
-    over: false,
-    undosLeft: state.undosLeft - 1,
-    history: state.history.slice(0, -1),
-  };
 }
 
 export function keepPlaying(state) {
@@ -162,9 +136,8 @@ export function fromGrid(grid, firstId = 1) {
 }
 
 /** Small plain object for localStorage. */
-export function serialize(state) {
-  const pack = ({ tiles, score, won, keepPlaying: keep, seed }) => ({ grid: toGrid(tiles), score, won, keep, seed });
-  return { v: 1, ...pack(state), undosLeft: state.undosLeft, bestBefore: state.bestBefore, history: state.history.map(pack) };
+export function serialize({ tiles, score, won, keepPlaying: keep, seed, bestBefore }) {
+  return { v: 1, grid: toGrid(tiles), score, won, keep, seed, bestBefore };
 }
 
 const isGrid = (g) =>
@@ -172,20 +145,23 @@ const isGrid = (g) =>
   g.length === SIZE * SIZE &&
   g.every((v) => v === 0 || (Number.isInteger(v) && v >= 2 && v <= 131072 && (v & (v - 1)) === 0)) &&
   g.some(Boolean);
-const isPacked = (p) => Boolean(p) && isGrid(p.grid) && Number.isInteger(p.score) && p.score >= 0 && Number.isInteger(p.seed);
 
 /** Back from `serialize`, or null when the saved data is missing or damaged. */
 export function deserialize(data) {
-  if (data?.v !== 1 || !isPacked(data)) return null;
-  let nextId = 1;
-  const unpack = (p) => {
-    const tiles = fromGrid(p.grid, nextId);
-    nextId += tiles.length;
-    return { tiles, score: p.score, won: Boolean(p.won), keepPlaying: Boolean(p.keep), seed: p.seed };
+  if (data?.v !== 1 || !isGrid(data.grid) || !Number.isInteger(data.seed)) return null;
+  if (!Number.isInteger(data.score) || data.score < 0) return null;
+  const tiles = fromGrid(data.grid);
+  return {
+    tiles,
+    leaving: [],
+    score: data.score,
+    gained: 0,
+    moves: 0,
+    won: Boolean(data.won),
+    keepPlaying: Boolean(data.keep),
+    over: !canMove(tiles),
+    seed: data.seed,
+    nextId: tiles.length + 1,
+    bestBefore: Number.isInteger(data.bestBefore) ? data.bestBefore : 0,
   };
-  const now = unpack(data);
-  const history = (Array.isArray(data.history) ? data.history : []).filter(isPacked).slice(-UNDO_LIMIT).map(unpack);
-  const undosLeft = Number.isInteger(data.undosLeft) ? Math.max(0, Math.min(UNDO_LIMIT, data.undosLeft)) : 0;
-  const bestBefore = Number.isInteger(data.bestBefore) ? data.bestBefore : 0;
-  return { ...now, leaving: [], gained: 0, moves: 0, over: !canMove(now.tiles), undosLeft, bestBefore, history, nextId };
 }

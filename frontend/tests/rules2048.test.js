@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   GOAL,
-  UNDO_LIMIT,
   canMove,
-  canUndo,
   deserialize,
   fromGrid,
   isWaiting,
@@ -12,7 +10,6 @@ import {
   newGame,
   serialize,
   toGrid,
-  undo,
 } from '../src/utils/rules2048.js';
 
 /** A game in progress on the given board. */
@@ -126,50 +123,16 @@ describe('2048: winning on the last possible move', () => {
   });
 });
 
-describe('2048: taking moves back', () => {
-  it('restores board and score, and the same move then brings the same tile', () => {
-    const start = at(top(2, 2, 4, 0));
-    const next = move(start, 'left');
-    const back = undo(next);
-    expect(toGrid(back.tiles)).toEqual(toGrid(start.tiles));
-    expect(back.score).toBe(start.score);
-    expect(toGrid(move(back, 'left').tiles)).toEqual(toGrid(next.tiles));
-  });
-
-  it('works three times per game, also after the game is over', () => {
-    let s = at(top(2, 0, 0, 0));
-    for (const dir of ['right', 'left', 'right', 'left', 'right', 'left']) s = move(s, dir);
-    s = { ...s, over: true };
-    for (let i = 0; i < UNDO_LIMIT; i++) {
-      expect(canUndo(s)).toBe(true);
-      s = undo(s);
-      expect(s.over).toBe(false);
-    }
-    s = move(move(s, 'right'), 'left');
-    expect(s.history.length).toBeGreaterThan(0);
-    expect(canUndo(s)).toBe(false);
-    expect(undo(s)).toBe(s);
-  });
-
-  it('never reuses a tile id', () => {
-    const next = move(at(top(2, 2, 0, 0)), 'left');
-    const seen = new Set(next.tiles.map((t) => t.id));
-    const added = move(undo(next), 'left').tiles.filter((t) => t.kind);
-    expect(added.some((t) => seen.has(t.id))).toBe(false);
-  });
-});
-
 describe('2048: saving', () => {
-  it('continues a saved game exactly, undo included', () => {
+  it('continues a saved game exactly', () => {
     let s = newGame(42);
     for (const dir of ['left', 'up', 'right', 'down', 'left', 'up']) s = move(s, dir);
     const loaded = deserialize(JSON.parse(JSON.stringify(serialize(s))));
     expect(toGrid(loaded.tiles)).toEqual(toGrid(s.tiles));
     expect(loaded.score).toBe(s.score);
-    expect(toGrid(undo(loaded).tiles)).toEqual(toGrid(undo(s).tiles));
     const dir = ['left', 'up', 'right', 'down'].find((d) => move(s, d) !== s);
     expect(toGrid(move(loaded, dir).tiles)).toEqual(toGrid(move(s, dir).tiles));
-    const ids = [...loaded.tiles, ...loaded.history.flatMap((h) => h.tiles)].map((t) => t.id);
+    const ids = loaded.tiles.map((t) => t.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(loaded.nextId).toBeGreaterThan(Math.max(...ids));
   });
@@ -177,7 +140,6 @@ describe('2048: saving', () => {
   it('remembers the record to beat', () => {
     const s = move(newGame(42, 1, 500), 'left');
     expect(deserialize(serialize(s)).bestBefore).toBe(500);
-    expect(undo(s).bestBefore).toBe(500);
     expect(deserialize({ ...serialize(s), bestBefore: 'x' }).bestBefore).toBe(0);
   });
 
@@ -196,7 +158,8 @@ describe('2048: saving', () => {
     ]) {
       expect(deserialize(bad)).toBeNull();
     }
-    expect(deserialize({ ...good, history: 'oops', undosLeft: 99 })).toMatchObject({ history: [], undosLeft: UNDO_LIMIT });
+    // Saves from the version that had an undo still load
+    expect(deserialize({ ...good, history: [], undosLeft: 3 })).not.toBeNull();
   });
 });
 

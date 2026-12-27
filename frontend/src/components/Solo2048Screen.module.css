@@ -103,12 +103,6 @@
   }
 }
 
-.buttons {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-
 .quiet,
 .primary {
   min-height: 42px;
@@ -174,11 +168,6 @@
 
   .score {
     flex: 1;
-  }
-
-  .buttons button {
-    padding: 0 4px;
-    font-size: 0.8rem;
   }
 }
 

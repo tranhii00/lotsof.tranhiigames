@@ -27,7 +27,7 @@
 
 ### 🧍 Chơi một mình (không cần phòng)
 
-* **🔢 2048:** mở từ mục **Chơi một mình** ở trang chủ hoặc thẳng link `/#2048`. Vuốt, kéo chuột, phím mũi tên hoặc `WASD`; hoàn tác 3 lần mỗi ván; tự lưu ván đang chơi và kỷ lục trên máy. Mở trang rồi thì mất mạng vẫn chơi tiếp được. Luật, màu ô và nhịp chuyển động theo [bản gốc của Gabriele Cirulli](https://github.com/gabrielecirulli/2048) (giấy phép MIT), mã viết lại. Luật ở `src/utils/rules2048.js`.
+* **🔢 2048:** mở từ mục **Chơi một mình** ở trang chủ hoặc thẳng link `/#2048`. Vuốt, kéo chuột, phím mũi tên hoặc `WASD`; tự lưu ván đang chơi và kỷ lục trên máy. Mở trang rồi thì mất mạng vẫn chơi tiếp được. Luật, màu ô và nhịp chuyển động theo [bản gốc của Gabriele Cirulli](https://github.com/gabrielecirulli/2048) (giấy phép MIT), mã viết lại. Luật ở `src/utils/rules2048.js`.
 
 ### ✨ Tính năng phòng chơi Online
 
