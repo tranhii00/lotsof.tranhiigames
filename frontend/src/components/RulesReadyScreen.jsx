@@ -196,6 +196,63 @@ function UnoSettings({ settings, patch, canUse2v2 }) {
   );
 }
 
+function IceSettings({ settings, patch, count }) {
+  return (
+    <>
+      <SettingGroup
+        label="Kiểu chơi"
+        value={settings.mode}
+        onChange={(mode) => patch({ mode })}
+        options={[
+          { label: '🤝 Vượt ải cùng nhau', value: 'coop' },
+          { label: '🏃 Đội Hái – Đội Bắt', value: 'hunt' },
+          { label: '🍓 Tranh trái cây', value: 'ffa' },
+        ]}
+      />
+      {settings.mode === 'coop' && (
+        <>
+          <SettingGroup
+            label="Số ải"
+            value={settings.levels}
+            onChange={(levels) => patch({ levels })}
+            options={[4, 8].map((n) => ({ label: `${n} ải`, value: n }))}
+          />
+          <SettingGroup
+            label="Số tim của cả nhóm"
+            value={settings.hearts}
+            onChange={(hearts) => patch({ hearts })}
+            options={[3, 5].map((n) => ({ label: `${n} tim`, value: n }))}
+          />
+        </>
+      )}
+      {settings.mode === 'hunt' && (
+        <>
+          <SettingGroup
+            label="Số lượt"
+            value={settings.turns}
+            onChange={(turns) => patch({ turns })}
+            options={[
+              { label: 'Mỗi đội hái 1 lượt', value: 2 },
+              { label: 'Mỗi đội hái 2 lượt', value: 4 },
+            ]}
+          />
+          {count === 2 && (
+            <SettingGroup
+              label="Máy chơi cùng"
+              value={settings.bots}
+              onChange={(bots) => patch({ bots })}
+              options={[
+                { label: 'Không, 1 đấu 1', value: 'auto' },
+                { label: 'Mỗi đội thêm 1 máy', value: 'on' },
+              ]}
+            />
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
 export default function RulesReadyScreen({
   roomId,
   gameType,
@@ -232,6 +289,7 @@ export default function RulesReadyScreen({
     gameType === GAME_TYPES.SUMO_ARENA ||
     gameType === GAME_TYPES.BOMB_ARENA ||
     gameType === GAME_TYPES.HEAD_SOCCER ||
+    gameType === GAME_TYPES.ICE_CREAM ||
     gameType === GAME_TYPES.POOL ||
     gameType === GAME_TYPES.UNO ||
     gameType === GAME_TYPES.LUDO;
@@ -241,6 +299,7 @@ export default function RulesReadyScreen({
   const problem = hasTeams ? teamProblem(ids, teams) : null;
   const isSoccer = gameType === GAME_TYPES.HEAD_SOCCER;
   const picks = isSoccer ? normalizePicks(ids, currentSettings.picks) : null;
+  const iceBots = gameType === GAME_TYPES.ICE_CREAM && (ids.length === 3 || (ids.length < 4 && currentSettings.bots === 'on'));
   const canReady = !spectating && !problem;
   const toggleReady = useCallback(() => {
     if (canReady) onToggleReady(isMeReady);
@@ -321,7 +380,7 @@ export default function RulesReadyScreen({
                 isHost={isHost}
                 readyStatus={readyStatus}
                 problem={problem}
-                bots={isSoccer && usesBots(currentSettings.bots, ids.length) ? 2 : 0}
+                bots={iceBots || (isSoccer && usesBots(currentSettings.bots, ids.length)) ? 2 : 0}
                 badgeOf={isSoccer ? (id) => <span title={SOCCER_SKILLS[picks[id].skill].name}>{SOCCER_SKILLS[picks[id].skill].icon}</span> : null}
                 onPick={onPickTeam}
               />
@@ -438,6 +497,10 @@ export default function RulesReadyScreen({
                       />
                     )}
                   </>
+                )}
+
+                {gameType === GAME_TYPES.ICE_CREAM && (
+                  <IceSettings settings={currentSettings} patch={patch} count={playerEntries.length} />
                 )}
 
                 {gameType === GAME_TYPES.POOL && (

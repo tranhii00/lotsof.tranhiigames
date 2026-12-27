@@ -427,6 +427,37 @@ class SoundEngine {
     [0, 0.22, 0.44].forEach((t) => this._sweep('square', 760, 540, 0.08, 0.17, t));
   }
 
+  playIceMake(n = 4) {
+    for (let i = 0; i < Math.min(n, 9); i++) this._sweep('triangle', 900 + i * 130, 1500 + i * 150, 0.09, 0.07, i * 0.024);
+    this._noise(5200, 2600, 0.1, 0.12);
+  }
+
+  playIceBreak(n = 1) {
+    for (let i = 0; i < Math.min(n, 7); i++) this._noise(4600 - i * 260, 700, 0.2 - i * 0.015, 0.07, i * 0.026);
+    this._sweep('triangle', 1700, 520, 0.12, 0.1);
+  }
+
+  playFruit(special = false) {
+    [587.33, 880, ...(special ? [1174.66] : [])].forEach((f, i) => this._sweep('sine', f, f * 1.12, 0.2, 0.1, i * 0.05));
+  }
+
+  playIceDown(caught = false) {
+    this._sweep('sine', caught ? 1300 : 640, caught ? 300 : 110, 0.24, 0.42);
+    this._noise(caught ? 5000 : 1200, 300, 0.16, 0.3);
+  }
+
+  playIceUp() {
+    [523.25, 783.99, 1046.5].forEach((f, i) => this._sweep('triangle', f, f * 1.02, 0.16, 0.13, i * 0.06));
+  }
+
+  playIceWave() {
+    [659.25, 783.99, 987.77, 1318.51].forEach((f, i) => this._sweep('triangle', f, f, 0.15, 0.16, i * 0.07));
+  }
+
+  playStageEnd(good = true) {
+    (good ? [523.25, 659.25, 783.99, 1046.5] : [493.88, 440, 349.23]).forEach((f, i) => this._sweep('triangle', f, f, 0.2, 0.22, i * 0.11));
+  }
+
   playStoneDrop() {
     this._noise(700, 70, 0.3, 0.16);
     this._sweep('sine', 110, 42, 0.26, 0.15);

@@ -44,6 +44,10 @@ function summarizeSettings(gameType, s) {
   if (gameType === GAME_TYPES.BOMB_ARENA) {
     return `Đích ${s.targetScore}đ • 5 loại đồ`;
   }
+  if (gameType === GAME_TYPES.ICE_CREAM) {
+    if (s.mode === 'hunt') return `Hái & Bắt • ${s.turns} lượt`;
+    return s.mode === 'ffa' ? 'Tranh trái cây • 3 sân' : `Vượt ải cùng nhau • ${s.levels} ải`;
+  }
   if (gameType === GAME_TYPES.HEAD_SOCCER) {
     return `${s.targetScore} bàn • ${s.matchS} giây`;
   }

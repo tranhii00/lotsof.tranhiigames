@@ -1,0 +1,757 @@
+.wrap {
+  /* The space left next to the chat decides the layout, not the window: see the @container rules */
+  container: arena-page / inline-size;
+  width: 100%;
+  max-width: 1000px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.hud {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--r-lg);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+}
+
+.hudInfo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.badge,
+.clock {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 800;
+  padding: 3px 10px;
+  border-radius: var(--r-pill);
+  white-space: nowrap;
+}
+
+.badge {
+  color: var(--amber-soft);
+  background: rgba(245, 158, 11, 0.13);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+.clock {
+  color: var(--text-secondary);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.clock:empty {
+  display: none;
+}
+
+.clock[data-urgent='true'] {
+  color: #fff;
+  background: var(--rose-strong);
+  border-color: transparent;
+}
+
+.touchToggle {
+  padding: 4px 11px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.scoreRow {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.chip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 4px 10px 4px 5px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  transition: opacity 200ms ease;
+}
+
+.chipSelf {
+  border-color: var(--p-col);
+}
+
+.chipOut {
+  opacity: 0.4;
+}
+
+.role {
+  padding: 1px 8px;
+  border-radius: var(--r-pill);
+  background: var(--p-col);
+  color: #0b1020;
+  font-size: 0.7rem;
+  font-weight: 900;
+}
+
+.hearts {
+  display: inline-flex;
+  gap: 2px;
+  font-size: 0.95rem;
+  line-height: 1;
+  color: #fb5f7c;
+}
+
+.heartLost {
+  color: var(--muted);
+  opacity: 0.45;
+}
+
+/* What still has to be collected in this level, like the tray under the original */
+.waves {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.wave {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 4px;
+  border-radius: var(--r-pill);
+  font-size: 0.86rem;
+}
+
+.waveIcon {
+  width: 24px;
+  height: 24px;
+}
+
+.wave_now {
+  background: rgba(34, 211, 238, 0.2);
+  box-shadow: inset 0 0 0 1.5px var(--cyan-ring);
+}
+
+.wave_done {
+  opacity: 0.3;
+  filter: grayscale(1);
+}
+
+.wave_next {
+  opacity: 0.75;
+}
+
+.chipEmoji {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.82rem;
+}
+
+.chipName {
+  font-size: 0.8rem;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chipScore {
+  font-family: var(--font-mono);
+  font-size: 1rem;
+  color: var(--p-col);
+}
+
+/* ── Arena ──────────────────────────────────────────────────── */
+.stage {
+  position: relative;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.arena {
+  container: ice-board / inline-size;
+  position: relative;
+  /* --arena-h is the measured free height, set by IceCreamScreen.jsx */
+  width: min(100%, calc(var(--arena-h, 360px) * var(--ratio)));
+  aspect-ratio: var(--ratio);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  background: #3f6796;
+  box-shadow: var(--shadow-float), 0 0 0 1.5px var(--border-strong);
+}
+
+.canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.tagLayer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.tag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  opacity: 0;
+  max-width: 110px;
+  padding: 0 7px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.7rem;
+  font-weight: 800;
+  line-height: 1.5;
+  color: #fff;
+  border-radius: var(--r-pill);
+  background: rgba(8, 11, 20, 0.68);
+  box-shadow: inset 0 -2px 0 var(--p-col);
+  will-change: transform;
+}
+
+.feed {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  pointer-events: none;
+}
+
+.feedItem {
+  padding: 4px 12px;
+  border-radius: var(--r-pill);
+  background: rgba(8, 11, 20, 0.8);
+  font-size: 0.78rem;
+  font-weight: 700;
+  animation: feedIn 180ms ease-out;
+}
+
+@keyframes feedIn {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+}
+
+.cue {
+  position: absolute;
+  top: 38%;
+  left: 0;
+  right: 0;
+  padding: 0 12px;
+  text-align: center;
+  font-size: clamp(1.4rem, 5vw, 2.4rem);
+  font-weight: 900;
+  color: #fff;
+  text-shadow: 0 3px 0 rgba(8, 11, 20, 0.65), 0 0 22px rgba(8, 11, 20, 0.85);
+  pointer-events: none;
+}
+
+.cue_go {
+  font-size: clamp(2.4rem, 10vw, 4.6rem);
+  color: var(--amber-soft);
+  animation: cuePop 750ms cubic-bezier(0.2, 1.4, 0.4, 1) forwards;
+}
+
+.cue_rush,
+.cue_last,
+.cue_overtime {
+  color: #ffb4b4;
+  animation: cueBlink 520ms ease-in-out infinite alternate;
+}
+
+@keyframes cuePop {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  25%,
+  65% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.15);
+  }
+}
+
+@keyframes cueBlink {
+  to {
+    opacity: 0.55;
+  }
+}
+
+.stageEnd {
+  position: absolute;
+  top: 36%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: max-content;
+  max-width: 92%;
+  padding: 10px 24px;
+  border-radius: var(--r-lg);
+  background: rgba(8, 11, 20, 0.84);
+  border: 1px solid var(--border-strong);
+  text-align: center;
+  pointer-events: none;
+}
+
+.stageEndBad {
+  border-color: var(--rose);
+}
+
+.stageEnd strong {
+  font-size: clamp(1.05rem, 3.4vw, 1.6rem);
+  font-weight: 900;
+}
+
+.stageEnd span {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.outPill {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 14px;
+  border-radius: var(--r-pill);
+  background: rgba(8, 11, 20, 0.84);
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.hint {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.hint strong {
+  color: var(--text-secondary);
+}
+
+/* ── Touch controls ─────────────────────────────────────────── */
+.controls {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 14px;
+  margin-bottom: env(safe-area-inset-bottom);
+}
+
+.joyBase {
+  width: 136px;
+  height: 136px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(10, 15, 28, 0.6);
+  border: 2px solid var(--cyan-ring);
+  touch-action: none;
+}
+
+.joyKnob {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--cyan), var(--cyan-strong));
+  pointer-events: none;
+}
+
+.iceBtn {
+  width: 112px;
+  height: 112px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, #d9f8ff, #55c8ee 46%, #1c7fb8);
+  border: 5px solid rgba(255, 255, 255, 0.22);
+  color: #fff;
+  font-size: 1.25rem;
+  font-weight: 900;
+  touch-action: none;
+}
+
+.iceBtnCatch {
+  background: radial-gradient(circle at 34% 28%, #ffd29a, #fb8a4b 46%, #c2491a);
+}
+
+.iceBtn:active {
+  filter: brightness(1.15);
+  transform: scale(0.95);
+}
+
+/* ── Narrow space: phones, split windows, small laptops with the chat open ── */
+@container arena-page (max-width: 930px) {
+  .hud {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px 8px;
+  }
+
+  .scoreRow {
+    flex: 1 0 100%;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .chipScore {
+    margin-left: auto;
+  }
+}
+
+@container arena-page (max-width: 540px) {
+  .scoreRowMany {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .hudInfo {
+    gap: 5px;
+  }
+
+  .badge,
+  .clock {
+    padding: 3px 8px;
+    font-size: 0.74rem;
+  }
+
+  .waves {
+    gap: 1px;
+    padding: 1px 4px;
+  }
+
+  .waveIcon {
+    width: 21px;
+    height: 21px;
+  }
+
+  .wave_done {
+    display: none;
+  }
+
+  .tag {
+    font-size: 0.6rem;
+    padding: 0 5px;
+    max-width: 74px;
+  }
+
+  .feedItem {
+    font-size: 0.7rem;
+    padding: 3px 9px;
+  }
+}
+
+@container arena-page (max-width: 330px) {
+  .scoreRowMany {
+    gap: 4px;
+  }
+
+  .scoreRowMany .chip {
+    padding: 2px 5px 2px 2px;
+    gap: 3px;
+  }
+
+  .scoreRowMany .chipScore {
+    font-size: 0.82rem;
+  }
+
+  .badge,
+  .clock {
+    font-size: 0.68rem;
+    padding: 2px 7px;
+  }
+
+  .hearts {
+    font-size: 0.78rem;
+    gap: 1px;
+  }
+
+  .wave {
+    padding: 1px 2px;
+  }
+
+  .wave_next ~ .wave_next {
+    display: none;
+  }
+}
+
+/* Short phones (iPhone SE, or any phone with the browser bars visible): keep the controls on screen */
+@media (orientation: portrait) and (max-width: 480px) and (max-height: 720px) {
+  .wrap,
+  .stage {
+    gap: 5px;
+  }
+
+  .hud {
+    padding: 4px 8px;
+    gap: 4px;
+  }
+
+  .chip {
+    padding: 1px 8px 1px 3px;
+  }
+
+  /* Names are above every character already: one row of faces leaves more room for the arena */
+  .scoreRowMany {
+    grid-auto-flow: column;
+    grid-template-columns: none;
+  }
+
+  .scoreRowMany .chipName {
+    display: none;
+  }
+
+  .controls {
+    padding: 0 14px;
+  }
+
+  .joyBase {
+    width: 112px;
+    height: 112px;
+  }
+
+  .joyKnob {
+    width: 48px;
+    height: 48px;
+  }
+
+  .iceBtn {
+    width: 94px;
+    height: 94px;
+  }
+}
+
+/* Wide touch laptops: the controls sit in the free space beside the arena */
+@media (orientation: landscape) and (min-height: 561px) and (min-width: 1240px) {
+  .wrapTouch .arena {
+    width: min(100% - 310px, calc(var(--arena-h, 360px) * var(--ratio)));
+  }
+}
+
+@media (orientation: landscape) and (max-height: 560px), (orientation: landscape) and (min-width: 1240px) {
+  .controls {
+    position: absolute;
+    inset: auto 0 0;
+    padding: 0 8px 10px;
+    margin-bottom: 0;
+    pointer-events: none;
+  }
+
+  .controls > * {
+    pointer-events: auto;
+  }
+}
+
+/* Phone held sideways: the arena takes the full height. GameShell keeps clear of the notch and home bar */
+@media (orientation: landscape) and (max-height: 560px) {
+  .wrap {
+    max-width: none;
+    height: 100%;
+    min-height: 0;
+    gap: 4px;
+  }
+
+  .hud {
+    flex-wrap: nowrap;
+    padding: 2px 8px;
+  }
+
+  .badge,
+  .clock {
+    font-size: 0.66rem;
+    padding: 2px 8px;
+  }
+
+  .scoreRow,
+  .scoreRowMany {
+    flex: 1 1 0;
+    display: flex;
+  }
+
+  .chip {
+    padding: 1px 8px 1px 3px;
+  }
+
+  .chipEmoji {
+    width: 19px;
+    height: 19px;
+    font-size: 0.68rem;
+  }
+
+  .chipName {
+    max-width: 80px;
+    font-size: 0.7rem;
+  }
+
+  .stage {
+    flex: 1;
+    min-height: 0;
+    flex-direction: row;
+    justify-content: center;
+  }
+
+  .arena {
+    width: auto;
+    height: 100%;
+  }
+
+  .waveIcon {
+    width: 18px;
+    height: 18px;
+  }
+
+  .waves {
+    padding: 0 4px;
+  }
+
+  .hint {
+    display: none;
+  }
+
+  .tag {
+    font-size: 0.56rem;
+    padding: 0 5px;
+    max-width: 70px;
+  }
+
+  .joyBase {
+    width: min(122px, 38dvh);
+    height: min(122px, 38dvh);
+  }
+
+  .joyKnob {
+    width: 44%;
+    height: 44%;
+  }
+
+  .iceBtn {
+    width: min(98px, 31dvh);
+    height: min(98px, 31dvh);
+  }
+}
+
+@media (orientation: landscape) and (max-height: 290px) {
+  .iceBtn {
+    width: 27dvh;
+    height: 27dvh;
+    font-size: 1rem;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 560px) and (max-width: 740px) {
+  .scoreRowMany .chipName {
+    display: none;
+  }
+}
+
+/* Four scores of three digits next to the hearts and the fruits */
+@media (orientation: landscape) and (max-height: 560px) and (max-width: 640px) {
+  .wave_done,
+  .wave_next ~ .wave_next {
+    display: none;
+  }
+
+  .hearts {
+    gap: 0;
+    font-size: 0.74rem;
+  }
+}
+
+/* A small board: messages must not cover the fruits */
+@container ice-board (max-width: 420px) {
+  .cue {
+    font-size: 1.25rem;
+  }
+
+  .cue_go {
+    font-size: 2.2rem;
+  }
+
+  .feed {
+    top: 4px;
+    right: 4px;
+    max-width: calc(100% - 8px);
+  }
+
+  .feedItem {
+    max-width: 100%;
+    padding: 2px 9px;
+    font-size: 0.66rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .feedItem:not(:last-child) {
+    display: none;
+  }
+
+  .stageEnd {
+    top: 50%;
+    transform: translate(-50%, -50%);
+    padding: 6px 12px;
+  }
+
+  .stageEnd strong {
+    font-size: 1.05rem;
+    line-height: 1.2;
+  }
+
+  .stageEnd span {
+    font-size: 0.72rem;
+  }
+
+  .outPill {
+    bottom: 3px;
+    padding: 2px 10px;
+    font-size: 0.66rem;
+  }
+}

@@ -25,6 +25,9 @@ const loadSumoArena = () => import('./components/SumoArenaScreen');
 const SumoArenaScreen = lazy(loadSumoArena);
 const loadBombArena = () => import('./components/BombArenaScreen');
 const BombArenaScreen = lazy(loadBombArena);
+const loadIceCream = () => import('./components/IceCreamScreen');
+const IceCreamScreen = lazy(loadIceCream);
+const SoloIceScreen = lazy(() => import('./components/SoloIceScreen'));
 const loadSoccer = () => import('./components/SoccerScreen');
 const SoccerScreen = lazy(loadSoccer);
 const loadPool = () => import('./components/PoolScreen');
@@ -66,6 +69,7 @@ export default function App() {
     sumo,
     bomb,
     soccer,
+    ice,
     pool,
     uno,
     ludo,
@@ -83,13 +87,14 @@ export default function App() {
 
   // AudioControl lives in GameShell header on Lobby/Rules/Games, and floats cleanly top-right on Menu/Waiting
   const solo = useSoloGame(screen !== 'menu');
-  const playingSolo = solo.open;
+  const playingSolo = Boolean(solo.game);
   const showFloatingAudio = (screen === 'menu' && !playingSolo) || screen === 'waiting';
 
   // Fetch the game's bundle while players read the rules so round 1 starts instantly
   useEffect(() => {
     if (rulesGameType === GAME_TYPES.SUMO_ARENA) loadSumoArena().catch(() => {});
     if (rulesGameType === GAME_TYPES.BOMB_ARENA) loadBombArena().catch(() => {});
+    if (rulesGameType === GAME_TYPES.ICE_CREAM) loadIceCream().catch(() => {});
     if (rulesGameType === GAME_TYPES.HEAD_SOCCER) loadSoccer().catch(() => {});
     if (rulesGameType === GAME_TYPES.POOL) loadPool().catch(() => {});
     if (rulesGameType === GAME_TYPES.UNO) loadUno().catch(() => {});
@@ -99,7 +104,7 @@ export default function App() {
   return (
     <RoomContext.Provider value={roomValue}>
     <div className={styles.appContainer}>
-      {/* 2048 needs no server, so losing it is not worth a warning there */}
+      {/* Solo games need no server, so losing it is not worth a warning there */}
       {!playingSolo && <ConnectionBanner status={connStatus} reconnectingPlayers={reconnectingPlayers} />}
 
       {showFloatingAudio && (
@@ -119,7 +124,12 @@ export default function App() {
         />
       )}
 
-      {playingSolo && <Solo2048Screen onExit={solo.exit} />}
+      {solo.game === '2048' && <Solo2048Screen onExit={solo.exit} />}
+      {solo.game === 'kem' && (
+        <Suspense fallback={<div className={styles.loading3d}>Đang làm lạnh sân băng...</div>}>
+          <SoloIceScreen myName={myName} myAvatar={myAvatar} onExit={solo.exit} />
+        </Suspense>
+      )}
 
       {screen === 'menu' && !playingSolo && (
         <MenuScreen
@@ -132,11 +142,11 @@ export default function App() {
           onJoinRoom={actions.joinRoom}
           onClearError={actions.clearJoinError}
           onDismissInvite={actions.dismissInvite}
-          onPlaySolo={(name, avatar) => {
+          onPlaySolo={(game, name, avatar) => {
             // The menu goes away: keep what was typed there
             setMyName(name);
             setMyAvatar(avatar);
-            solo.start();
+            solo.start(game);
           }}
         />
       )}
@@ -329,6 +339,25 @@ export default function App() {
             chatMsgs={chatMsgs}
             onSendInput={actions.sendBombInput}
             onPlaceBomb={actions.placeBomb}
+            onChat={actions.sendChat}
+            onForfeit={actions.forfeitGame}
+            onLeave={actions.leaveRoom}
+          />
+        </Suspense>
+      )}
+
+      {screen === 'ice_cream' && (
+        <Suspense fallback={<div className={styles.loading3d}>Đang làm lạnh sân băng...</div>}>
+          <IceCreamScreen
+            roomId={roomId}
+            ice={ice}
+            playersList={playersList}
+            mePlayer={mePlayer}
+            oppPlayer={oppPlayer}
+            socketId={socketId}
+            chatMsgs={chatMsgs}
+            onSendInput={actions.sendIceInput}
+            onUseIce={actions.castIce}
             onChat={actions.sendChat}
             onForfeit={actions.forfeitGame}
             onLeave={actions.leaveRoom}

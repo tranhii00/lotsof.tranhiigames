@@ -92,6 +92,15 @@ import {
   handlePoolEvent,
   initPool,
 } from './games/pool.js';
+import {
+  buildIceClientSnapshot,
+  eliminateIcePlayer,
+  forfeitIceCream,
+  handleIceAlarm,
+  handleIceEvent,
+  initIceCream,
+  startIceStage,
+} from './games/iceCream.js';
 import { buildLudoClientSnapshot, eliminateLudoPlayer, forfeitLudo, handleLudoAlarm, handleLudoEvent, initLudo } from './games/ludo.js';
 import { buildUnoClientSnapshot, eliminateUnoPlayer, forfeitUno, handleUnoAlarm, handleUnoEvent, initUno } from './games/uno.js';
 
@@ -115,6 +124,7 @@ function defaultAllSettings() {
     [GAME_TYPES.RICOCHET_TANKS]: { ...DEFAULT_SETTINGS.ricochet_tanks },
     [GAME_TYPES.SUMO_ARENA]: { ...DEFAULT_SETTINGS.sumo_arena },
     [GAME_TYPES.BOMB_ARENA]: { ...DEFAULT_SETTINGS.bomb_arena },
+    [GAME_TYPES.ICE_CREAM]: { ...DEFAULT_SETTINGS.ice_cream },
     [GAME_TYPES.HEAD_SOCCER]: { ...DEFAULT_SETTINGS.head_soccer },
     [GAME_TYPES.POOL]: { ...DEFAULT_SETTINGS.pool },
     [GAME_TYPES.UNO]: { ...DEFAULT_SETTINGS.uno },
@@ -130,6 +140,7 @@ export class GameRoom extends DurableObject {
     this.sumoRuntime = null;
     this.bombRuntime = null;
     this.soccerRuntime = null;
+    this.iceRuntime = null;
     this.tankTickInterval = null;
     ctx.blockConcurrencyWhile(async () => {
       this.ctx.storage.sql.exec(`
@@ -236,6 +247,7 @@ export class GameRoom extends DurableObject {
     this.sumoRuntime = null;
     this.bombRuntime = null;
     this.soccerRuntime = null;
+    this.iceRuntime = null;
   }
 
   async cleanupRoom() {
@@ -441,6 +453,8 @@ export class GameRoom extends DurableObject {
       gameSnapshot = buildBombClientSnapshot(this, room);
     } else if (gs && room.selectedGame === GAME_TYPES.HEAD_SOCCER) {
       gameSnapshot = buildSoccerClientSnapshot(this, room);
+    } else if (gs && room.selectedGame === GAME_TYPES.ICE_CREAM) {
+      gameSnapshot = buildIceClientSnapshot(this, room);
     } else if (gs && room.selectedGame === GAME_TYPES.POOL) {
       gameSnapshot = buildPoolClientSnapshot(room, clientId);
     } else if (gs && room.selectedGame === GAME_TYPES.UNO) {
@@ -541,6 +555,8 @@ export class GameRoom extends DurableObject {
       await initBombArena(this, room);
     } else if (room.selectedGame === GAME_TYPES.HEAD_SOCCER) {
       await initHeadSoccer(this, room);
+    } else if (room.selectedGame === GAME_TYPES.ICE_CREAM) {
+      await initIceCream(this, room);
     } else if (room.selectedGame === GAME_TYPES.POOL) {
       await initPool(this, room);
     } else if (room.selectedGame === GAME_TYPES.UNO) {
@@ -790,6 +806,8 @@ export class GameRoom extends DurableObject {
       startBombRound(this, room);
     } else if (room.selectedGame === GAME_TYPES.HEAD_SOCCER && !this.soccerRuntime) {
       startSoccerMatch(this, room);
+    } else if (room.selectedGame === GAME_TYPES.ICE_CREAM && !this.iceRuntime) {
+      startIceStage(this, room);
     } else if (room.selectedGame === GAME_TYPES.RICOCHET_TANKS && !this.tankRuntime) {
       await startTankRound(this, room);
     }
@@ -849,6 +867,7 @@ export class GameRoom extends DurableObject {
         [GAME_TYPES.SUMO_ARENA]: eliminateSumoPlayer,
         [GAME_TYPES.BOMB_ARENA]: eliminateBombPlayer,
         [GAME_TYPES.HEAD_SOCCER]: eliminateSoccerPlayer,
+        [GAME_TYPES.ICE_CREAM]: eliminateIcePlayer,
         [GAME_TYPES.POOL]: eliminatePoolPlayer,
         [GAME_TYPES.UNO]: eliminateUnoPlayer,
         [GAME_TYPES.LUDO]: eliminateLudoPlayer,
@@ -923,6 +942,8 @@ export class GameRoom extends DurableObject {
         await handleSumoAlarm(this, room, meta);
       } else if (room.selectedGame === GAME_TYPES.BOMB_ARENA) {
         await handleBombAlarm(this, room, meta);
+      } else if (room.selectedGame === GAME_TYPES.ICE_CREAM) {
+        await handleIceAlarm(this, room, meta);
       } else if (room.selectedGame === GAME_TYPES.POOL) {
         await handlePoolAlarm(this, room, meta);
       } else if (room.selectedGame === GAME_TYPES.UNO) {
@@ -1146,7 +1167,7 @@ export class GameRoom extends DurableObject {
       // The returning page starts with no key held, so the character must not keep its old steering
       const steered = this.tankRuntime?.tanks[clientId] ?? this.sumoRuntime?.players[clientId];
       if (steered) Object.assign(steered, { mx: 0, my: 0 });
-      const bomber = this.bombRuntime?.players[clientId];
+      const bomber = this.bombRuntime?.players[clientId] ?? this.iceRuntime?.world.players[clientId];
       if (bomber) Object.assign(bomber, { d: 0, d2: 0 });
       const footballer = this.soccerRuntime?.state.players[clientId];
       if (footballer) Object.assign(footballer, { held: 0, press: 0 });
@@ -1346,6 +1367,10 @@ export class GameRoom extends DurableObject {
         await forfeitHeadSoccer(this, room, clientId);
         return;
       }
+      if (room.selectedGame === GAME_TYPES.ICE_CREAM) {
+        await forfeitIceCream(this, room, clientId);
+        return;
+      }
       if (room.selectedGame === GAME_TYPES.POOL) {
         await forfeitPool(this, room, clientId);
         return;
@@ -1387,6 +1412,8 @@ export class GameRoom extends DurableObject {
         if (await handleBombEvent(this, room, clientId, event, payload)) return;
       } else if (room.selectedGame === GAME_TYPES.HEAD_SOCCER) {
         if (await handleSoccerEvent(this, room, clientId, event, payload)) return;
+      } else if (room.selectedGame === GAME_TYPES.ICE_CREAM) {
+        if (await handleIceEvent(this, room, clientId, event, payload)) return;
       } else if (room.selectedGame === GAME_TYPES.POOL) {
         if (await handlePoolEvent(this, room, clientId, event, payload)) return;
       } else if (room.selectedGame === GAME_TYPES.UNO) {

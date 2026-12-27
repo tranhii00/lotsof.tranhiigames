@@ -1,5 +1,6 @@
 // Redraws the game covers, the invite-link picture and the icons.
-// Needs `npm run dev` on port 5173 and playwright-core with a Chromium; set PLAYWRIGHT_CORE to its folder if it is elsewhere.
+// node scripts/make-covers.mjs [name ...] redraws only the pictures whose file name starts with one of the names.
+// Needs `npm run dev` on port 5173 (or its address in ORIGIN) and playwright-core with a Chromium; set PLAYWRIGHT_CORE to its folder if it is elsewhere.
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -19,9 +20,11 @@ const exe = fs
 const browser = await chromium.launch({ executablePath: exe });
 try {
   const page = await browser.newPage();
-  await page.goto('http://localhost:5173/');
+  await page.goto(process.env.ORIGIN || 'http://localhost:5173/');
   const pictures = await page.evaluate(async () => (await import('/scripts/coverArt.js')).drawAll());
+  const wanted = process.argv.slice(2);
   for (const [name, url] of Object.entries(pictures)) {
+    if (wanted.length > 0 && !wanted.some((w) => name.startsWith(w))) continue;
     const dir = path.join(root, name.endsWith('.webp') ? 'src/assets/covers' : 'public');
     fs.mkdirSync(dir, { recursive: true });
     const data = Buffer.from(url.split(',')[1], 'base64');

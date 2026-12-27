@@ -4,7 +4,7 @@
 
 ---
 
-## 🕹️ 10 Trò Chơi Đối Kháng Real-time
+## 🕹️ 11 Trò Chơi Đối Kháng Real-time
 
 ### ⚡ Hành động & Thể thao (2–4 người)
 
@@ -13,21 +13,23 @@
 3. **🧊 Sumo Rớt Đài (3D):** Thú tròn húc nhau trên đài băng trơn trượt, sàn rụng dần từ ngoài vào trong, ai trụ lại cuối cùng ghi điểm. Chơi tới `3` / `5` điểm. Phần 3D (Three.js) chỉ tải khi mở game này.
 4. **💣 Đặt Bom:** Đặt bom phá thùng nhặt đồ (thêm bom, lửa xa, chạy nhanh, đá bom, khiên), né lửa chữ thập và nổ dây chuyền. Sau 75 giây đá rơi khép dần sân. 3 bản đồ, chơi tới `3` / `5` điểm.
 5. **🚀 Xe Tăng Nảy Đạn:** Bắn đạn nảy tường, vòng bo thu hẹp rồi khép hẳn, chơi tự do hoặc `2v2`.
+6. **🍦 Kem Băng:** Cây kem đi hái trái cây, bấm một nút để dựng hoặc phá cả hàng băng. 3 kiểu: **Vượt ải** cùng nhau (`4` / `8` ải, 5 loại quái, đồng đội chạm vào để cứu), **Hái & Bắt** (một đội hái, một đội bắt, đổi vai mỗi 60 giây, thiếu người thì máy chơi cùng) và **Tranh trái cây** (3 sân, ai hái nhiều nhất thắng). Luật ở `shared/iceRules.js`, `iceWorld.js`, bản đồ và ải ở `iceLevels.js`.
 
 ### ♟️ Cờ (2 người)
 
-6. **✕◯ Cờ Caro (15×15):** Hỗ trợ luật **chặn kín 2 đầu không tính thắng** (có thể bật/tắt), tùy chỉnh thời gian lượt, luân phiên người đi trước, và chế độ **2 chạm xác nhận** cho điện thoại.
-7. **⚫⚪ Cờ Lật Othello (8×8):** Lật quân đối thủ, nhiều quân hơn khi hết nước đi thì thắng.
+7. **✕◯ Cờ Caro (15×15):** Hỗ trợ luật **chặn kín 2 đầu không tính thắng** (có thể bật/tắt), tùy chỉnh thời gian lượt, luân phiên người đi trước, và chế độ **2 chạm xác nhận** cho điện thoại.
+8. **⚫⚪ Cờ Lật Othello (8×8):** Lật quân đối thủ, nhiều quân hơn khi hết nước đi thì thắng.
 
 ### 🔤 Tiếng Anh (2 người)
 
-8. **🧩 Đua Xếp Câu (Sentence Scramble):** 1.000 câu tiếng Anh chuẩn hóa, đua xếp đúng `5` / `7` / `10` câu trước đối thủ, hỗ trợ phím tắt `Backspace` / `Enter` / `Escape`.
-9. **🔗 Nối Từ Tiếng Anh (Word Chain):** Từ điển offline **369.652 từ (DWYL)** chia 26 gói trên Cloudflare Assets, tùy chỉnh `10s/15s/20s`, `3/5 HP` và Chế độ Khó.
-10. **🔤 Tạo Từ Tiếng Anh (Make a Word):** Bí mật đặt chữ ĐẦU & CUỐI, thanh đếm ngược Skip 2 vùng, tự gợi ý từ hợp lệ khi kết thúc vòng bỏ qua.
+9. **🧩 Đua Xếp Câu (Sentence Scramble):** 1.000 câu tiếng Anh chuẩn hóa, đua xếp đúng `5` / `7` / `10` câu trước đối thủ, hỗ trợ phím tắt `Backspace` / `Enter` / `Escape`.
+10. **🔗 Nối Từ Tiếng Anh (Word Chain):** Từ điển offline **369.652 từ (DWYL)** chia 26 gói trên Cloudflare Assets, tùy chỉnh `10s/15s/20s`, `3/5 HP` và Chế độ Khó.
+11. **🔤 Tạo Từ Tiếng Anh (Make a Word):** Bí mật đặt chữ ĐẦU & CUỐI, thanh đếm ngược Skip 2 vùng, tự gợi ý từ hợp lệ khi kết thúc vòng bỏ qua.
 
 ### 🧍 Chơi một mình (không cần phòng)
 
 * **🔢 2048:** mở từ mục **Chơi một mình** ở trang chủ hoặc thẳng link `/#2048`. Vuốt, kéo chuột, phím mũi tên hoặc `WASD`; tự lưu ván đang chơi và kỷ lục trên máy. Mở trang rồi thì mất mạng vẫn chơi tiếp được. Luật, màu ô và nhịp chuyển động theo [bản gốc của Gabriele Cirulli](https://github.com/gabrielecirulli/2048) (giấy phép MIT), mã viết lại. Luật ở `src/utils/rules2048.js`.
+* **🍦 Kem Băng:** link `/#kem`. Vượt 8 ải (nhớ ải đã mở trên máy) hoặc Hái & Bắt 2 đấu 2 với máy. Chạy đúng mã của máy chủ ngay trong trình duyệt (`src/utils/localIce.js`).
 
 ### ✨ Tính năng phòng chơi Online
 

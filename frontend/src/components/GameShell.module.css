@@ -234,6 +234,10 @@
   align-items: start;
 }
 
+.workspace.soloStage {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 /* For pitches that are much wider than high */
 .wideStage {
   max-width: 1760px;

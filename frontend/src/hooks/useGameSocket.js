@@ -387,6 +387,19 @@ export function useGameSocket() {
       showResult(GAME_TYPES.HEAD_SOCCER, payload);
     });
 
+    // ── ICE CREAM ─────────────────────────────────────────────
+    socket.on(EVENTS.ICE_STAGE_STARTED, (payload) => dispatch({ type: 'ICE_STAGE', payload }));
+    socket.on(EVENTS.ICE_STAGE_END, (payload) => dispatch({ type: 'ICE_STAGE_END', payload }));
+    socket.on(EVENTS.ICE_QUIT, (payload) => dispatch({ type: 'ICE_QUIT', payload }));
+
+    socket.on(EVENTS.ICE_GAME_OVER, (payload) => {
+      dispatch({ type: 'ICE_OVER_MARK', payload });
+      const { winnerId, winnerTeam, teamMap, stats } = payload;
+      const mine = winnerTeam ? teamMap?.[myId] === winnerTeam : winnerId === myId || stats?.won === true;
+      playOutcome(mine && !stats?.quit?.[myId], Boolean(winnerTeam || winnerId || stats?.won !== null));
+      showResult(GAME_TYPES.ICE_CREAM, payload);
+    });
+
     // ── POOL ──────────────────────────────────────────────────
     socket.on(EVENTS.POOL_MATCH, (payload) => dispatch({ type: 'POOL_MATCH', payload }));
     socket.on(EVENTS.POOL_SHOT, (payload) => dispatch({ type: 'POOL_PACKET', payload }));
@@ -549,6 +562,8 @@ export function useGameSocket() {
   const sendSumoDash = useCallback((dx, dy, seq) => sendLive(EVENTS.SUMO_DASH, { dx, dy, seq }), [sendLive]);
   const sendBombInput = useCallback((d, d2, seq) => sendLive(EVENTS.BOMB_INPUT, { d, d2, seq }), [sendLive]);
   const placeBomb = useCallback((c, r, seq) => sendLive(EVENTS.BOMB_PLACE, { c, r, seq }), [sendLive]);
+  const sendIceInput = useCallback((d, d2, seq) => sendLive(EVENTS.ICE_INPUT, { d, d2, seq }), [sendLive]);
+  const castIce = useCallback((use) => sendLive(EVENTS.ICE_USE, use), [sendLive]);
   const sendSoccerInput = useCallback((k) => sendLive(EVENTS.SOCCER_INPUT, { k }), [sendLive]);
   const pickSoccer = useCallback((pick) => socket.emit(EVENTS.SOCCER_PICK, pick), []);
   const sendPoolAim = useCallback((aim) => socket.emit(EVENTS.POOL_AIM, aim), []);
@@ -624,6 +639,8 @@ export function useGameSocket() {
       sendSumoDash,
       sendBombInput,
       placeBomb,
+      sendIceInput,
+      castIce,
       sendSoccerInput,
       pickSoccer,
       sendPoolAim,

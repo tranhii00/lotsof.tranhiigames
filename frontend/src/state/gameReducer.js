@@ -186,6 +186,29 @@ function soccerFromPayload(prev, p) {
   };
 }
 
+export const initialIceState = () => ({
+  mode: DEFAULT_SETTINGS.ice_cream.mode,
+  stage: 0,
+  stages: 0,
+  hearts: 0,
+  maxHearts: 0,
+  collectTeam: null,
+  name: '',
+  field: '',
+  theme: 0,
+  waves: [], // [[fruit, count]] of this level
+  scores: {}, // At the last stage change; the live ones go straight to the screen
+  roster: [], // [{ id, team, color, name, avatar, bot }]
+  quit: {},
+  phase: 'fighting', // 'fighting' | 'stage_end' | 'game_over'
+  fightAt: 0,
+  world: null, // Full board at the moment of (re)joining
+  stageEnd: null, // { result, points, catches, team }
+  syncToken: 0,
+});
+
+const iceFromPayload = (prev, p) => ({ ...initialIceState(), ...p, syncToken: prev.syncToken + 1 });
+
 export const initialPoolState = () => ({
   packet: null, // Latest message from the server; PoolScreen decides when to show it (balls may still be rolling)
   syncToken: 0, // Changes when the packet must replace whatever is on the table
@@ -227,6 +250,7 @@ export function createInitialState() {
       [GAME_TYPES.RICOCHET_TANKS]: { ...DEFAULT_SETTINGS.ricochet_tanks },
       [GAME_TYPES.SUMO_ARENA]: { ...DEFAULT_SETTINGS.sumo_arena },
       [GAME_TYPES.BOMB_ARENA]: { ...DEFAULT_SETTINGS.bomb_arena },
+      [GAME_TYPES.ICE_CREAM]: { ...DEFAULT_SETTINGS.ice_cream },
       [GAME_TYPES.HEAD_SOCCER]: { ...DEFAULT_SETTINGS.head_soccer },
       [GAME_TYPES.POOL]: { ...DEFAULT_SETTINGS.pool },
       [GAME_TYPES.UNO]: { ...DEFAULT_SETTINGS.uno },
@@ -248,6 +272,7 @@ export function createInitialState() {
     sumo: initialSumoState(),
     bomb: initialBombState(),
     soccer: initialSoccerState(),
+    ice: initialIceState(),
     pool: initialPoolState(),
     uno: initialPacketState(),
     ludo: initialPacketState(),
@@ -305,6 +330,43 @@ function buildUnoResult({ stats, scores, teamMap, winnerName, winnerTeam, myId }
     msg: won ? mine[how] || 'Đối thủ đã bỏ cuộc, chiến thắng thuộc về bạn!' : `${who} ${theirs[how] || 'thắng ván này.'}`,
     detail,
     type: won ? 'win' : 'lose',
+  };
+}
+
+/** Everybody gets a sentence of their own: people who gave up, both sides of a hunt, and the whole co-op team. */
+function buildIceResult({ stats, scores, teamMap, winnerId, winnerTeam, winnerName, reason, myId }) {
+  const { mode, won, stage, stages, quit = {} } = stats || {};
+  const mine = scores?.[myId];
+  const detail =
+    mode === 'hunt'
+      ? `${TEAM_LABELS.A} ${scores.A} – ${scores.B} ${TEAM_LABELS.B}`
+      : mine === undefined
+        ? null
+        : `Bạn hái được ${mine} ${mode === 'coop' ? 'trái' : 'điểm'}`;
+  if (quit[myId]) return { title: 'Đã bỏ cuộc', msg: 'Bạn đã rút khỏi trận này.', detail, type: 'lose' };
+  if (mode === 'coop') {
+    return won
+      ? { title: 'Phá đảo!', msg: `Cả nhóm đã qua hết ${stages} ải!`, detail, type: 'win' }
+      : { title: 'Kem tan hết rồi!', msg: `Cả nhóm dừng ở ải ${stage}/${stages}. Làm lại ván nữa nha!`, detail, type: 'lose' };
+  }
+  if (!winnerId && !winnerTeam) return { title: 'Trận hòa!', msg: 'Hai bên hái ngang nhau tới giây cuối.', detail, type: 'draw' };
+  const isWin = mode === 'hunt' ? teamMap?.[myId] === winnerTeam : winnerId === myId;
+  const isTeam = Object.values(teamMap || {}).filter((t) => t === winnerTeam).length > 1;
+  const tie = mode === 'hunt' && scores.A === scores.B;
+  if (!isWin) {
+    const who = winnerName || TEAM_LABELS[winnerTeam] || 'Đối thủ';
+    return { title: 'Thất bại', msg: tie ? `Hái bằng nhau, nhưng ${who} bắt được nhiều lần hơn.` : `${who} hái được nhiều trái cây hơn.`, detail, type: 'lose' };
+  }
+  return {
+    title: isTeam ? 'Đội bạn thắng!' : 'Chiến thắng!',
+    msg:
+      reason !== 'win'
+        ? 'Đối thủ đã bỏ cuộc — chiến thắng thuộc về bạn!'
+        : tie
+          ? 'Hái bằng nhau, nhưng bạn bắt được nhiều lần hơn!'
+          : 'Giỏ trái cây đầy nhất thuộc về bạn!',
+    detail,
+    type: 'win',
   };
 }
 
@@ -697,6 +759,9 @@ function buildOwnResult({
     return buildPoolResult({ stats, scores, teamMap, winnerName, winnerTeam, myId });
   }
 
+  if (gameType === GAME_TYPES.ICE_CREAM) {
+    return buildIceResult({ stats, scores, teamMap, winnerId, winnerTeam, winnerName, reason, myId });
+  }
   if (gameType === GAME_TYPES.LUDO) return buildLudoResult({ stats, winnerName, winnerTeam, myId });
   if (gameType === GAME_TYPES.UNO) return buildUnoResult({ stats, scores, teamMap, winnerName, winnerTeam, myId });
 
@@ -746,6 +811,7 @@ function resetPerMatchSlices(state) {
     sumo: initialSumoState(),
     bomb: initialBombState(),
     soccer: initialSoccerState(),
+    ice: { ...initialIceState(), syncToken: state.ice.syncToken + 1 },
     pool: initialPoolState(),
     uno: freshPackets(state.uno),
     ludo: freshPackets(state.ludo),
@@ -988,6 +1054,7 @@ export function gameReducer(state, action) {
           soccer: { ...initialSoccerState(), targetScore: p.targetScore, syncToken: state.soccer.syncToken + 1 },
         };
       }
+      if (p.gameType === GAME_TYPES.ICE_CREAM) return { ...base, screen: GAME_TYPES.ICE_CREAM };
       if (p.gameType === GAME_TYPES.POOL) {
         return { ...base, screen: GAME_TYPES.POOL, pool: { packet: null, syncToken: state.pool.syncToken + 1 } };
       }
@@ -1131,6 +1198,8 @@ export function gameReducer(state, action) {
           next.bomb = bombRoundFromPayload(state.bomb, gs);
         } else if (gs && snap.selectedGame === GAME_TYPES.HEAD_SOCCER) {
           next.soccer = soccerFromPayload(state.soccer, gs);
+        } else if (gs && snap.selectedGame === GAME_TYPES.ICE_CREAM) {
+          next.ice = iceFromPayload(state.ice, gs);
         } else if (gs && snap.selectedGame === GAME_TYPES.POOL) {
           next.pool = { packet: gs, syncToken: state.pool.syncToken + 1 };
         } else if (gs && snap.selectedGame === GAME_TYPES.UNO) {
@@ -1573,6 +1642,39 @@ export function gameReducer(state, action) {
           phase: 'game_over',
           winnerTeam: action.payload.winnerTeam,
           scores: action.payload.scores || state.soccer.scores,
+        },
+      };
+
+    // ── Ice Cream (30Hz state goes straight to the canvas, not through React) ──
+    case 'ICE_STAGE':
+      return { ...state, ice: iceFromPayload(state.ice, action.payload || {}) };
+
+    case 'ICE_STAGE_END': {
+      const p = action.payload || {};
+      return {
+        ...state,
+        ice: {
+          ...state.ice,
+          phase: 'stage_end',
+          scores: p.scores || state.ice.scores,
+          hearts: p.hearts ?? state.ice.hearts,
+          stageEnd: { result: p.result, points: p.points, catches: p.catches, team: p.team },
+        },
+      };
+    }
+
+    case 'ICE_QUIT':
+      return { ...state, ice: { ...state.ice, quit: action.payload?.quit || {} } };
+
+    case 'ICE_OVER_MARK':
+      return {
+        ...state,
+        players: action.payload.players || state.players,
+        ice: {
+          ...state.ice,
+          phase: 'game_over',
+          scores: action.payload.scores || state.ice.scores,
+          hearts: action.payload.stats?.won === false ? 0 : state.ice.hearts,
         },
       };
 

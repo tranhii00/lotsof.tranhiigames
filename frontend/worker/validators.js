@@ -1,8 +1,9 @@
-import { BOARD_SIZE, BOMB_CONFIG, DEFAULT_SETTINGS, GAME_TYPES, sanitizeAvatar } from '../shared/protocol.js';
+import { BOARD_SIZE, BOMB_CONFIG, DEFAULT_SETTINGS, GAME_TYPES, ICE_CONFIG, sanitizeAvatar } from '../shared/protocol.js';
 import { AIM_UNIT, POWER_UNIT, SPIN_UNIT } from '../shared/poolPhysics.js';
 import { POOL_MODES } from '../shared/poolRules.js';
 import { ALL_KEYS } from '../shared/soccerRules.js';
 import { clampInput } from '../shared/sumoPhysics.js';
+import { ICE_MODES } from '../shared/iceRules.js';
 import { LUDO_MODES, SKILLS } from '../shared/ludoRules.js';
 import { UNO_COLORS, UNO_MODES } from '../shared/unoRules.js';
 
@@ -85,6 +86,12 @@ export function sanitizeSettings(gameType, incoming = {}) {
     if (['ffa', '2v2'].includes(incoming.teamMode)) base.teamMode = incoming.teamMode;
   } else if (gameType === GAME_TYPES.SUMO_ARENA || gameType === GAME_TYPES.BOMB_ARENA) {
     if ([3, 5].includes(incoming.targetScore)) base.targetScore = incoming.targetScore;
+  } else if (gameType === GAME_TYPES.ICE_CREAM) {
+    if (ICE_MODES.includes(incoming.mode)) base.mode = incoming.mode;
+    if ([4, 8].includes(incoming.levels)) base.levels = incoming.levels;
+    if ([3, 5].includes(incoming.hearts)) base.hearts = incoming.hearts;
+    if ([2, 4].includes(incoming.turns)) base.turns = incoming.turns;
+    if (['auto', 'on'].includes(incoming.bots)) base.bots = incoming.bots;
   } else if (gameType === GAME_TYPES.HEAD_SOCCER) {
     if ([3, 5, 7].includes(incoming.targetScore)) base.targetScore = incoming.targetScore;
     if ([90, 120, 180].includes(incoming.matchS)) base.matchS = incoming.matchS;
@@ -203,6 +210,16 @@ export function validateBombInput(payload) {
     return err('Dữ liệu điều khiển không hợp lệ');
   }
   return { ok: true, d: payload.d, d2: payload.d2, seq: payload.seq };
+}
+
+/** Where I stand, where I look: the server compares it with its own idea of me. */
+export function validateIceUse(payload) {
+  const isCell = (v, max) => Number.isInteger(v) && v >= 0 && v < max;
+  const { c, r, d, seq } = payload || {};
+  if (!isValidSeq(seq) || !isCell(c, ICE_CONFIG.COLS) || !isCell(r, ICE_CONFIG.ROWS) || ![1, 2, 3, 4].includes(d)) {
+    return err('Dữ liệu điều khiển không hợp lệ');
+  }
+  return { ok: true, c, r, d, seq };
 }
 
 export function validateBombPlace(payload) {

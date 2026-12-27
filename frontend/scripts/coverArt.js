@@ -4,6 +4,7 @@ import { DOWN, LEFT, RIGHT } from '../shared/bombRules.js';
 import { Quaternion, Vector3 } from 'three';
 import * as bomb from '../src/canvas/bombArt.js';
 import { drawCritter, drawCritterHead } from '../src/canvas/critters.js';
+import * as ice from '../src/canvas/iceArt.js';
 import * as soccer from '../src/canvas/soccerArt.js';
 import { PoolScene } from '../src/three/poolScene.js';
 
@@ -642,6 +643,38 @@ function ludo(g) {
   at(g, 132, 296, 0.780, () => die(g, 1), -0.28);
 }
 
+function iceCream(g) {
+  backdrop(g, W, H, '#8fd4f4', '#4a86cc');
+  glow(g, 320, 60, 330, '#ffffff88');
+  const theme = ice.ICE_THEMES[0];
+  const sprites = ice.buildIceSprites(theme, 1.7);
+  // Snowy floor
+  g.fillStyle = '#eef6fd';
+  g.beginPath();
+  g.ellipse(320, 420, 560, 270, 0, 0, TAU);
+  g.fill();
+  g.fillStyle = '#dcebf8';
+  g.beginPath();
+  g.ellipse(330, 470, 470, 200, 0, 0, TAU);
+  g.fill();
+  const put = (s, x, y, k) => g.drawImage(s.canvas, x, y, s.w * k, s.h * k);
+  put(sprites.igloo, 208, 6, 1.12);
+  [[-22, 96], [62, 96], [146, 96], [428, 96], [512, 96], [596, 96]].forEach(([x, y]) => put(sprites.ice, x - 14, y, 1.38));
+  const fruits = [['banana', 262, 250, 1.5], ['grape', 326, 292, 1.6], ['orange', 404, 256, 1.4]];
+  for (const [kind, x, y, k] of fruits) at(g, x, y, k, () => ice.drawFruit(g, kind));
+  const shadow = (x, y, r) => {
+    g.fillStyle = 'rgba(40, 70, 120, 0.28)';
+    g.beginPath();
+    g.ellipse(x, y, r, r * 0.3, 0, 0, TAU);
+    g.fill();
+  };
+  shadow(136, 334, 82);
+  at(g, 136, 336, 3.7, () => ice.drawScoop(g, 'fox', CYAN, { ...STILL, face: DOWN, cheer: true }), -0.05);
+  shadow(510, 334, 84);
+  at(g, 510, 336, 3.5, () => ice.drawMob(g, 'yeti', { d: LEFT, moving: false, t: 0.2 }), 0.04);
+  at(g, 262, 318, 1.5, () => ice.drawFruit(g, 'berry'));
+}
+
 // ── Invite link picture and icon ────────────────────────────────
 
 function invite(g, w, h) {
@@ -682,6 +715,7 @@ const COVERS = {
   ricochet_tanks: tanks,
   sumo_arena: sumo,
   bomb_arena: bombs,
+  ice_cream: iceCream,
   head_soccer: football,
   pool: billiards,
   uno,

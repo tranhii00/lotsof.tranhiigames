@@ -312,6 +312,14 @@
   background: #edc22e;
 }
 
+.soloPic {
+  flex: none;
+  width: 57px;
+  height: 57px;
+  border-radius: var(--r-sm);
+  object-fit: cover;
+}
+
 .soloText {
   min-width: 0;
   display: flex;

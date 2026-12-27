@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { AVATARS, sanitizeAvatar } from '../constants';
+import iceCover from '../assets/covers/ice_cream.webp';
 import { loadBest } from '../utils/store2048';
 import RecentRooms from './RecentRooms';
 import styles from './MenuScreen.module.css';
@@ -266,7 +267,7 @@ export default function MenuScreen({
             type="button"
             className={styles.soloCard}
             disabled={isBusy}
-            onClick={() => onPlaySolo(name, selectedAvatar)}
+            onClick={() => onPlaySolo('2048', name, selectedAvatar)}
           >
             <span className={styles.soloArt} aria-hidden="true">
               <span>2</span>
@@ -277,6 +278,18 @@ export default function MenuScreen({
             <span className={styles.soloText}>
               <strong>2048</strong>
               <span>{soloBest > 0 ? `Kỷ lục ${soloBest.toLocaleString('vi-VN')} điểm` : 'Không cần tạo phòng'}</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            className={styles.soloCard}
+            disabled={isBusy}
+            onClick={() => onPlaySolo('kem', name, selectedAvatar)}
+          >
+            <img className={styles.soloPic} src={iceCover} alt="" />
+            <span className={styles.soloText}>
+              <strong>Kem Băng</strong>
+              <span>Vượt ải một mình, hoặc hái và bắt với máy</span>
             </span>
           </button>
         </section>

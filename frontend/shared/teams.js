@@ -10,6 +10,7 @@ export const TEAM_MODE_GAMES = [GAME_TYPES.RICOCHET_TANKS, GAME_TYPES.UNO, GAME_
 /** Do the players of this match choose sides? */
 export function usesTeams(gameType, settings, playerCount) {
   if (gameType === GAME_TYPES.HEAD_SOCCER) return playerCount >= 2;
+  if (gameType === GAME_TYPES.ICE_CREAM) return settings?.mode === 'hunt' && playerCount >= 2;
   if (gameType === GAME_TYPES.POOL) return settings?.mode === 'eight' && playerCount >= 3;
   if (TEAM_MODE_GAMES.includes(gameType)) return settings?.teamMode === '2v2' && playerCount === 4;
   return false;

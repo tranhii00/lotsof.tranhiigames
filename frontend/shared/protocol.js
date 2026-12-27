@@ -108,6 +108,36 @@ export const BOMB_CONFIG = {
   ROUND_PAUSE_MS: 3_200,
 };
 
+// Ice cream game: same grid and units as the bomb game, whose walking rules it shares
+export const ICE_CONFIG = {
+  TICK_MS: 33,
+  COLS: BOMB_CONFIG.COLS,
+  ROWS: BOMB_CONFIG.ROWS,
+  SPEED: 4.1, // Cells per second
+  CATCHER_SPEED: 4.3,
+  ICE_COOLDOWN_MS: 240,
+  SMASH_COOLDOWN_MS: 420, // Catchers only break one block at a time
+  TOUCH: 0.62, // Centers closer than this count as touching
+  RESCUE: 0.8,
+  SAFE_MS: 1_800, // After being rescued or thawed
+  READY_MS: 2_400,
+  STAGE_PAUSE_MS: 3_600,
+  RUSH_MS: 90_000, // Monsters of a level get faster from here on
+  LEVEL_MAX_MS: 180_000,
+  RUSH_SPEED: 1.35,
+  HUNT_MS: 60_000,
+  HUNT_HEAD_START_MS: 1_500,
+  HUNT_THAW_MS: 7_000,
+  HUNT_SOLO_THAW_MS: 3_500, // Without a teammate to help
+  HUNT_FRUITS: 7, // Always this many on the board
+  FFA_MS: 45_000,
+  FFA_STAGES: 3,
+  FFA_THAW_MS: 2_500,
+  FFA_LOSS: 2, // Points lost by touching a monster
+  FFA_OVERTIME_MS: 25_000,
+  RESPAWN_MS: 700,
+};
+
 // Football units: a player is about 1.7 tall, x runs along the pitch, y = 0 is the grass
 export const SOCCER_CONFIG = {
   TICK_MS: 33,
@@ -197,6 +227,7 @@ export const GAME_TYPES = {
   POOL: 'pool',
   UNO: 'uno',
   LUDO: 'ludo',
+  ICE_CREAM: 'ice_cream',
 };
 
 export const AVATARS = [
@@ -245,6 +276,13 @@ export const DEFAULT_SETTINGS = {
   },
   [GAME_TYPES.BOMB_ARENA]: {
     targetScore: 3,
+  },
+  [GAME_TYPES.ICE_CREAM]: {
+    mode: 'coop', // 'coop' (together against monsters) | 'hunt' (collectors and catchers) | 'ffa'
+    levels: 4, // Co-op: how many levels, 4 or 8
+    hearts: 3, // Co-op: tries for the whole team
+    turns: 2, // Hunt: turns in total, both teams collect equally often
+    bots: 'auto', // Hunt: 'auto' (three people get one) | 'on' (always 2v2)
   },
   [GAME_TYPES.HEAD_SOCCER]: {
     targetScore: 5,
@@ -298,7 +336,7 @@ export const GAME_CATEGORIES = [
     title: 'Hành Động & Thể Thao',
     subtitle: '2–4 người chơi',
     accent: 'violet',
-    games: [GAME_TYPES.POOL, GAME_TYPES.HEAD_SOCCER, GAME_TYPES.BOMB_ARENA, GAME_TYPES.SUMO_ARENA, GAME_TYPES.RICOCHET_TANKS],
+    games: [GAME_TYPES.POOL, GAME_TYPES.HEAD_SOCCER, GAME_TYPES.ICE_CREAM, GAME_TYPES.BOMB_ARENA, GAME_TYPES.SUMO_ARENA, GAME_TYPES.RICOCHET_TANKS],
   },
   {
     id: 'english',
@@ -436,6 +474,35 @@ GAME_META[GAME_TYPES.HEAD_SOCCER] = {
   ],
 };
 
+const ICE_RULES = {
+  coop: (s) => [
+    'Gom hết trái cây và né quái. Một nút để tạo hàng băng trước mặt, bấm vào băng thì phá cả hàng. Băng chặn được đường quái.',
+    `Ai chạm quái là tan chảy, đồng đội chạm vào là cứu được. Cả nhóm cùng tan thì mất 1 tim. Có ${s.hearts} tim để qua ${s.levels} ải.`,
+  ],
+  hunt: (s) => [
+    'Đội Hái gom trái cây và tạo băng chặn đường. Đội Bắt chạy nhanh hơn, chỉ đập được từng khối băng; chạm vào ai là người đó đóng băng vài giây, đồng đội chạm vào thì tan ngay.',
+    `Mỗi lượt 60 giây rồi đổi vai, mỗi đội hái ${s.turns / 2} lượt. Trái biết chạy được 2 điểm. Đội hái nhiều điểm hơn thắng.`,
+  ],
+  ffa: () => [
+    'Ai hái nhiều trái cây hơn thì thắng, trái biết chạy được 2 điểm. Tạo băng để chặn đường đối thủ, chạm quái thì đứng hình và rơi 2 điểm.',
+    `Chơi ${ICE_CONFIG.FFA_STAGES} sân, mỗi sân ${ICE_CONFIG.FFA_MS / 1000} giây. Hòa thì chơi thêm giờ, ai vượt lên trước là thắng.`,
+  ],
+};
+
+GAME_META[GAME_TYPES.ICE_CREAM] = {
+  id: GAME_TYPES.ICE_CREAM,
+  title: 'Kem Băng',
+  badge: '2–4 NGƯỜI • 3 KIỂU CHƠI',
+  tagline: 'Cây kem đi hái trái cây: tạo băng chặn quái, cùng nhau vượt ải hoặc chia đội hái và bắt.',
+  accent: 'cyan',
+  minPlayers: 2,
+  maxPlayers: 4,
+  getRules: (s) => {
+    const settings = { ...DEFAULT_SETTINGS.ice_cream, ...s };
+    return (ICE_RULES[settings.mode] || ICE_RULES.coop)(settings);
+  },
+};
+
 const racksText = (n) => (n > 1 ? `thắng ${n} ván trước` : 'thắng 1 ván');
 
 const POOL_RULES = {
@@ -532,6 +599,7 @@ export function resultDelayMs(gameType, reason) {
     case GAME_TYPES.SUMO_ARENA:
       return 1_100;
     case GAME_TYPES.BOMB_ARENA:
+    case GAME_TYPES.ICE_CREAM:
       return 1_500;
     case GAME_TYPES.HEAD_SOCCER:
       return 1_600;
@@ -586,6 +654,8 @@ export const EVENTS = {
   SUMO_DASH: 'sumo_dash',
   BOMB_INPUT: 'bomb_input',
   BOMB_PLACE: 'bomb_place',
+  ICE_INPUT: 'ice_input',
+  ICE_USE: 'ice_use',
   SOCCER_PICK: 'soccer_pick',
   SOCCER_INPUT: 'soccer_input',
   POOL_AIM: 'pool_aim',
@@ -667,6 +737,13 @@ export const EVENTS = {
   BOMB_EVENT: 'bomb_event',
   BOMB_ROUND_END: 'bomb_round_end',
   BOMB_GAME_OVER: 'bomb_game_over',
+
+  // Ice Cream Server -> Client
+  ICE_STAGE_STARTED: 'ice_stage_started',
+  ICE_STATE: 'ice_state',
+  ICE_STAGE_END: 'ice_stage_end',
+  ICE_QUIT: 'ice_quit',
+  ICE_GAME_OVER: 'ice_game_over',
 
   // Head Soccer Server -> Client
   SOCCER_MATCH: 'soccer_match',

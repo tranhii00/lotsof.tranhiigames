@@ -20,6 +20,8 @@ export default function GameShell({
   canForfeit = true,
   wideStage = false,
   compactLandscape = false,
+  solo = false, // Played alone on this device: no room, no chat, no session score
+  forfeitText = null, // Instead of "your opponent wins"
   headerCenter = null,
   children,
 }) {
@@ -61,8 +63,8 @@ export default function GameShell({
             type="button"
             className={styles.ghostBtn}
             onClick={() => setConfirmAction('leave')}
-            title="Rời phòng chơi"
-            aria-label="Rời phòng chơi"
+            title={solo ? 'Bỏ ván này' : 'Rời phòng chơi'}
+            aria-label={solo ? 'Bỏ ván này' : 'Rời phòng chơi'}
           >
             <span className={styles.btnText}>Thoát</span>
           </button>
@@ -103,6 +105,7 @@ export default function GameShell({
         </div>
 
         <div className={styles.rightGroup}>
+          {!solo && (
           <button
             type="button"
             className={styles.membersBtn}
@@ -117,8 +120,9 @@ export default function GameShell({
             </svg>
             <span className="tabular-nums">{players.length + spectators.length}</span>
           </button>
+          )}
 
-          {isMultiplayer ? (
+          {solo ? null : isMultiplayer ? (
             <div className={`${styles.multiScoreStrip} tabular-nums`} title="Điểm phiên của từng người chơi">
               {activePlayers.map((p, idx) => {
                 const av = sanitizeAvatar(p.avatar);
@@ -144,6 +148,7 @@ export default function GameShell({
             </div>
           )}
 
+          {!solo && (
           <button
             type="button"
             className={`${styles.mobileChatBtn} ${chatOpenMobile ? styles.mobileChatActive : ''}`}
@@ -154,15 +159,17 @@ export default function GameShell({
             <span>Chat</span>
             {unread > 0 && <span className={`${styles.unreadBadge} tabular-nums`}>{unread}</span>}
           </button>
+          )}
 
           <AudioControl compact />
         </div>
       </header>
 
       {/* Main Responsive Arena + Desktop Sidebar Chat */}
-      <div className={`${styles.workspace} ${wideStage ? styles.wideStage : ''}`}>
+      <div className={`${styles.workspace} ${wideStage ? styles.wideStage : ''} ${solo ? styles.soloStage : ''}`}>
         <main className={styles.stage}>{children}</main>
 
+        {!solo && (
         <aside className={styles.desktopSidebar} aria-label="Trò chuyện phòng">
           <div className={styles.sidebarHeader}>
             <span className={styles.sidebarTitle}>Trò chuyện</span>
@@ -172,6 +179,7 @@ export default function GameShell({
             <ChatPanel messages={chatMsgs} socketId={me} onSend={onChat} />
           </div>
         </aside>
+        )}
       </div>
 
       {membersOpen && <MembersSheet onClose={() => setMembersOpen(false)} />}
@@ -215,10 +223,14 @@ export default function GameShell({
         >
           <div className={styles.confirmCard} onClick={(e) => e.stopPropagation()}>
             <h3 id="confirm-action-title" className={styles.confirmTitle}>
-              {confirmAction === 'leave' ? 'Rời khỏi phòng chơi?' : 'Nhận thua ván này?'}
+              {confirmAction !== 'leave' ? 'Nhận thua ván này?' : solo ? 'Bỏ ván này?' : 'Rời khỏi phòng chơi?'}
             </h3>
             <p className={styles.confirmDesc}>
-              {confirmAction === 'leave'
+              {confirmAction === 'leave' && solo
+                ? 'Ván đang chơi sẽ không được lưu lại.'
+                : confirmAction === 'forfeit' && forfeitText
+                ? forfeitText
+                : confirmAction === 'leave'
                 ? 'Phòng vẫn mở khi còn người. Muốn vào lại thì ra Trang chủ, mục Phòng gần đây.'
                 : isMultiplayer
                   ? 'Bạn sẽ rút khỏi trận đấu này (những người còn lại vẫn tiếp tục), nhưng vẫn ở trong phòng chờ ván sau.'
@@ -242,7 +254,7 @@ export default function GameShell({
                   else if (act === 'forfeit') onForfeit();
                 }}
               >
-                {confirmAction === 'leave' ? 'Rời phòng' : 'Xác nhận đầu hàng'}
+                {confirmAction !== 'leave' ? 'Xác nhận đầu hàng' : solo ? 'Bỏ ván' : 'Rời phòng'}
               </button>
             </div>
           </div>
