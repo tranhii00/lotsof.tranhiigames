@@ -31,6 +31,13 @@ const loadPool = () => import('./components/PoolScreen');
 const PoolScreen = lazy(loadPool);
 const loadUno = () => import('./components/UnoScreen');
 const UnoScreen = lazy(loadUno);
+const loadArchers = () => import('./components/ArcherScreen');
+const ArcherScreen = lazy(loadArchers);
+const loadSoloArcher = () => import('./components/SoloArcherScreen');
+const SoloArcherScreen = lazy(loadSoloArcher);
+const loadTunnel = () => import('./components/TunnelScreen');
+const TunnelScreen = lazy(loadTunnel);
+const SoloTunnelScreen = lazy(() => import('./components/SoloTunnelScreen'));
 const loadLudo = () => import('./components/LudoScreen');
 const LudoScreen = lazy(loadLudo);
 
@@ -66,6 +73,8 @@ export default function App() {
     sumo,
     bomb,
     soccer,
+    archers,
+    tunnel,
     pool,
     uno,
     ludo,
@@ -83,7 +92,7 @@ export default function App() {
 
   // AudioControl lives in GameShell header on Lobby/Rules/Games, and floats cleanly top-right on Menu/Waiting
   const solo = useSoloGame(screen !== 'menu');
-  const playingSolo = solo.open;
+  const playingSolo = Boolean(solo.game);
   const showFloatingAudio = (screen === 'menu' && !playingSolo) || screen === 'waiting';
 
   // Fetch the game's bundle while players read the rules so round 1 starts instantly
@@ -91,6 +100,8 @@ export default function App() {
     if (rulesGameType === GAME_TYPES.SUMO_ARENA) loadSumoArena().catch(() => {});
     if (rulesGameType === GAME_TYPES.BOMB_ARENA) loadBombArena().catch(() => {});
     if (rulesGameType === GAME_TYPES.HEAD_SOCCER) loadSoccer().catch(() => {});
+    if (rulesGameType === GAME_TYPES.PUPPET_ARCHERS) loadArchers().catch(() => {});
+    if (rulesGameType === GAME_TYPES.LANTERN_RUN) loadTunnel().catch(() => {});
     if (rulesGameType === GAME_TYPES.POOL) loadPool().catch(() => {});
     if (rulesGameType === GAME_TYPES.UNO) loadUno().catch(() => {});
     if (rulesGameType === GAME_TYPES.LUDO) loadLudo().catch(() => {});
@@ -99,7 +110,7 @@ export default function App() {
   return (
     <RoomContext.Provider value={roomValue}>
     <div className={styles.appContainer}>
-      {/* 2048 needs no server, so losing it is not worth a warning there */}
+      {/* Single-player games need no server, so losing it is not worth a warning there */}
       {!playingSolo && <ConnectionBanner status={connStatus} reconnectingPlayers={reconnectingPlayers} />}
 
       {showFloatingAudio && (
@@ -119,7 +130,18 @@ export default function App() {
         />
       )}
 
-      {playingSolo && <Solo2048Screen onExit={solo.exit} />}
+      {solo.game === '2048' && <Solo2048Screen onExit={solo.exit} />}
+      {solo.game === 'archers' && (
+        <Suspense fallback={<div className={styles.loading3d}>Đang dựng sân khấu rối...</div>}>
+          <SoloArcherScreen avatar={myAvatar?.id || 'fox'} onExit={solo.exit} />
+        </Suspense>
+      )}
+
+      {solo.game === 'lantern' && (
+        <Suspense fallback={<div className={styles.loading3d}>Đang thắp đèn...</div>}>
+          <SoloTunnelScreen avatar={myAvatar?.id || 'fox'} onExit={solo.exit} />
+        </Suspense>
+      )}
 
       {screen === 'menu' && !playingSolo && (
         <MenuScreen
@@ -132,11 +154,11 @@ export default function App() {
           onJoinRoom={actions.joinRoom}
           onClearError={actions.clearJoinError}
           onDismissInvite={actions.dismissInvite}
-          onPlaySolo={(name, avatar) => {
+          onPlaySolo={(game, name, avatar) => {
             // The menu goes away: keep what was typed there
             setMyName(name);
             setMyAvatar(avatar);
-            solo.start();
+            solo.start(game);
           }}
         />
       )}
@@ -182,6 +204,8 @@ export default function App() {
           onToggleReady={actions.toggleReady}
           onUpdateSettings={actions.updateSettings}
           onPickSoccer={actions.pickSoccer}
+          onPickArcher={actions.pickArcher}
+          onPickShoes={actions.pickShoes}
           onPickTeam={actions.pickTeam}
           onBackToLobby={actions.cancelGameSelect}
           onChat={actions.sendChat}
@@ -348,6 +372,46 @@ export default function App() {
             socketId={socketId}
             chatMsgs={chatMsgs}
             onSendInput={actions.sendSoccerInput}
+            onChat={actions.sendChat}
+            onForfeit={actions.forfeitGame}
+            onLeave={actions.leaveRoom}
+          />
+        </Suspense>
+      )}
+
+      {screen === 'lantern_run' && (
+        <Suspense fallback={<div className={styles.loading3d}>Đang thắp đèn...</div>}>
+          <TunnelScreen
+            roomId={roomId}
+            tunnel={tunnel}
+            players={players}
+            playersList={playersList}
+            mePlayer={mePlayer}
+            oppPlayer={oppPlayer}
+            socketId={socketId}
+            chatMsgs={chatMsgs}
+            onInput={actions.sendTunnelInput}
+            onChat={actions.sendChat}
+            onForfeit={actions.forfeitGame}
+            onLeave={actions.leaveRoom}
+          />
+        </Suspense>
+      )}
+
+      {screen === 'puppet_archers' && (
+        <Suspense fallback={<div className={styles.loading3d}>Đang dựng sân khấu rối...</div>}>
+          <ArcherScreen
+            roomId={roomId}
+            archers={archers}
+            players={players}
+            playersList={playersList}
+            mePlayer={mePlayer}
+            oppPlayer={oppPlayer}
+            socketId={socketId}
+            chatMsgs={chatMsgs}
+            onInput={actions.sendArcherInput}
+            onShoot={actions.shootArrow}
+            onBless={actions.pickBlessing}
             onChat={actions.sendChat}
             onForfeit={actions.forfeitGame}
             onLeave={actions.leaveRoom}

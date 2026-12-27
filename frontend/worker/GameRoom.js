@@ -1,3 +1,4 @@
+import { releaseInput } from '../shared/archerRules.js';
 import { DurableObject } from 'cloudflare:workers';
 import {
   COUNTDOWN_MS,
@@ -85,6 +86,27 @@ import {
   startSoccerMatch,
 } from './games/headSoccer.js';
 import {
+  applyTunnelPick,
+  buildTunnelClientSnapshot,
+  eliminateTunnel,
+  forfeitLanternRun,
+  handleTunnelEvent,
+  initLanternRun,
+  refreshTunnelPicks,
+  releaseTunnel,
+  startTunnelRace,
+} from './games/lanternRun.js';
+import {
+  applyArcherPick,
+  buildArcherClientSnapshot,
+  eliminateArcher,
+  forfeitPuppetArchers,
+  handleArcherEvent,
+  initPuppetArchers,
+  refreshArcherPicks,
+  startArcherMatch,
+} from './games/puppetArchers.js';
+import {
   buildPoolClientSnapshot,
   eliminatePoolPlayer,
   forfeitPool,
@@ -94,6 +116,13 @@ import {
 } from './games/pool.js';
 import { buildLudoClientSnapshot, eliminateLudoPlayer, forfeitLudo, handleLudoAlarm, handleLudoEvent, initLudo } from './games/ludo.js';
 import { buildUnoClientSnapshot, eliminateUnoPlayer, forfeitUno, handleUnoAlarm, handleUnoEvent, initUno } from './games/uno.js';
+
+// Games where everybody picks something of their own on the rules screen
+const REFRESH_PICKS = {
+  [GAME_TYPES.HEAD_SOCCER]: refreshSoccerPicks,
+  [GAME_TYPES.PUPPET_ARCHERS]: refreshArcherPicks,
+  [GAME_TYPES.LANTERN_RUN]: refreshTunnelPicks,
+};
 
 const CHOICE_LATE_MS = 400; // A tap in the last moment may still be on its way
 
@@ -116,6 +145,8 @@ function defaultAllSettings() {
     [GAME_TYPES.SUMO_ARENA]: { ...DEFAULT_SETTINGS.sumo_arena },
     [GAME_TYPES.BOMB_ARENA]: { ...DEFAULT_SETTINGS.bomb_arena },
     [GAME_TYPES.HEAD_SOCCER]: { ...DEFAULT_SETTINGS.head_soccer },
+    [GAME_TYPES.PUPPET_ARCHERS]: { ...DEFAULT_SETTINGS.puppet_archers },
+    [GAME_TYPES.LANTERN_RUN]: { ...DEFAULT_SETTINGS.lantern_run },
     [GAME_TYPES.POOL]: { ...DEFAULT_SETTINGS.pool },
     [GAME_TYPES.UNO]: { ...DEFAULT_SETTINGS.uno },
     [GAME_TYPES.LUDO]: { ...DEFAULT_SETTINGS.ludo },
@@ -130,6 +161,8 @@ export class GameRoom extends DurableObject {
     this.sumoRuntime = null;
     this.bombRuntime = null;
     this.soccerRuntime = null;
+    this.archerRuntime = null;
+    this.tunnelRuntime = null;
     this.tankTickInterval = null;
     ctx.blockConcurrencyWhile(async () => {
       this.ctx.storage.sql.exec(`
@@ -236,6 +269,8 @@ export class GameRoom extends DurableObject {
     this.sumoRuntime = null;
     this.bombRuntime = null;
     this.soccerRuntime = null;
+    this.archerRuntime = null;
+    this.tunnelRuntime = null;
   }
 
   async cleanupRoom() {
@@ -441,6 +476,10 @@ export class GameRoom extends DurableObject {
       gameSnapshot = buildBombClientSnapshot(this, room);
     } else if (gs && room.selectedGame === GAME_TYPES.HEAD_SOCCER) {
       gameSnapshot = buildSoccerClientSnapshot(this, room);
+    } else if (gs && room.selectedGame === GAME_TYPES.PUPPET_ARCHERS) {
+      gameSnapshot = buildArcherClientSnapshot(this, room);
+    } else if (gs && room.selectedGame === GAME_TYPES.LANTERN_RUN) {
+      gameSnapshot = buildTunnelClientSnapshot(this, room);
     } else if (gs && room.selectedGame === GAME_TYPES.POOL) {
       gameSnapshot = buildPoolClientSnapshot(room, clientId);
     } else if (gs && room.selectedGame === GAME_TYPES.UNO) {
@@ -541,6 +580,10 @@ export class GameRoom extends DurableObject {
       await initBombArena(this, room);
     } else if (room.selectedGame === GAME_TYPES.HEAD_SOCCER) {
       await initHeadSoccer(this, room);
+    } else if (room.selectedGame === GAME_TYPES.PUPPET_ARCHERS) {
+      await initPuppetArchers(this, room);
+    } else if (room.selectedGame === GAME_TYPES.LANTERN_RUN) {
+      await initLanternRun(this, room);
     } else if (room.selectedGame === GAME_TYPES.POOL) {
       await initPool(this, room);
     } else if (room.selectedGame === GAME_TYPES.UNO) {
@@ -609,7 +652,7 @@ export class GameRoom extends DurableObject {
     room.gameState = null;
     room.choice = null;
     this.fixTeamModes(room);
-    if (gameType === GAME_TYPES.HEAD_SOCCER) refreshSoccerPicks(room);
+    REFRESH_PICKS[gameType]?.(room);
     room.teams = balanceTeams(this.seatIds(room), room.teams);
     room.readyStatus = Object.fromEntries(Object.keys(room.players).map((id) => [id, false]));
     this.publishMembers(room);
@@ -742,7 +785,7 @@ export class GameRoom extends DurableObject {
     this.broadcast(EVENTS.PLAYER_JOINED, { player: room.players[id], ...this.memberInfo(room) }, id);
     this.sendTo(id, EVENTS.ROOM_MEMBERS, this.memberInfo(room));
     if (room.status !== 'rules_ready') return;
-    if (room.selectedGame === GAME_TYPES.HEAD_SOCCER) this.publishSoccerPicks(room, refreshSoccerPicks(room));
+    this.publishPicks(room);
     this.askEverybodyAgain(room);
     this.saveRoom(room);
   }
@@ -790,6 +833,10 @@ export class GameRoom extends DurableObject {
       startBombRound(this, room);
     } else if (room.selectedGame === GAME_TYPES.HEAD_SOCCER && !this.soccerRuntime) {
       startSoccerMatch(this, room);
+    } else if (room.selectedGame === GAME_TYPES.PUPPET_ARCHERS && !this.archerRuntime) {
+      startArcherMatch(this, room);
+    } else if (room.selectedGame === GAME_TYPES.LANTERN_RUN && !this.tunnelRuntime) {
+      startTunnelRace(this, room);
     } else if (room.selectedGame === GAME_TYPES.RICOCHET_TANKS && !this.tankRuntime) {
       await startTankRound(this, room);
     }
@@ -840,7 +887,7 @@ export class GameRoom extends DurableObject {
       }
       room.teams = balanceTeams(this.seatIds(room), room.teams);
       this.publishMembers(room);
-      if (room.selectedGame === GAME_TYPES.HEAD_SOCCER) this.publishSoccerPicks(room, refreshSoccerPicks(room));
+      this.publishPicks(room);
       this.broadcast(EVENTS.READY_UPDATE, { readyStatus: room.readyStatus || {} });
       await this.maybeStartCountdown(room);
     } else if (room.status === 'playing') {
@@ -849,6 +896,8 @@ export class GameRoom extends DurableObject {
         [GAME_TYPES.SUMO_ARENA]: eliminateSumoPlayer,
         [GAME_TYPES.BOMB_ARENA]: eliminateBombPlayer,
         [GAME_TYPES.HEAD_SOCCER]: eliminateSoccerPlayer,
+        [GAME_TYPES.PUPPET_ARCHERS]: eliminateArcher,
+        [GAME_TYPES.LANTERN_RUN]: eliminateTunnel,
         [GAME_TYPES.POOL]: eliminatePoolPlayer,
         [GAME_TYPES.UNO]: eliminateUnoPlayer,
         [GAME_TYPES.LUDO]: eliminateLudoPlayer,
@@ -859,9 +908,13 @@ export class GameRoom extends DurableObject {
     }
   }
 
-  publishSoccerPicks(room, settings) {
+  /** Tells everybody who picked what, for games that have such picks. */
+  publishPicks(room) {
+    const gameType = room.selectedGame;
+    const settings = REFRESH_PICKS[gameType]?.(room);
+    if (!settings) return;
     this.saveRoom(room);
-    this.broadcast(EVENTS.SETTINGS_UPDATED, { gameType: GAME_TYPES.HEAD_SOCCER, settings });
+    this.broadcast(EVENTS.SETTINGS_UPDATED, { gameType, settings });
   }
 
   // ── Durable Object Alarm Dispatcher ────────────────────────────
@@ -1150,6 +1203,8 @@ export class GameRoom extends DurableObject {
       if (bomber) Object.assign(bomber, { d: 0, d2: 0 });
       const footballer = this.soccerRuntime?.state.players[clientId];
       if (footballer) Object.assign(footballer, { held: 0, press: 0 });
+      if (this.archerRuntime) releaseInput(this.archerRuntime.state, clientId);
+      releaseTunnel(this, clientId);
 
       this.sendWs(ws, EVENTS.ROOM_STATE_SYNC, this.buildClientSnapshot(room, clientId));
       await this.restoreLostActionRound(room);
@@ -1260,7 +1315,7 @@ export class GameRoom extends DurableObject {
         sanitized.teamMode = 'ffa';
       }
       // Skills belong to each player and never travel with the shared settings
-      if (gameType === GAME_TYPES.HEAD_SOCCER) sanitized.picks = refreshSoccerPicks(room).picks;
+      if (REFRESH_PICKS[gameType]) sanitized.picks = REFRESH_PICKS[gameType](room).picks;
       room.settings = { ...(room.settings || defaultAllSettings()), [gameType]: sanitized };
 
       // Reset ready flags if settings changed during rules_ready so everyone confirms updated rules
@@ -1280,7 +1335,23 @@ export class GameRoom extends DurableObject {
     if (event === EVENTS.SOCCER_PICK) {
       if (room.status !== 'rules_ready' || room.selectedGame !== GAME_TYPES.HEAD_SOCCER) return;
       applySoccerPick(room, clientId, payload);
-      this.publishSoccerPicks(room, room.settings[GAME_TYPES.HEAD_SOCCER]);
+      this.publishPicks(room);
+      return;
+    }
+
+    // ── LANTERN RUN: pick my shoes ─────────────────────────────
+    if (event === EVENTS.TUNNEL_PICK) {
+      if (room.status !== 'rules_ready' || room.selectedGame !== GAME_TYPES.LANTERN_RUN || !room.players[clientId]) return;
+      applyTunnelPick(room, clientId, payload);
+      this.publishPicks(room);
+      return;
+    }
+
+    // ── PUPPET ARCHERS: pick my stance and special arrow ───────
+    if (event === EVENTS.ARCHER_PICK) {
+      if (room.status !== 'rules_ready' || room.selectedGame !== GAME_TYPES.PUPPET_ARCHERS || !room.players[clientId]) return;
+      applyArcherPick(room, clientId, payload);
+      this.publishPicks(room);
       return;
     }
 
@@ -1346,6 +1417,14 @@ export class GameRoom extends DurableObject {
         await forfeitHeadSoccer(this, room, clientId);
         return;
       }
+      if (room.selectedGame === GAME_TYPES.PUPPET_ARCHERS) {
+        await forfeitPuppetArchers(this, room, clientId);
+        return;
+      }
+      if (room.selectedGame === GAME_TYPES.LANTERN_RUN) {
+        await forfeitLanternRun(this, room, clientId);
+        return;
+      }
       if (room.selectedGame === GAME_TYPES.POOL) {
         await forfeitPool(this, room, clientId);
         return;
@@ -1387,6 +1466,10 @@ export class GameRoom extends DurableObject {
         if (await handleBombEvent(this, room, clientId, event, payload)) return;
       } else if (room.selectedGame === GAME_TYPES.HEAD_SOCCER) {
         if (await handleSoccerEvent(this, room, clientId, event, payload)) return;
+      } else if (room.selectedGame === GAME_TYPES.PUPPET_ARCHERS) {
+        if (await handleArcherEvent(this, room, clientId, event, payload)) return;
+      } else if (room.selectedGame === GAME_TYPES.LANTERN_RUN) {
+        if (await handleTunnelEvent(this, room, clientId, event, payload)) return;
       } else if (room.selectedGame === GAME_TYPES.POOL) {
         if (await handlePoolEvent(this, room, clientId, event, payload)) return;
       } else if (room.selectedGame === GAME_TYPES.UNO) {

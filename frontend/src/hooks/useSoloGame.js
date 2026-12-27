@@ -1,40 +1,40 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-const HASH = '#2048';
-const isOpen = () => window.location.hash === HASH;
+const GAMES = { '#2048': '2048', '#bancung': 'archers', '#denkeoquan': 'lantern' };
+const current = () => GAMES[window.location.hash] || null;
 
 /**
- * Single-player 2048 lives at #2048: reloading stays in it, and the phone's Back button returns to the menu.
+ * Single-player games live at their own #address: reloading stays in the game, and the phone's Back button returns to the menu.
  * `inRoom`: a room always comes first, and leaving it must lead to the menu, so the address is cleaned there.
  */
 export function useSoloGame(inRoom) {
-  const [open, setOpen] = useState(isOpen);
+  const [game, setGame] = useState(current);
   const cameFromMenu = useRef(false);
   const goingBack = useRef(false);
 
   const close = useCallback(() => {
     window.history.replaceState({}, '', window.location.pathname + window.location.search);
     cameFromMenu.current = false;
-    setOpen(false);
+    setGame(null);
   }, []);
 
   useEffect(() => {
     const sync = () => {
       goingBack.current = false;
-      setOpen(isOpen());
-      if (!isOpen()) cameFromMenu.current = false;
+      setGame(current());
+      if (!current()) cameFromMenu.current = false;
     };
     window.addEventListener('hashchange', sync);
     return () => window.removeEventListener('hashchange', sync);
   }, []);
 
   useEffect(() => {
-    if (inRoom && open) close();
-  }, [inRoom, open, close]);
+    if (inRoom && game) close();
+  }, [inRoom, game, close]);
 
-  const start = useCallback(() => {
+  const start = useCallback((id) => {
     cameFromMenu.current = true;
-    window.location.hash = HASH;
+    window.location.hash = Object.keys(GAMES).find((hash) => GAMES[hash] === id);
   }, []);
 
   const exit = useCallback(() => {
@@ -43,9 +43,9 @@ export function useSoloGame(inRoom) {
       goingBack.current = true;
       window.history.back();
     } else {
-      close(); // Opened or reloaded at #2048: the page before this one may be another site
+      close(); // Opened or reloaded at the game's address: the page before this one may be another site
     }
   }, [close]);
 
-  return { open: open && !inRoom, start, exit };
+  return { game: inRoom ? null : game, start, exit };
 }

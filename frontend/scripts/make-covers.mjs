@@ -1,4 +1,4 @@
-// Redraws the game covers, the invite-link picture and the icons.
+// Redraws the game covers, the invite-link picture and the icons. With names (`make-covers.mjs ludo uno`) only those covers.
 // Needs `npm run dev` on port 5173 and playwright-core with a Chromium; set PLAYWRIGHT_CORE to its folder if it is elsewhere.
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -20,7 +20,7 @@ const browser = await chromium.launch({ executablePath: exe });
 try {
   const page = await browser.newPage();
   await page.goto('http://localhost:5173/');
-  const pictures = await page.evaluate(async () => (await import('/scripts/coverArt.js')).drawAll());
+  const pictures = await page.evaluate(async (only) => (await import('/scripts/coverArt.js')).drawAll(only), process.argv.slice(2));
   for (const [name, url] of Object.entries(pictures)) {
     const dir = path.join(root, name.endsWith('.webp') ? 'src/assets/covers' : 'public');
     fs.mkdirSync(dir, { recursive: true });

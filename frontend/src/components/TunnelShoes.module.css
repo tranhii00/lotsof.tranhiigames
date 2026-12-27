@@ -1,0 +1,46 @@
+.shoes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
+  gap: 8px;
+}
+
+.shoe {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: start;
+  align-items: center;
+  gap: 2px 8px;
+  padding: 9px 10px;
+  border-radius: var(--r-md);
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  text-align: left;
+}
+
+.shoe:hover {
+  border-color: var(--border-strong);
+}
+
+.shoe > span {
+  font-size: 1.35rem;
+  line-height: 1;
+}
+
+.shoe strong {
+  font-size: 0.88rem;
+}
+
+.shoe small {
+  grid-column: 1 / -1;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: var(--text-secondary);
+}
+
+.on,
+.on:hover {
+  border-color: #ffd76a;
+  background: #5b2e24;
+  box-shadow: 0 0 0 2px rgba(255, 215, 106, 0.35);
+}
