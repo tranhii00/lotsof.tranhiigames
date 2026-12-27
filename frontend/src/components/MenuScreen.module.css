@@ -250,6 +250,82 @@
   box-shadow: 0 8px 24px -6px rgba(16, 185, 129, 0.45);
 }
 
+.solo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.soloHeading {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.soloCard {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  text-align: left;
+}
+
+.soloCard:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+}
+
+.soloArt {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(2, 24px);
+  gap: 3px;
+  padding: 3px;
+  border-radius: var(--r-sm);
+  background: #3a3029;
+  font-size: 0.85rem;
+  font-weight: 800;
+  line-height: 24px;
+  text-align: center;
+  color: #2f251c;
+}
+
+.soloArt span {
+  border-radius: 3px;
+  background: #eee4da;
+}
+
+.soloArt span:nth-child(2) {
+  background: #f3b27a;
+}
+
+.soloArt span:nth-child(3) {
+  background: #f77c5f;
+}
+
+.soloArt span:nth-child(4) {
+  background: #edc22e;
+}
+
+.soloText {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+}
+
+.soloText strong {
+  font-size: 1.05rem;
+  line-height: 1.3;
+  color: var(--text);
+}
+
 @media (max-width: 440px) {
   .card {
     padding: 22px 16px 18px;

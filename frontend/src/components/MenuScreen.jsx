@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { AVATARS, sanitizeAvatar } from '../constants';
+import { loadBest } from '../utils/store2048';
 import RecentRooms from './RecentRooms';
 import styles from './MenuScreen.module.css';
 
@@ -20,7 +21,9 @@ export default function MenuScreen({
   onJoinRoom,
   onClearError,
   onDismissInvite,
+  onPlaySolo,
 }) {
+  const [soloBest] = useState(loadBest);
   const [name, setName] = useState(() => myName || '');
   const [selectedAvatar, setSelectedAvatar] = useState(() => sanitizeAvatar(myAvatar));
   const [tab, setTab] = useState(() => (inviteRoomId ? 'join' : 'create'));
@@ -256,6 +259,27 @@ export default function MenuScreen({
         </form>
 
         <RecentRooms busy={isBusy} onJoin={joinWithCode} />
+
+        <section className={styles.solo} aria-label="Chơi một mình">
+          <h2 className={styles.soloHeading}>Chơi một mình</h2>
+          <button
+            type="button"
+            className={styles.soloCard}
+            disabled={isBusy}
+            onClick={() => onPlaySolo(name, selectedAvatar)}
+          >
+            <span className={styles.soloArt} aria-hidden="true">
+              <span>2</span>
+              <span>0</span>
+              <span>4</span>
+              <span>8</span>
+            </span>
+            <span className={styles.soloText}>
+              <strong>2048</strong>
+              <span>{soloBest > 0 ? `Kỷ lục ${soloBest.toLocaleString('vi-VN')} điểm` : 'Không cần tạo phòng'}</span>
+            </span>
+          </button>
+        </section>
       </div>
     </div>
   );

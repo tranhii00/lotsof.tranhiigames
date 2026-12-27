@@ -1,3 +1,5 @@
+import { loadVolume } from './volume';
+
 export const BGM_TRACKS = [
   {
     title: 'Where We Started',
@@ -10,8 +12,7 @@ class BGMController {
   constructor() {
     this.audio = new Audio();
     this.audio.loop = true;
-    const saved = Number(localStorage.getItem('bgmVolume') ?? '30');
-    this.audio.volume = Math.max(0, Math.min(1, (Number.isFinite(saved) ? saved : 30) / 100));
+    this.audio.volume = loadVolume('bgmVolume', 30) / 100;
     this.trackIndex = 0;
   }
 
@@ -32,6 +33,7 @@ class BGMController {
     if (wasPlaying) this.audio.play().catch(() => {});
   }
 
+  /** Fetches the music (9 MB) on the first call only, and carries on where it was after that. */
   play() {
     if (!this.audio.src) this.loadTrack(this.trackIndex);
     return this.audio.play().catch(() => {});

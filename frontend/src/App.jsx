@@ -1,6 +1,7 @@
 import { Fragment, Suspense, lazy, useEffect, useMemo } from 'react';
 import { GAME_TYPES } from './constants';
 import { useGameSocket } from './hooks/useGameSocket';
+import { useSoloGame } from './hooks/useSoloGame';
 import { RoomContext } from './state/RoomContext';
 import ConnectionBanner from './components/ConnectionBanner';
 import AudioControl from './components/AudioControl';
@@ -14,6 +15,7 @@ import SentenceScrambleScreen from './components/SentenceScrambleScreen';
 import WordChainScreen from './components/WordChainScreen';
 import EnglishWordBuilderScreen from './components/EnglishWordBuilderScreen';
 import RicochetTanksScreen from './components/RicochetTanksScreen';
+import Solo2048Screen from './components/Solo2048Screen';
 import CountdownOverlay from './components/CountdownOverlay';
 import Modal from './components/Modal';
 import styles from './App.module.css';
@@ -37,7 +39,9 @@ export default function App() {
     connStatus,
     screen,
     myName,
+    setMyName,
     myAvatar,
+    setMyAvatar,
     inviteRoomId,
     roomId,
     players,
@@ -78,7 +82,9 @@ export default function App() {
   const roomValue = useMemo(() => ({ ...room, actions }), [room, actions]);
 
   // AudioControl lives in GameShell header on Lobby/Rules/Games, and floats cleanly top-right on Menu/Waiting
-  const showFloatingAudio = screen === 'menu' || screen === 'waiting';
+  const solo = useSoloGame(screen !== 'menu');
+  const playingSolo = solo.open;
+  const showFloatingAudio = (screen === 'menu' && !playingSolo) || screen === 'waiting';
 
   // Fetch the game's bundle while players read the rules so round 1 starts instantly
   useEffect(() => {
@@ -93,7 +99,8 @@ export default function App() {
   return (
     <RoomContext.Provider value={roomValue}>
     <div className={styles.appContainer}>
-      <ConnectionBanner status={connStatus} reconnectingPlayers={reconnectingPlayers} />
+      {/* 2048 needs no server, so losing it is not worth a warning there */}
+      {!playingSolo && <ConnectionBanner status={connStatus} reconnectingPlayers={reconnectingPlayers} />}
 
       {showFloatingAudio && (
         <div className={styles.floatingAudioSlot}>
@@ -112,7 +119,9 @@ export default function App() {
         />
       )}
 
-      {screen === 'menu' && (
+      {playingSolo && <Solo2048Screen onExit={solo.exit} />}
+
+      {screen === 'menu' && !playingSolo && (
         <MenuScreen
           myName={myName}
           myAvatar={myAvatar}
@@ -123,6 +132,12 @@ export default function App() {
           onJoinRoom={actions.joinRoom}
           onClearError={actions.clearJoinError}
           onDismissInvite={actions.dismissInvite}
+          onPlaySolo={(name, avatar) => {
+            // The menu goes away: keep what was typed there
+            setMyName(name);
+            setMyAvatar(avatar);
+            solo.start();
+          }}
         />
       )}
 

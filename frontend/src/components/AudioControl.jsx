@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { bgm, BGM_TRACKS } from '../utils/bgm';
 import { sfx } from '../utils/sfx';
+import { loadVolume } from '../utils/volume';
 import styles from './AudioControl.module.css';
 
 export default function AudioControl({ compact = false }) {
@@ -12,21 +13,14 @@ export default function AudioControl({ compact = false }) {
       return true;
     }
   });
-  const [bgmVolume, setBgmVolume] = useState(() => {
-    const saved = Number(localStorage.getItem('bgmVolume') ?? '30');
-    return Number.isFinite(saved) ? saved : 30;
-  });
-  const [sfxVolume, setSfxVolume] = useState(() => {
-    const saved = Number(localStorage.getItem('sfxVolume') ?? '50');
-    return Number.isFinite(saved) ? saved : 50;
-  });
+  const [bgmVolume, setBgmVolume] = useState(() => loadVolume('bgmVolume', 30));
+  const [sfxVolume, setSfxVolume] = useState(() => loadVolume('sfxVolume', 50));
 
   const playingRef = useRef(playing);
   playingRef.current = playing;
   const wrapRef = useRef(null);
 
   useEffect(() => {
-    bgm.loadTrack(0);
     bgm.setVolume(bgmVolume / 100);
     sfx.setVolume(sfxVolume / 100);
 
@@ -46,7 +40,8 @@ export default function AudioControl({ compact = false }) {
   // Close popover on outside click or Escape
   useEffect(() => {
     if (!open) return;
-    const onDocClick = (e) => {
+    // pointerdown, because a swipe on a touch screen never becomes a mouse event
+    const onOutside = (e) => {
       if (wrapRef.current && !wrapRef.current.contains(e.target)) {
         setOpen(false);
       }
@@ -54,10 +49,10 @@ export default function AudioControl({ compact = false }) {
     const onKey = (e) => {
       if (e.key === 'Escape') setOpen(false);
     };
-    document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('pointerdown', onOutside);
     document.addEventListener('keydown', onKey);
     return () => {
-      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('pointerdown', onOutside);
       document.removeEventListener('keydown', onKey);
     };
   }, [open]);

@@ -1,12 +1,11 @@
 // Web Audio API procedural SFX engine — zero external dependencies, volume-safe
 
+import { loadVolume } from './volume';
+
 class SoundEngine {
   constructor() {
     this.ctx = null;
-    this.volume =
-      typeof localStorage !== 'undefined'
-        ? Number(localStorage.getItem('sfxVolume') ?? '50') / 100
-        : 0.5;
+    this.volume = loadVolume('sfxVolume', 50) / 100;
     this.matchFoundAudio =
       typeof Audio !== 'undefined' ? new Audio('/match-found-valorant.mp3') : null;
     if (this.matchFoundAudio) {
@@ -590,6 +589,15 @@ class SoundEngine {
   playCatch() {
     [660, 880, 1320].forEach((f, i) => this._sweep('square', f, f * 1.02, 0.09, 0.1, i * 0.07));
     this._noise(3000, 700, 0.2, 0.14, 0.2);
+  }
+
+  /** 2048: tiles sliding, plus a note that climbs with the biggest tile made (2 to the power `exp`, 0 for none). */
+  playTiles(exp = 0) {
+    this._noise(1400, 500, 0.07, 0.05);
+    if (!exp) return;
+    const f = 220 * 2 ** (Math.min(exp, 17) / 6);
+    this._sweep('sine', f, f * 1.5, 0.2, 0.12, 0.08);
+    if (exp >= 7) this._sweep('triangle', f * 1.5, f * 2, 0.12, 0.2, 0.14);
   }
 
   /** Fanfare plus a real voice where the browser has one. */
