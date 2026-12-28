@@ -751,6 +751,8 @@ export const EVENTS = {
   KICK_MEMBER: 'kick_member',
   TRANSFER_HOST: 'transfer_host',
   LOCK_ROOM: 'lock_room',
+  LINK_ACCOUNT: 'link_account', // { ticket } from /api/account/ticket, or { ticket: null } after signing out
+  SIGNING_IN: 'signing_in', // I leave for Google's page and come right back
   VOICE_STATE: 'voice_state', // My microphone and speaker: { mic, ear }
   VOICE_SIGNAL: 'voice_signal', // Passed on to one other person; both directions
 

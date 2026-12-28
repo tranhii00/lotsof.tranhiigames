@@ -1,0 +1,7 @@
+{
+  // Settings of the Pages project alone (the Worker has cloudflare.config.ts). deploy-all.cjs runs wrangler in this folder.
+  "name": "raymondgame",
+  "compatibility_date": "2026-11-26",
+  "pages_build_output_dir": "../.cloudflare/pages-dist",
+  "services": [{ "binding": "API", "service": "tranhiigame" }]
+}

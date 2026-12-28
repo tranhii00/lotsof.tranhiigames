@@ -11,14 +11,14 @@ vi.mock('cloudflare:workers', () => ({
 const { GameRoom } = await import('../worker/GameRoom.js');
 
 // A real GameRoom on top of an in-memory stand-in for Durable Object storage and sockets
-export function createRoom() {
+export function createRoom(env = {}) {
   const rows = new Map();
   const sockets = [];
   const storage = {
     alarmAt: null,
     sql: {
       exec(query, value) {
-        const key = query.match(/'(room|timers)'/)?.[1];
+        const key = query.match(/'(room|timers|outbox)'/)?.[1];
         if (query.startsWith('SELECT')) return { toArray: () => (rows.has(key) ? [{ value: rows.get(key) }] : []) };
         if (query.startsWith('INSERT')) rows.set(key, value);
         if (query.startsWith('DELETE')) rows.delete(key);
@@ -30,7 +30,7 @@ export function createRoom() {
   };
   const room = new GameRoom(
     { storage, getWebSockets: () => sockets, blockConcurrencyWhile: (fn) => fn() },
-    {}
+    env
   );
   room.startTankLoop = (tick) => { room.tick = tick; };
 

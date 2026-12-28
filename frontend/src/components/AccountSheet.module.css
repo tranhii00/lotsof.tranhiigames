@@ -1,0 +1,287 @@
+/* The account window, its button, and the card for people inside another app's browser */
+.open {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  background: rgba(12, 6, 32, 0.62);
+  border: 1px solid var(--border-strong);
+  color: #fff;
+  font-size: 0.88rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.open:hover {
+  background: rgba(40, 26, 84, 0.86);
+}
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 820;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  background: rgba(4, 6, 12, 0.68);
+}
+
+.sheet {
+  width: 100%;
+  max-width: 460px;
+  max-height: 100%;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--r-xl);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-float);
+  color: var(--text);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sheet h2 {
+  font-size: 1.1rem;
+  font-weight: 800;
+}
+
+.close {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-weight: 700;
+}
+
+.text {
+  font-size: 0.92rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.text b {
+  color: var(--text);
+}
+
+.note {
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.note a {
+  color: var(--text-secondary);
+  text-decoration: underline;
+}
+
+.problem {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--rose);
+}
+
+.google,
+.main {
+  min-height: 50px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border-radius: var(--r-lg);
+  font-size: 1rem;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.google {
+  background: #fff;
+  color: #1f1f1f;
+}
+
+.google:disabled {
+  opacity: 0.7;
+}
+
+.main {
+  background: var(--key);
+  color: var(--key-ink);
+  box-shadow: inset 0 -4px 0 var(--key-edge);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.quiet {
+  flex: 1 1 130px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.sheet > .quiet {
+  flex: none;
+}
+
+.quiet:disabled {
+  opacity: 0.6;
+}
+
+.danger {
+  color: var(--rose);
+}
+
+.stay {
+  min-height: 44px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  text-decoration: underline;
+}
+
+.me,
+.item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.face {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.15rem;
+}
+
+.who {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.who strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.92rem;
+  font-weight: 800;
+}
+
+.small {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.scroll {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* The list scrolls and the buttons stay, but only where the window is tall enough for that */
+@media (min-height: 520px) {
+  .sheet {
+    overflow-y: hidden;
+  }
+
+  .scroll {
+    min-height: 0;
+    overflow-y: auto;
+  }
+}
+
+.scroll h3 {
+  margin-bottom: 6px;
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: var(--text-secondary);
+}
+
+.scroll ul {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.item {
+  padding: 8px 11px;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.score {
+  font-size: 1.05rem;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+
+.score b {
+  color: var(--text);
+}
+
+.result {
+  min-width: 74px;
+  padding: 3px 8px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  text-align: center;
+  font-size: 0.76rem;
+  font-weight: 800;
+}
+
+.win {
+  background: var(--green-dim);
+  color: #5fe0b0;
+}
+
+.loss {
+  background: var(--rose-dim);
+  color: var(--rose);
+}
+
+/* What the login that just came back has to say */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  z-index: 830;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  padding: 11px 18px;
+  border-radius: var(--r-pill);
+  background: #2a2140;
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-float);
+  color: #fff;
+  font-size: 0.9rem;
+  font-weight: 700;
+}

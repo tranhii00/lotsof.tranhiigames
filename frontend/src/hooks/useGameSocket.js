@@ -604,6 +604,8 @@ export function useGameSocket() {
 
   const selectGame = useCallback((gameType) => socket.emit(EVENTS.SELECT_GAME, { gameType }), []);
   const tellSolo = useCallback((game) => socket.emit(EVENTS.SOLO_PLAY, { game }), []);
+  const linkAccount = useCallback((ticket) => socket.emit(EVENTS.LINK_ACCOUNT, { ticket }), []);
+  const signingIn = useCallback(() => socket.emit(EVENTS.SIGNING_IN), []);
   const cancelGameSelect = useCallback(() => socket.emit(EVENTS.CANCEL_GAME_SELECT), []);
   const updateSettings = useCallback(
     (gameType, settings) => socket.emit(EVENTS.UPDATE_SETTINGS, { gameType, settings }),
@@ -700,6 +702,8 @@ export function useGameSocket() {
       leaveRoom,
       selectGame,
       tellSolo,
+      linkAccount,
+      signingIn,
       cancelGameSelect,
       updateSettings,
       toggleReady,

@@ -14,16 +14,21 @@ describe('Remembered name and character', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('starts empty and gives back what was saved', () => {
-    expect(loadProfile()).toEqual({ name: '', avatar: AVATARS[0] });
+    expect(loadProfile()).toEqual({ name: '', avatar: AVATARS[0], at: 0 });
     const panda = AVATARS.find((a) => a.id === 'panda');
     saveProfile('Bé Na', panda);
-    expect(loadProfile()).toEqual({ name: 'Bé Na', avatar: panda });
+    const saved = loadProfile();
+    expect(saved).toMatchObject({ name: 'Bé Na', avatar: panda });
+    expect(saved.at).toBeGreaterThan(0);
+    rows.set('dtm_profile', JSON.stringify({ name: 'Bé Na', avatarId: 'panda', at: 5 }));
+    saveProfile('Bé Na', panda); // Entering a room without changing anything is not a newer name
+    expect(loadProfile().at).toBe(5);
   });
 
   it('survives broken data', () => {
     for (const bad of ['{oops', 'null', '7', '{"name":5,"avatarId":"ghost"}']) {
       rows.set('dtm_profile', bad);
-      expect(loadProfile()).toEqual({ name: '', avatar: AVATARS[0] });
+      expect(loadProfile()).toEqual({ name: '', avatar: AVATARS[0], at: 0 });
     }
     rows.set('dtm_profile', JSON.stringify({ name: 'x'.repeat(50), avatarId: 'cat' }));
     expect(loadProfile().name).toHaveLength(20);

@@ -46,6 +46,15 @@ export default function FrontDoor({ myName, myAvatar, inviteRoomId, pendingActio
     setAvatar(AVATARS[next]);
     e.currentTarget.children[next].focus();
   };
+  // My account may bring a newer name a moment later. Whatever was typed or picked meanwhile stays.
+  const given = useRef({ name, avatar: avatar.id });
+  useEffect(() => {
+    const old = given.current;
+    const next = { name: myName || '', avatar: sanitizeAvatar(myAvatar) };
+    given.current = { name: next.name, avatar: next.avatar.id };
+    setName((now) => (now === old.name ? next.name : now));
+    setAvatar((now) => (now.id === old.avatar ? next.avatar : now));
+  }, [myName, myAvatar]);
   const nameRef = useRef(null);
   const pick = useCallback((id) => setAvatar(AVATARS.find((a) => a.id === id)), []);
 

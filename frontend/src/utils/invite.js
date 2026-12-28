@@ -10,7 +10,7 @@ export function extractRoomCode(raw) {
   return str.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 6);
 }
 
-async function copyText(text) {
+export async function copyText(text) {
   try {
     await navigator.clipboard.writeText(text);
     return true;

@@ -4,6 +4,11 @@ import { createSoloLoader } from './utils/soloLoad';
 import { useGameSocket } from './hooks/useGameSocket';
 import { useSoloGame } from './hooks/useSoloGame';
 import { RoomContext } from './state/RoomContext';
+import { fetchTicket, startAccount, syncIfChanged, takeLoginNote, useAccount } from './utils/account';
+import { inApp } from './utils/inApp';
+import { loadProfile } from './utils/profile';
+import AccountButton from './components/AccountButton';
+import InAppCard from './components/InAppCard';
 import ConnectionBanner from './components/ConnectionBanner';
 import AudioControl from './components/AudioControl';
 import FrontDoor from './components/FrontDoor';
@@ -19,7 +24,10 @@ import RicochetTanksScreen from './components/RicochetTanksScreen';
 import Solo2048Screen from './components/Solo2048Screen';
 import CountdownOverlay from './components/CountdownOverlay';
 import Modal from './components/Modal';
+import accountStyles from './components/AccountSheet.module.css';
 import styles from './App.module.css';
+
+const loginNote = takeLoginNote(); // Once per page load
 
 // Three.js only downloads for people who actually open the 3D game
 const loadSumoArena = () => import('./components/SumoArenaScreen');
@@ -69,6 +77,8 @@ export default function App() {
     screen,
     myName,
     myAvatar,
+    setMyName,
+    setMyAvatar,
     inviteRoomId,
     resuming,
     roomId,
@@ -127,6 +137,53 @@ export default function App() {
     if (roomId && screen !== 'menu' && connStatus === 'connected' && !room.spectating && toldSolo !== solo.game) tellSolo(solo.game);
   }, [roomId, screen, connStatus, room.spectating, toldSolo, solo.game, tellSolo]);
 
+  // ── Account ────────────────────────────────────────────────────
+  const account = useAccount();
+  useEffect(() => {
+    startAccount();
+  }, []);
+  const [note, setNote] = useState(loginNote);
+  useEffect(() => {
+    if (!note) return undefined;
+    const timer = setTimeout(() => setNote(null), 6000);
+    return () => clearTimeout(timer);
+  }, [note]);
+
+  // The room learns which account I am, and that I signed out. Told again whenever it does not know.
+  const myAccount = account.status === 'in' ? account.user.pub : null;
+  const knownAccount = [...room.players, ...room.spectators].find((p) => p.id === room.me)?.acc || null;
+  const { linkAccount } = actions;
+  useEffect(() => {
+    if (!roomId || screen === 'menu' || connStatus !== 'connected' || account.status === 'off' || myAccount === knownAccount) return undefined;
+    if (!myAccount) {
+      linkAccount(null);
+      return undefined;
+    }
+    let here = true;
+    fetchTicket(roomId, room.me).then(
+      (ticket) => here && linkAccount(ticket),
+      () => {} // Offline: this match simply is not remembered
+    );
+    return () => {
+      here = false;
+    };
+  }, [roomId, screen, connStatus, account.status, myAccount, knownAccount, room.me, linkAccount]);
+
+  // New stars are saved as soon as I come out of a game
+  useEffect(() => {
+    syncIfChanged();
+  }, [solo.game]);
+
+  // The account knew a newer name or character than this device
+  useEffect(() => {
+    if (account.rev === 0 || screen !== 'menu') return;
+    const saved = loadProfile();
+    setMyName(saved.name);
+    setMyAvatar(saved.avatar);
+  }, [account.rev, screen, setMyName, setMyAvatar]);
+
+  const [insideApp, setInsideApp] = useState(inApp);
+
   // Fetch the game's bundle while players read the rules so round 1 starts instantly
   useEffect(() => {
     if (rulesGameType === GAME_TYPES.SUMO_ARENA) loadSumoArena().catch(() => {});
@@ -178,8 +235,16 @@ export default function App() {
 
       {screen === 'menu' && !playingSolo && (
         <div className={styles.floatingAudioSlot}>
+          <AccountButton />
           <AudioControl />
         </div>
+      )}
+
+      {insideApp && screen === 'menu' && !playingSolo && !resuming && <InAppCard app={insideApp} onStay={() => setInsideApp(null)} />}
+      {note && (
+        <p className={accountStyles.toast} role="status">
+          {note.text}
+        </p>
       )}
 
       {showCountdown && (

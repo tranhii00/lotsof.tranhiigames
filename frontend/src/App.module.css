@@ -11,6 +11,9 @@
   top: calc(max(14px, env(safe-area-inset-top)) + var(--banner-h, 0px));
   right: max(16px, env(safe-area-inset-right));
   z-index: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .loading3d {
@@ -31,6 +34,7 @@
 /* Sideways the front door stands on the right, and on a phone it needs the whole height */
 @media (min-width: 540px) and (min-aspect-ratio: 1 / 1) {
   .floatingAudioSlot {
+    flex-direction: row-reverse; /* The sound buttons stay in the corner */
     right: auto;
     left: max(12px, env(safe-area-inset-left));
     /* The panel opens towards the middle of the screen */

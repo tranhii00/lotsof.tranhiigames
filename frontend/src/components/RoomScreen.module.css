@@ -133,6 +133,11 @@
   justify-content: center;
 }
 
+.known {
+  margin-left: 5px;
+  color: #5fe0b0;
+}
+
 .seatStatus span + span::before {
   content: '•';
   margin: 0 5px;

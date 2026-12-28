@@ -25,6 +25,8 @@ import {
   validateJoinRoom,
   validateVoiceSignal,
 } from './validators.js';
+import { readTicket } from './account/crypto.js';
+import { judge, noteAccounts, openLog, saveMatch } from './account/matches.js';
 import { forfeitCaro, handleCaroAlarm, handleCaroEvent, initCaro } from './games/caro.js';
 import {
   buildOthelloSnapshot,
@@ -135,6 +137,8 @@ const REFRESH_PICKS = {
 };
 
 const CHOICE_LATE_MS = 400; // A tap in the last moment may still be on its way
+const SIGN_IN_LEAVE_MS = 60_000; // After saying "I go and sign in", the page is gone within this time
+const MATCH_TRIES = 9; // 30 s, 2 min, 8 min... about a day in all, enough to get past a used-up daily quota
 
 function vnTime() {
   return new Date().toLocaleTimeString('vi-VN', {
@@ -178,6 +182,7 @@ export class GameRoom extends DurableObject {
     this.archerRuntime = null;
     this.tunnelRuntime = null;
     this.tankTickInterval = null;
+    this.matchesDue = false;
     ctx.blockConcurrencyWhile(async () => {
       this.ctx.storage.sql.exec(`
         CREATE TABLE IF NOT EXISTS state (
@@ -291,12 +296,67 @@ export class GameRoom extends DurableObject {
   async cleanupRoom() {
     this.stopRuntimes();
     this.saveRoom(null);
-    await this.saveTimers([]);
+    await this.keepOnlyMatchTimer();
+  }
+
+  // ── Match history ──────────────────────────────────────────────
+  // A finished match first goes into this room's own storage and from there to the accounts database, so a hiccup of that
+  // database loses nothing. The room itself may close meanwhile.
+  loadOutbox() {
+    const rows = this.ctx.storage.sql.exec("SELECT value FROM state WHERE key = 'outbox'").toArray();
+    return rows.length > 0 ? JSON.parse(rows[0].value) : [];
+  }
+
+  saveOutbox(matches) {
+    if (matches.length === 0) this.ctx.storage.sql.exec("DELETE FROM state WHERE key = 'outbox'");
+    else this.ctx.storage.sql.exec("INSERT OR REPLACE INTO state (key, value) VALUES ('outbox', ?)", JSON.stringify(matches));
+  }
+
+  async keepOnlyMatchTimer() {
+    await this.saveTimers(this.loadTimers().filter((t) => t.name === 'matches'));
+  }
+
+  /** Somebody gave up or went away while the match was on. */
+  noteQuit(room, id, reason) {
+    if (!room.matchLog || room.status !== 'playing' || !room.players[id]) return;
+    noteAccounts(room.matchLog, room.accounts);
+    room.matchLog.quit[id] ||= reason;
+  }
+
+  async finishMatch(room) {
+    const log = room.matchLog;
+    if (!log) return;
+    room.matchLog = null;
+    this.saveRoom(room);
+    noteAccounts(log, room.accounts);
+    const match = judge(log);
+    if (!match) return;
+    this.saveOutbox([...this.loadOutbox(), { match, tries: 0 }]);
+    await this.scheduleNamedTimer('matches', 50);
+  }
+
+  async sendMatches() {
+    const left = [];
+    for (const item of this.loadOutbox()) {
+      let answer = 'later';
+      try {
+        answer = await saveMatch(this.env, item.match);
+      } catch (err) {
+        console.error('match not saved yet:', err?.message);
+      }
+      if (answer === 'later' && item.tries + 1 < MATCH_TRIES) left.push({ ...item, tries: item.tries + 1 });
+      // Read again: another match may have ended while this one was on its way
+      this.saveOutbox([...left, ...this.loadOutbox().filter((o) => o.match.id !== item.match.id && !left.some((l) => l.match.id === o.match.id))]);
+    }
+    if (left.length === 0 || this.loadTimers().some((t) => t.name === 'matches')) return;
+    const tries = Math.min(...left.map((l) => l.tries));
+    await this.scheduleNamedTimer('matches', Math.min(6 * 3_600_000, 30_000 * 4 ** (tries - 1)));
   }
 
   recordWin(room, winnerId) {
     if (winnerId && room.players[winnerId]) {
       room.players[winnerId].score = (room.players[winnerId].score || 0) + 1;
+      room.matchLog?.winners.push(winnerId);
     }
   }
 
@@ -582,6 +642,7 @@ export class GameRoom extends DurableObject {
   // ── Game Dispatch Helpers ──────────────────────────────────────
   async initializeSelectedGame(room) {
     room.status = 'playing';
+    room.matchLog = this.env?.DB ? openLog(room, this.seatIds(room)) : null;
     this.saveRoom(room);
 
     if (room.selectedGame === GAME_TYPES.CARO) {
@@ -698,6 +759,7 @@ export class GameRoom extends DurableObject {
     await this.clearNamedTimer('choice');
     room.selectedGame = null;
     room.gameState = null;
+    room.matchLog = null;
     room.readyStatus = {};
     room.choice = null;
     this.seatSpectators(room, MAX_PLAYERS);
@@ -729,6 +791,7 @@ export class GameRoom extends DurableObject {
     const ms = resultDelayMs(room.selectedGame, room.gameState?.lastReason) + RESULT_CHOICE_MS;
     room.choice = { endsAt: Date.now() + ms, votes: {} };
     this.saveRoom(room);
+    await this.finishMatch(room);
     this.broadcast(EVENTS.CHOICE_UPDATE, this.choicePayload(room));
     await this.scheduleNamedTimer('choice', ms + CHOICE_LATE_MS, { type: 'choice' });
   }
@@ -790,6 +853,7 @@ export class GameRoom extends DurableObject {
       slotIndex: this.nextSlotIndex(room),
       score: room.pastScores?.[id] || 0,
       avatar,
+      acc: room.accounts?.[id]?.p, // The public code of the account, if any
     };
     if (room.readyStatus) room.readyStatus[id] = false;
   }
@@ -829,6 +893,8 @@ export class GameRoom extends DurableObject {
     if (room.disconnectedPlayers) delete room.disconnectedPlayers[id];
     if (room.choice) delete room.choice.votes[id];
     if (room.voice) delete room.voice[id];
+    if (room.accounts) delete room.accounts[id];
+    if (room.signingIn) delete room.signingIn[id];
     await this.clearNamedTimer(`reconnect:${id}`);
 
     if (player?.role === 'host') {
@@ -877,6 +943,7 @@ export class GameRoom extends DurableObject {
     const wasPlayer = Boolean(room.players?.[leavingId]);
     const leaver = room.players?.[leavingId] || room.spectators?.[leavingId];
     if (!leaver) return;
+    this.noteQuit(room, leavingId, reason);
     await this.forgetMember(room, leavingId, reason);
 
     const leaveMsg =
@@ -898,6 +965,11 @@ export class GameRoom extends DurableObject {
     }
 
     if (playerCount < 2) {
+      // Whoever stays has won, though no game engine gets to say so
+      if (room.status === 'playing' && room.matchLog) {
+        room.matchLog.winners = Object.keys(room.players);
+        await this.finishMatch(room);
+      }
       await this.backToLobby(room, leaveMsg);
       return;
     }
@@ -955,6 +1027,9 @@ export class GameRoom extends DurableObject {
   async alarm() {
     await this.runDueTimers();
     await this.openChoice();
+    if (!this.matchesDue) return;
+    this.matchesDue = false;
+    await this.sendMatches(); // Last: it waits for another server
   }
 
   async runDueTimers() {
@@ -963,11 +1038,13 @@ export class GameRoom extends DurableObject {
     const due = allTimers.filter((t) => t.runAt <= now + 35);
     const remaining = allTimers.filter((t) => t.runAt > now + 35);
     await this.saveTimers(remaining);
+    if (due.some((t) => t.name === 'matches')) this.matchesDue = true; // See alarm()
 
     for (const timer of due) {
       const room = this.loadRoom();
+      if (timer.name === 'matches') continue;
       if (!room) {
-        await this.saveTimers([]);
+        await this.keepOnlyMatchTimer();
         return;
       }
 
@@ -1229,6 +1306,7 @@ export class GameRoom extends DurableObject {
 
       const wasDisconnected = Boolean(room.disconnectedPlayers?.[clientId]);
       if (room.disconnectedPlayers) delete room.disconnectedPlayers[clientId];
+      if (room.signingIn) delete room.signingIn[clientId];
       await this.clearNamedTimer(`reconnect:${clientId}`);
       this.saveRoom(room);
       // The match a spectator was watching may have ended while they were away
@@ -1280,6 +1358,29 @@ export class GameRoom extends DurableObject {
     if (event === EVENTS.LEAVE_ROOM || event === EVENTS.CANCEL_ROOM) {
       await this.removeMember(room, clientId, 'left');
       ws.close(1000, 'left_room');
+      return;
+    }
+
+    // ── ACCOUNT: who this is, proved by a ticket from the page's own address ──
+    if (event === EVENTS.LINK_ACCOUNT) {
+      const account = payload.ticket ? await readTicket(this.env, payload.ticket, { room: room.id, client: clientId }) : null;
+      if (payload.ticket && !account) return;
+      const now = this.loadRoom(); // Checking took a moment, and the person may have left
+      const person = now?.players?.[clientId] || now?.spectators?.[clientId];
+      if (!person || person.acc === account?.p) return;
+      now.accounts = { ...now.accounts, [clientId]: account };
+      if (account) person.acc = account.p;
+      else {
+        delete now.accounts[clientId];
+        delete person.acc;
+      }
+      this.publishMembers(now);
+      return;
+    }
+    if (event === EVENTS.SIGNING_IN) {
+      if (!['waiting', 'lobby', 'rules_ready'].includes(room.status)) return;
+      room.signingIn = { ...room.signingIn, [clientId]: Date.now() + SIGN_IN_LEAVE_MS };
+      this.saveRoom(room);
       return;
     }
 
@@ -1465,6 +1566,7 @@ export class GameRoom extends DurableObject {
     // ── FORFEIT GAME (Concede without destroying room) ─────────
     if (event === EVENTS.FORFEIT_GAME) {
       if (room.status !== 'playing') return;
+      this.noteQuit(room, clientId, 'forfeit');
       if (room.selectedGame === GAME_TYPES.RICOCHET_TANKS) {
         await forfeitRicochetTanks(this, room, clientId);
         return;
@@ -1584,7 +1686,8 @@ export class GameRoom extends DurableObject {
 
     // Start a grace period instead of instantly destroying the room!
     const alone = Object.keys(room.players).length < 2;
-    const graceMs = alone ? WAITING_GRACE_MS : RECONNECT_GRACE_MS;
+    const signingIn = room.signingIn?.[clientId] > Date.now(); // Choosing an account on Google's page takes a while
+    const graceMs = alone || signingIn ? WAITING_GRACE_MS : RECONNECT_GRACE_MS;
     room.disconnectedPlayers = { ...(room.disconnectedPlayers || {}), [clientId]: Date.now() + graceMs };
     if (room.voice?.[clientId]) {
       delete room.voice[clientId];

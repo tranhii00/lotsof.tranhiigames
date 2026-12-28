@@ -1,4 +1,5 @@
 import { GameRoom } from './GameRoom.js';
+import { handleAccount } from './account/index.js';
 
 export { GameRoom };
 
@@ -43,6 +44,9 @@ function jsonWithCors(request, data, init = {}) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    // Before the open CORS answers below: accounts are only for the page's own address
+    if (url.pathname.startsWith('/api/account/')) return handleAccount(request, env);
 
     if (request.method === 'OPTIONS' && url.pathname.startsWith('/api/')) {
       return new Response(null, { status: 204, headers: getCorsHeaders(request) });

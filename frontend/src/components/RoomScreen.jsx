@@ -1,13 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { GAME_CATEGORIES, GAME_META, GAME_TYPES, MAX_PLAYERS, PLAYER_COLORS, SOLO_GAMES, soloGame } from '../constants';
 import { LEVELS } from '../../shared/iceLevels.js';
 import { POOL_MODE_INFO } from '../../shared/poolRules.js';
 import { useRoom } from '../state/RoomContext';
+import { fetchVersus, useAccount } from '../utils/account';
 import { FOES as ANIMALS, LESSONS, loadScore } from '../utils/jungleSolo';
 import { loadArcher } from '../utils/archerStore';
 import { loadBest } from '../utils/store2048';
 import { TRACKS, loadLantern } from '../utils/tunnelStore';
 import { FOES, loadWalls } from '../utils/wallStore';
+import AccountButton from './AccountButton';
 import Critter from './Critter';
 import GameShell from './GameShell';
 import InviteBar from './InviteBar';
@@ -106,7 +108,30 @@ function GameCard({ cover, accent, title, text, chip, people, locked, readOnly, 
   );
 }
 
-function Seat({ index, player, isMe, away, showScore, onInvite, onManage }) {
+/** Me against each of the others who has an account too: { [their code]: { wins, losses, draws } } */
+function useVersus(players, me) {
+  const { status } = useAccount();
+  const [versus, setVersus] = useState({});
+  const others = players
+    .filter((p) => p.id !== me && p.acc)
+    .map((p) => p.acc)
+    .sort()
+    .join(',');
+  useEffect(() => {
+    if (status !== 'in' || !others) return undefined;
+    let here = true;
+    fetchVersus(others.split(',')).then(
+      (found) => here && setVersus(found),
+      () => {}
+    );
+    return () => {
+      here = false;
+    };
+  }, [status, others]);
+  return status === 'in' ? versus : {};
+}
+
+function Seat({ index, player, isMe, away, showScore, versus, onInvite, onManage }) {
   const color = PLAYER_COLORS[index];
   if (!player) {
     return (
@@ -124,7 +149,7 @@ function Seat({ index, player, isMe, away, showScore, onInvite, onManage }) {
     ? ['Mất mạng, đang chờ']
     : player.solo && !isMe
       ? [`Đang chơi ${soloGame(player.solo)?.title ?? 'một mình'}`]
-      : [player.role === 'host' ? '👑 Chủ phòng' : isMe ? 'Bạn' : '', showScore ? `${player.score || 0} trận thắng` : ''].filter(Boolean);
+      : [player.role === 'host' ? '👑 Chủ phòng' : isMe ? 'Bạn' : '', showScore ? `${player.score || 0} trận thắng` : '', versus ? `Bạn ${versus.wins} – ${versus.losses}` : ''].filter(Boolean);
   return (
     <li className={`${styles.seat} ${away ? styles.away : ''}`} style={{ '--seat': color }}>
       <span className={styles.figure}>
@@ -142,6 +167,11 @@ function Seat({ index, player, isMe, away, showScore, onInvite, onManage }) {
       <span className={styles.seatName}>
         {player.name}
         {isMe ? ' (bạn)' : ''}
+        {player.acc && (
+          <span className={styles.known} title="Đã đăng nhập" role="img" aria-label="đã đăng nhập">
+            ✓
+          </span>
+        )}
       </span>
       <span className={styles.seatStatus}>
         {status.map((part) => (
@@ -156,7 +186,10 @@ function Seat({ index, player, isMe, away, showScore, onInvite, onManage }) {
 export default function RoomScreen({ roomId, playersList = [], mePlayer, oppPlayer, socketId, settings, notice, connecting, chatMsgs, soloProblem, onSelectGame, onPlaySolo, onRetry, onChat, onLeave }) {
   const { me, isHost, spectators, awayIds, locked } = useRoom();
   const [showMembers, setShowMembers] = useState(false);
-  const [progress] = useState(soloInfo);
+  const { rev } = useAccount(); // Goes up when the account brought progress from another device
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const progress = useMemo(soloInfo, [rev]);
+  const versus = useVersus(playersList, me);
   const [asked, setAsked] = useState(null); // The game a guest touched
   useEffect(() => {
     if (!asked) return undefined;
@@ -196,7 +229,7 @@ export default function RoomScreen({ roomId, playersList = [], mePlayer, oppPlay
         <section className={styles.stage} aria-label="Người trong phòng">
           <ol className={styles.seats}>
             {seats.map((p, i) => (
-              <Seat key={p?.id || i} index={i} player={p} isMe={p?.id === me} away={awayIds.includes(p?.id)} showScore={!alone} onInvite={roomId ? toInvite : null} onManage={isHost && p && p.id !== me ? () => setShowMembers(true) : null} />
+              <Seat key={p?.id || i} index={i} player={p} isMe={p?.id === me} away={awayIds.includes(p?.id)} showScore={!alone} versus={p?.id === me ? null : versus[p?.acc]} onInvite={roomId ? toInvite : null} onManage={isHost && p && p.id !== me ? () => setShowMembers(true) : null} />
             ))}
           </ol>
           {notice && (
@@ -217,6 +250,7 @@ export default function RoomScreen({ roomId, playersList = [], mePlayer, oppPlay
           {roomId && (
             <div className={styles.tools}>
               {(!alone || spectators.length > 0) && <VoiceBar />}
+              <AccountButton className={styles.members} />
               <button type="button" className={styles.members} onClick={() => setShowMembers(true)}>
                 {locked ? '🔒 ' : ''}
                 {isHost ? '👑 Quản lý phòng' : 'Xem thành viên'}
