@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { PLAYER_COLORS, sanitizeAvatar } from '../constants';
 import { RESULT_CHOICE_MS } from '../../shared/protocol.js';
 import { useRoom } from '../state/RoomContext';
+import Dialog from './Dialog';
 import styles from './Modal.module.css';
 
 const VOTE = {
@@ -116,7 +117,7 @@ export default function Modal({
   const ranked = [...playersList].sort((a, b) => (b.score || 0) - (a.score || 0));
 
   return (
-    <div className={styles.backdrop} role="dialog" aria-modal="true" aria-labelledby="result-modal-title">
+    <Dialog className={styles.backdrop} aria-labelledby="result-modal-title">
       <div className={`${styles.card} ${styles[`type_${type}`]}`}>
         <div className={styles.accentStripe} aria-hidden="true" />
         <h2 id="result-modal-title" className={styles.title}>
@@ -190,6 +191,6 @@ export default function Modal({
           )}
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 }

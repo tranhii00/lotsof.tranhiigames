@@ -7,7 +7,7 @@ export default function ArcherBlessings({ offer, wave, waiting = false, onPick }
   return (
     <div className={styles.overlay} data-ui role="group" aria-label="Chọn một món quà">
       <p className={styles.overlayTitle}>Xong đợt {wave}!</p>
-      <p className={styles.overlayText}>{offer.picked && waiting ? 'Chờ đồng đội chọn quà...' : 'Chọn một món mang theo'}</p>
+      <p className={styles.overlayText}>{offer.picked && waiting ? 'Chờ đồng đội chọn quà...' : offer.options.length ? 'Chọn một món mang theo' : 'Bạn đã có đủ mọi món rồi'}</p>
       <div className={styles.blessings}>
         {offer.options.map((id) => (
           <button key={id} type="button" className={`${styles.blessing} ${offer.picked === id ? styles.chosen : ''}`} disabled={Boolean(offer.picked)} onClick={() => onPick(id)}>

@@ -226,6 +226,7 @@ export async function handleTunnelEvent(ctx, room, clientId, event, payload) {
   if (!seat || room.gameState.quit[clientId] || rt.standing) return true;
   const v = validateTunnelInput(payload);
   if (!v.ok || v.n > tickNow(rt) + 240) return true;
+  if (v.race !== null && v.race !== rt.race.options.seed) return true; // Still on its way when the last race ended
   let tick = seat.queue.length ? seat.queue[seat.queue.length - 1][0] : 0;
   for (const [t, keys] of v.keys) {
     tick = Math.max(tick, t);

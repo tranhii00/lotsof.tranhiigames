@@ -8,12 +8,14 @@ const MAX_CHARS = 42;
 /** The newest thing each player said: { [playerId]: { text, key } }. Disappears after a few seconds. */
 export function useTableTalk(chatMsgs) {
   const [talk, setTalk] = useState({});
-  const seen = useRef(chatMsgs.length);
+  const seen = useRef(chatMsgs.at(-1)?.seq ?? 0);
   const timers = useRef(new Map());
 
   useEffect(() => {
-    const fresh = chatMsgs.slice(Math.min(seen.current, chatMsgs.length)).filter((m) => !m.system && m.senderId);
-    seen.current = chatMsgs.length;
+    const last = chatMsgs.at(-1)?.seq ?? 0;
+    if (last < seen.current) seen.current = 0; // Another room, counted anew
+    const fresh = chatMsgs.filter((m) => m.seq > seen.current && !m.system && m.senderId);
+    seen.current = last;
     for (const m of fresh) {
       const text = String(m.message ?? m.text ?? '');
       const key = Math.random();

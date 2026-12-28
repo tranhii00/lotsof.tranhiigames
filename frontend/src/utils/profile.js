@@ -15,6 +15,9 @@ export function loadProfile() {
   }
 }
 
+/** Nobody has to type a name: without one I am called like my character. */
+export const displayName = (name, avatar) => String(name || '').trim().slice(0, 20) || sanitizeAvatar(avatar).name;
+
 export function saveProfile(name, avatar) {
   try {
     localStorage.setItem(KEY, JSON.stringify({ name, avatarId: avatar.id }));

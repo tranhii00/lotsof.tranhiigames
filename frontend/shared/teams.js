@@ -5,7 +5,7 @@ export const TEAMS = ['A', 'B'];
 const TEAM_SIZE = 2;
 
 /** Games with a setting 'ffa' | '2v2'. */
-export const TEAM_MODE_GAMES = [GAME_TYPES.RICOCHET_TANKS, GAME_TYPES.UNO, GAME_TYPES.LUDO, GAME_TYPES.PUPPET_ARCHERS];
+export const TEAM_MODE_GAMES = [GAME_TYPES.RICOCHET_TANKS, GAME_TYPES.UNO, GAME_TYPES.LUDO, GAME_TYPES.PUPPET_ARCHERS, GAME_TYPES.WALL_CHESS];
 
 /** Do the players of this match choose sides? */
 export function usesTeams(gameType, settings, playerCount) {

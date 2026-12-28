@@ -7,8 +7,8 @@ import { buildResultModal, createInitialState, gameReducer } from '../state/game
 import { LOCAL_ID, LocalIceGame } from '../utils/localIce';
 import { sfx } from '../utils/sfx';
 import { isUiFocused } from '../utils/uiFocus';
-import AudioControl from './AudioControl';
 import IceCreamScreen from './IceCreamScreen';
+import SoloBar from './SoloBar';
 import styles from './SoloIceScreen.module.css';
 
 const KEY = 'kem_bang_level';
@@ -49,23 +49,26 @@ export default function SoloIceScreen({ myName, myAvatar, onExit }) {
   const [reached, setReached] = useState(loadReached);
   const avatar = useMemo(() => sanitizeAvatar(myAvatar), [myAvatar]);
   const gameRef = useRef(null);
+  const [paused, setPaused] = useState(false);
+  const pausedRef = useRef(false);
+  pausedRef.current = paused;
+  const cardTimer = useRef(0);
   if (!gameRef.current) {
     gameRef.current = new LocalIceGame({
       name: myName || 'Bạn',
       avatar,
-      isPaused: () => document.hidden || isUiFocused(),
+      isPaused: () => document.hidden || isUiFocused() || pausedRef.current,
     });
   }
   const game = gameRef.current;
   const cardAt = useRef(0);
 
   useEffect(() => {
-    let timer = 0;
     const reach = (stage) => {
       setReached((now) => Math.max(now, Math.min(LEVELS.length, stage + 1)));
     };
     const onStage = (payload) => {
-      clearTimeout(timer);
+      clearTimeout(cardTimer.current);
       dispatch({ type: 'ICE_STAGE', payload });
       if (payload.mode === 'coop') reach(payload.stage);
     };
@@ -75,7 +78,7 @@ export default function SoloIceScreen({ myName, myAvatar, onExit }) {
       const mine = payload.winnerTeam ? payload.teamMap?.[LOCAL_ID] === payload.winnerTeam : payload.stats.won === true;
       if (mine) sfx.playWin();
       else if (payload.winnerTeam || payload.stats.won === false) sfx.playLose();
-      timer = setTimeout(() => {
+      cardTimer.current = setTimeout(() => {
         cardAt.current = performance.now();
         setResult(payload);
       }, CARD_DELAY_MS);
@@ -84,7 +87,7 @@ export default function SoloIceScreen({ myName, myAvatar, onExit }) {
     game.on(EVENTS.ICE_STAGE_END, onStageEnd);
     game.on(EVENTS.ICE_GAME_OVER, onOver);
     return () => {
-      clearTimeout(timer);
+      clearTimeout(cardTimer.current);
       game.off(EVENTS.ICE_STAGE_STARTED, onStage);
       game.off(EVENTS.ICE_STAGE_END, onStageEnd);
       game.off(EVENTS.ICE_GAME_OVER, onOver);
@@ -92,10 +95,14 @@ export default function SoloIceScreen({ myName, myAvatar, onExit }) {
     };
   }, [game]);
 
-  useEffect(() => saveReached(reached), [reached]);
+  useEffect(() => {
+    saveReached(reached);
+  }, [reached]);
 
   const start = useCallback(
     (settings) => {
+      clearTimeout(cardTimer.current);
+      setPaused(false);
       setResult(null);
       setPlaying(settings);
       game.start(settings);
@@ -110,7 +117,9 @@ export default function SoloIceScreen({ myName, myAvatar, onExit }) {
   }, [playing, result, start]);
 
   const toMenu = useCallback(() => {
+    clearTimeout(cardTimer.current); // Left right after losing: no result may pop up over the menu
     game.stop();
+    setPaused(false);
     setResult(null);
     setPlaying(null);
   }, [game]);
@@ -124,6 +133,17 @@ export default function SoloIceScreen({ myName, myAvatar, onExit }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [again, result]);
+
+  const mayPause = Boolean(playing) && !result;
+  useEffect(() => {
+    if (!mayPause) return undefined;
+    const onKey = (e) => {
+      if (e.repeat || isUiFocused() || !(e.code === 'KeyP' || e.key === 'Escape')) return;
+      setPaused((v) => !v);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mayPause]);
 
   const paintMe = useCallback(
     (canvas) => {
@@ -139,12 +159,7 @@ export default function SoloIceScreen({ myName, myAvatar, onExit }) {
   if (!playing) {
     return (
       <div className={styles.screen}>
-        <header className={styles.header}>
-          <button type="button" className={styles.quiet} onClick={onExit}>
-            ← Trang chủ
-          </button>
-          <AudioControl compact />
-        </header>
+        <SoloBar onExit={onExit} />
         <main className={styles.menu}>
           <div className={styles.hero}>
             <canvas ref={paintMe} width={150} height={170} className={styles.me} aria-hidden="true" />
@@ -181,7 +196,6 @@ export default function SoloIceScreen({ myName, myAvatar, onExit }) {
               Chơi với máy
             </button>
           </section>
-          <p className={styles.note}>Muốn chơi với bạn bè thì tạo phòng rồi chọn Kem Băng.</p>
         </main>
       </div>
     );
@@ -194,10 +208,24 @@ export default function SoloIceScreen({ myName, myAvatar, onExit }) {
       socketId={LOCAL_ID}
       link={game}
       solo
+      onPause={() => setPaused(true)}
       onSendInput={(d, d2, seq) => game.send(EVENTS.ICE_INPUT, { d, d2, seq })}
       onUseIce={(use) => game.send(EVENTS.ICE_USE, use)}
       onLeave={toMenu}
     >
+      {paused && !modal && (
+        <div className={styles.result} role="status">
+          <strong>Tạm dừng</strong>
+          <div className={styles.resultButtons}>
+            <button type="button" className={styles.primary} onClick={() => setPaused(false)}>
+              Chơi tiếp
+            </button>
+            <button type="button" className={styles.quiet} onClick={toMenu}>
+              Chọn kiểu khác
+            </button>
+          </div>
+        </div>
+      )}
       {modal && (
         <div className={styles.result} role="status" data-type={modal.type}>
           <strong>{modal.title}</strong>

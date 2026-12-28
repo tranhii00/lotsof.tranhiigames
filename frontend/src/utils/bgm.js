@@ -1,15 +1,17 @@
 import { loadVolume } from './volume';
 
-export const BGM_TRACKS = [
-  {
-    title: 'Where We Started',
-    artist: 'Lost Sky ft. Jex',
-    url: '/bgm.mp3',
-  },
-];
+// Both pieces are composed by scripts/make-music.mjs. The files hold half a second more on each side of the loop,
+// because an mp3 never starts or ends exactly where it was cut.
+const LOOP = { url: '/nhac-nen.mp3', from: 0.5, seconds: 96 };
+const FILM = { url: '/nhac-intro.mp3' };
+/** Seconds into the opening film: the title lands and the loop takes over (ARENA + LANDED in introScene.js). */
+export const FILM_LANDS = 6.47;
+
+/** False until the first touch: browsers keep a page silent before it, and complain when it tries. */
+const mayPlay = () => typeof window !== 'undefined' && navigator.userActivation?.hasBeenActive !== false;
 
 /** Did the person leave the music on? */
-function localWants() {
+function isWanted() {
   try {
     return localStorage.getItem('bgmMuted') !== '1';
   } catch {
@@ -17,65 +19,181 @@ function localWants() {
   }
 }
 
-class BGMController {
+/** The music of the page: one loop for all the games, and its own opening for the film. */
+export class Music {
   constructor() {
-    this.audio = new Audio();
-    this.audio.loop = true;
-    this.audio.volume = loadVolume('bgmVolume', 30) / 100;
-    this.trackIndex = 0;
+    this.volume = loadVolume('bgmVolume', 30) / 100;
+    this.on = false; // The person wants music
+    this.mode = 'loop'; // 'loop' | 'wait' (the film is about to start) | 'film'
+    this.ctx = null;
+    this.out = null;
+    this.playing = {}; // { loop, film }: what sounds or is about to
+    this.files = {};
     this.guest = null;
+    this.turn = 0; // Counts up whenever what should be playing changes, so a slow download cannot barge in
   }
 
-  /** A game brings its own music ({ title, artist, play, pause, setVolume }); null when it closes. */
+  /** A game brings its own music ({ play, pause, setVolume }); null when it closes. */
   visit(guest) {
     clearTimeout(this.leaving);
-    // Between two screens of the same game the guest leaves for a moment; that must not start the usual track (9 MB)
-    if (!guest) this.leaving = setTimeout(() => this._seat(null), 0);
-    else this._seat(guest);
+    // Between two screens of the same game the guest leaves for a moment: not worth a bar of the usual loop
+    if (guest) this._seat(guest);
+    else this.leaving = setTimeout(() => this._seat(null), 0);
   }
 
   _seat(guest) {
     if (guest === this.guest) return;
-    const wanted = localWants();
-    (this.guest || this.audio).pause();
+    if (this.guest) this.guest.pause();
+    else this.ctx?.suspend().catch(() => {});
     this.guest = guest;
-    guest?.setVolume(this.audio.volume);
-    if (wanted) this.play();
+    guest?.setVolume(this.volume);
+    if (isWanted()) this.play();
   }
 
   setVolume(vol) {
-    this.audio.volume = Math.max(0, Math.min(1, vol));
-    this.guest?.setVolume(this.audio.volume);
+    this.volume = Math.max(0, Math.min(1, vol));
+    this.guest?.setVolume(this.volume);
+    if (this.out) this.out.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.03);
     try {
-      localStorage.setItem('bgmVolume', Math.round(this.audio.volume * 100).toString());
+      localStorage.setItem('bgmVolume', Math.round(this.volume * 100).toString());
     } catch {
       // ignore
     }
   }
 
-  loadTrack(index) {
-    if (index < 0 || index >= BGM_TRACKS.length) return;
-    this.trackIndex = index;
-    const wasPlaying = !this.audio.paused;
-    this.audio.src = BGM_TRACKS[index].url;
-    if (wasPlaying) this.audio.play().catch(() => {});
-  }
-
-  /** Fetches the music (9 MB) on the first call only, and carries on where it was after that. */
+  /** Safe to call on every touch: carries on where it was. */
   play() {
-    if (this.guest) return this.guest.play();
-    if (!this.audio.src) this.loadTrack(this.trackIndex);
-    return this.audio.play().catch(() => {});
+    this.on = true;
+    if (this.guest) {
+      this.guest.play();
+      return;
+    }
+    if (!mayPlay()) {
+      this._bytes(this.mode === 'loop' ? LOOP : FILM).catch(() => {}); // Ready by the time of the first touch
+      return;
+    }
+    if (!this._wake()) return;
+    if (this.mode === 'loop' && !this.playing.loop) this._startLoop(this.ctx.currentTime);
   }
 
   pause() {
+    this.on = false;
     this.guest?.pause();
-    this.audio.pause();
+    this.ctx?.suspend().catch(() => {});
   }
 
-  isPlaying() {
-    return !this.audio.paused;
+  /** The door shows "touch to begin": quiet until then. */
+  waitForFilm() {
+    this.mode = 'wait';
+    this._stop();
+    if (this.on) this._bytes(FILM).catch(() => {});
+  }
+
+  startFilm() {
+    this._stop();
+    this.mode = 'film';
+    if (!this.on || !this._wake()) return;
+    const begin = this.ctx.currentTime;
+    this.landsAt = begin + FILM_LANDS;
+    const turn = this.turn;
+    this._sound(FILM)
+      .then((buffer) => {
+        const late = this.ctx.currentTime - begin;
+        if (turn === this.turn && late < FILM_LANDS) this.playing.film = this._source(buffer, 0, late);
+      })
+      .catch(() => {});
+    this._startLoop(this.landsAt);
+  }
+
+  /** Seen to the end or skipped: either way the loop goes on from here. */
+  endFilm() {
+    const { mode } = this;
+    this.mode = 'loop';
+    if (mode !== 'film' || !this.on || !this.ctx) return;
+    if (this.ctx.currentTime < this.landsAt) {
+      this._stop(0.3);
+      this._startLoop(this.ctx.currentTime + 0.12);
+    }
+  }
+
+  _wake() {
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return false;
+      try {
+        this.ctx = new AudioCtx({ sampleRate: 24000 }); // Half the memory, no loss for this music
+      } catch {
+        this.ctx = new AudioCtx();
+      }
+      this.out = this.ctx.createGain();
+      this.out.gain.value = this.volume;
+      this.out.connect(this.ctx.destination);
+    }
+    if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+    return true;
+  }
+
+  _bytes(track) {
+    const file = (this.files[track.url] ||= {});
+    file.bytes ||= fetch(track.url)
+      .then((res) => {
+        if (!res.ok) throw new Error(`${track.url}: ${res.status}`);
+        return res.arrayBuffer();
+      })
+      .catch((e) => {
+        file.bytes = null; // No network now: the next touch tries again
+        throw e;
+      });
+    return file.bytes;
+  }
+
+  _sound(track) {
+    const file = (this.files[track.url] ||= {});
+    file.sound ||= this._bytes(track)
+      .then((bytes) => this.ctx.decodeAudioData(bytes))
+      .catch((e) => {
+        file.sound = null;
+        file.bytes = null;
+        throw e;
+      });
+    return file.sound;
+  }
+
+  _source(buffer, when, offset, loop) {
+    const source = this.ctx.createBufferSource();
+    const gain = this.ctx.createGain();
+    source.buffer = buffer;
+    if (loop) Object.assign(source, { loop: true, loopStart: loop.from, loopEnd: loop.from + loop.seconds });
+    source.connect(gain);
+    gain.connect(this.out);
+    source.start(when, offset);
+    return { source, gain };
+  }
+
+  /** at: when its first beat belongs. Arriving late it comes in at the right bar. */
+  _startLoop(at) {
+    const turn = this.turn;
+    this.playing.loop = {}; // On its way
+    this._sound(LOOP)
+      .then((buffer) => {
+        if (turn !== this.turn) return;
+        const when = Math.max(this.ctx.currentTime, at);
+        this.playing.loop = this._source(buffer, when, LOOP.from + ((when - at) % LOOP.seconds), LOOP);
+      })
+      .catch(() => {
+        if (turn === this.turn) this.playing.loop = null;
+      });
+  }
+
+  _stop(fade = 0.05) {
+    this.turn += 1;
+    for (const p of Object.values(this.playing)) {
+      if (!p?.source) continue;
+      p.gain.gain.setTargetAtTime(0, this.ctx.currentTime, fade / 3);
+      p.source.stop(this.ctx.currentTime + fade + 0.1);
+    }
+    this.playing = {};
   }
 }
 
-export const bgm = new BGMController();
+export const bgm = new Music();

@@ -1,13 +1,14 @@
 import { useCallback, useEffect } from 'react';
-import { DEFAULT_SETTINGS, GAME_META, GAME_TYPES, PLAYER_COLORS, TEAM_COLORS, sanitizeAvatar } from '../constants';
-import { PERCHES, normalizeArcherPicks } from '../../shared/archerData.js';
+import { DEFAULT_SETTINGS, GAME_META, GAME_TYPES, sanitizeAvatar, soloGame } from '../constants';
+import { PERCHES } from '../../shared/archerData.js';
 import { POOL_MODES, POOL_MODE_INFO } from '../../shared/poolRules.js';
 import { SOCCER_SKILLS, normalizePicks, usesBots } from '../../shared/soccerRules.js';
 import { teamProblem, usesTeams } from '../../shared/teams.js';
 import { SHAPES, normalizeShoes } from '../../shared/tunnelRules.js';
 import { useRoom } from '../state/RoomContext';
-import ArcherPicks from './ArcherPicks';
+import { isUiFocused } from '../utils/uiFocus';
 import GameShell from './GameShell';
+import InviteBar from './InviteBar';
 import SoccerPicks from './SoccerPicks';
 import TeamPicker from './TeamPicker';
 import TunnelShoes from './TunnelShoes';
@@ -148,6 +149,50 @@ function LudoSettings({ settings, patch, canUse2v2 }) {
         value={settings.turnMs}
         onChange={(turnMs) => patch({ turnMs })}
         options={[10, 15, 25].map((n) => ({ label: `${n} giây`, value: n * 1000 }))}
+      />
+    </>
+  );
+}
+
+function WallSettings({ settings, patch, canUse2v2 }) {
+  return (
+    <>
+      <SettingGroup
+        label="Kiểu chơi"
+        value={settings.mode}
+        onChange={(mode) => patch({ mode })}
+        options={[
+          { label: '🏁 Chạy sang bờ kia', value: 'race' },
+          { label: '👑 Giành vương miện ở giữa', value: 'crown' },
+        ]}
+      />
+      {canUse2v2 && (
+        <SettingGroup
+          label="Chế độ đấu"
+          value={settings.teamMode}
+          onChange={(teamMode) => patch({ teamMode })}
+          options={[
+            { label: 'Mạnh ai nấy chạy', value: 'ffa' },
+            { label: 'Đội 2v2', value: '2v2' },
+          ]}
+        />
+      )}
+      <SettingGroup
+        label="Bàn cờ"
+        value={settings.size}
+        onChange={(size) => patch({ size })}
+        options={[
+          { label: '9×9 (chuẩn)', value: 9 },
+          { label: '7×7 (nhanh)', value: 7 },
+        ]}
+      />
+      <SettingGroup label="Búa phá rào" value={settings.hammer} onChange={(hammer) => patch({ hammer })} options={[{ label: '🔨 Mỗi người 1 cái', value: true }, { label: 'Không', value: false }]} />
+      <SettingGroup label="Hiện số bước còn lại" value={settings.guide} onChange={(guide) => patch({ guide })} options={[{ label: 'Hiện (dễ chơi)', value: true }, { label: 'Tự đếm (khó)', value: false }]} />
+      <SettingGroup
+        label="Thời gian mỗi lượt"
+        value={settings.turnMs}
+        onChange={(turnMs) => patch({ turnMs })}
+        options={[20, 45, 90].map((n) => ({ label: `${n} giây`, value: n * 1000 }))}
       />
     </>
   );
@@ -338,7 +383,6 @@ export default function RulesReadyScreen({
   onToggleReady,
   onUpdateSettings,
   onPickSoccer,
-  onPickArcher,
   onPickShoes,
   onPickTeam,
   onBackToLobby,
@@ -367,17 +411,18 @@ export default function RulesReadyScreen({
     gameType === GAME_TYPES.POOL ||
     gameType === GAME_TYPES.UNO ||
     gameType === GAME_TYPES.JUNGLE ||
+    gameType === GAME_TYPES.WALL_CHESS ||
     gameType === GAME_TYPES.LUDO;
 
   const ids = playerEntries.map((p) => p.id);
+  const alone = ids.length < 2; // The game is chosen, the friend still has to come
   const hasTeams = usesTeams(gameType, currentSettings, ids.length);
   const problem = hasTeams ? teamProblem(ids, teams) : null;
   const isSoccer = gameType === GAME_TYPES.HEAD_SOCCER;
   const picks = isSoccer ? normalizePicks(ids, currentSettings.picks) : null;
   const iceBots = gameType === GAME_TYPES.ICE_CREAM && (ids.length === 3 || (ids.length < 4 && currentSettings.bots === 'on'));
   const isArchers = gameType === GAME_TYPES.PUPPET_ARCHERS;
-  const me = players?.[socketId];
-  const canReady = !spectating && !problem;
+  const canReady = !spectating && !problem && !alone;
   const toggleReady = useCallback(() => {
     if (canReady) onToggleReady(isMeReady);
   }, [canReady, isMeReady, onToggleReady]);
@@ -385,8 +430,8 @@ export default function RulesReadyScreen({
   // Enter key toggles Ready when not focused on an input or button
   useEffect(() => {
     const onKey = (e) => {
-      const tag = document.activeElement?.tagName;
-      if (e.key === 'Enter' && tag !== 'INPUT' && tag !== 'BUTTON') {
+      // Not while the key is held down, and not through an open window or the chat
+      if (e.key === 'Enter' && !e.repeat && !isUiFocused() && document.activeElement?.tagName !== 'BUTTON') {
         toggleReady();
       }
     };
@@ -412,12 +457,13 @@ export default function RulesReadyScreen({
       onChat={onChat}
       onLeave={onLeave}
       canForfeit={false}
+      alone={alone && spectators.length === 0}
     >
       <div className={`${styles.container} ${styles[`accent_${meta.accent}`] || ''}`}>
         <div className={styles.topRow}>
-          <button type="button" className={styles.backBtn} onClick={onBackToLobby} disabled={spectating}>
-            ← Menu game
-          </button>
+          {!isHost && (
+            <span className={styles.hostNote}>👑 {playerEntries.find((p) => p.role === 'host')?.name || 'Chủ phòng'} chọn game</span>
+          )}
           <span className={styles.badge}>{meta.badge}</span>
         </div>
 
@@ -428,6 +474,13 @@ export default function RulesReadyScreen({
               <p className={styles.tagline}>{meta.tagline}</p>
             </div>
           </div>
+
+          {alone && (
+            <div className={styles.invite}>
+              <p>Chờ thêm người nữa là chơi được. Ai mở link này cũng tới thẳng đây.</p>
+              <InviteBar roomId={roomId} />
+            </div>
+          )}
 
           {/* Rules List */}
           <div className={styles.section}>
@@ -478,27 +531,13 @@ export default function RulesReadyScreen({
             </div>
           )}
 
-          {isArchers && !spectating && (
-            <div className={styles.section}>
-              <h2 className={styles.sectionTitle}>Rối của bạn</h2>
-              <ArcherPicks
-                avatar={me?.avatar?.id || 'fox'}
-                color={hasTeams ? TEAM_COLORS[teams[socketId]] || TEAM_COLORS.A : PLAYER_COLORS[(me?.slotIndex ?? 0) % PLAYER_COLORS.length]}
-                {...normalizeArcherPicks(ids, currentSettings.picks)[socketId]}
-                onPick={onPickArcher}
-              />
-            </div>
-          )}
-
           {/* Minimal Essential Room Settings (only shown for games with active choices) */}
           {hasSettings && !spectating && (
             <div className={styles.section}>
               <div className={styles.sectionHeader}>
                 <h2 className={styles.sectionTitle}>Cài đặt trận đấu</h2>
                 <span className={styles.hostNote}>
-                  {playerEntries.length > 2
-                    ? 'Mọi người đều có thể tùy chỉnh'
-                    : 'Cả hai đều có thể tùy chỉnh'}
+                  {alone ? 'Chỉnh trước trong lúc chờ' : playerEntries.length > 2 ? 'Mọi người đều có thể tùy chỉnh' : 'Cả hai đều có thể tùy chỉnh'}
                 </span>
               </div>
 
@@ -570,7 +609,7 @@ export default function RulesReadyScreen({
                         { label: '3 phút', value: 180 },
                       ]}
                     />
-                    {playerEntries.length < 4 && (
+                    {!alone && playerEntries.length < 4 && (
                       <SettingGroup
                         label="Máy đá cùng"
                         value={
@@ -614,6 +653,7 @@ export default function RulesReadyScreen({
                   />
                 )}
                 {gameType === GAME_TYPES.LUDO && <LudoSettings settings={currentSettings} patch={patch} canUse2v2={canUse2v2} />}
+                {gameType === GAME_TYPES.WALL_CHESS && <WallSettings settings={currentSettings} patch={patch} canUse2v2={canUse2v2} />}
                 {gameType === GAME_TYPES.UNO && <UnoSettings settings={currentSettings} patch={patch} canUse2v2={canUse2v2} />}
 
                 {gameType === GAME_TYPES.RICOCHET_TANKS && (
@@ -663,12 +703,13 @@ export default function RulesReadyScreen({
                       {p.name} {isSelf ? '(Bạn)' : ''}
                     </span>
                     <span className={ready ? styles.statusReady : styles.statusWait}>
-                      {ready ? 'Đã sẵn sàng' : 'Đang xem luật...'}
+                      {ready ? 'Đã sẵn sàng' : p.solo ? `Đang chơi ${soloGame(p.solo)?.title ?? 'game khác'} một mình` : 'Đang xem luật...'}
                     </span>
                   </div>
                 </div>
               );
             })}
+            {alone && <div className={`${styles.playerCard} ${styles.emptySeat}`}>Ghế trống, chờ người vào</div>}
           </div>
 
           {spectators.length > 0 && (
@@ -683,16 +724,18 @@ export default function RulesReadyScreen({
               </button>
             ) : (
               <>
-                <button type="button" className={styles.switchGameBtn} onClick={onBackToLobby}>
-                  ← Menu game
-                </button>
+                {isHost && (
+                  <button type="button" className={styles.switchGameBtn} onClick={onBackToLobby}>
+                    ← Menu game
+                  </button>
+                )}
                 <button
                   type="button"
                   className={`${styles.readyBtn} ${isMeReady ? styles.readyBtnActive : ''}`}
                   disabled={!canReady}
                   onClick={toggleReady}
                 >
-                  {problem ? 'Hai đội chưa cân' : isMeReady ? 'Đã sẵn sàng (Bấm để hủy)' : 'Sẵn sàng vào trận'}
+                  {alone ? 'Chờ thêm 1 người' : problem ? 'Hai đội chưa cân' : isMeReady ? 'Đã sẵn sàng (Bấm để hủy)' : 'Sẵn sàng vào trận'}
                 </button>
               </>
             )}

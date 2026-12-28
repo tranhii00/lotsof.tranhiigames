@@ -1,6 +1,7 @@
 import { BOARD_SIZE, DEFAULT_SETTINGS, GAME_TYPES, TANK_CONFIG, TEAM_LABELS } from '../constants';
 import { createInitialOthelloBoard } from '../../shared/othelloRules.js';
 import { buildJungleResult } from '../utils/jungleText';
+import { buildWallResult } from '../utils/wallText';
 
 export const mkBoard = () =>
   Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(null));
@@ -252,7 +253,7 @@ export const initialArchersState = () => ({
   mode: 'ffa', // 'ffa' | '2v2' | 'coop'
   targetScore: DEFAULT_SETTINGS.puppet_archers.targetScore,
   scores: {}, // { [team]: rounds won }; the screen keeps them up to date by itself
-  roster: [], // [{ id, team, name, avatar, slot, stance, special }]
+  roster: [], // [{ id, team, name, avatar, slot }]
   quit: {},
   phase: 'fighting', // 'fighting' | 'game_over'
   setup: null, // Places, wind and people of the round, and the moment itself, when (re)joining
@@ -319,7 +320,7 @@ const freshPackets = (slice, packet = null) => ({ packets: packet ? [withDeadlin
 export function createInitialState() {
   return {
     connStatus: 'connecting',
-    screen: 'menu', // 'menu' | 'waiting' | 'lobby' | 'rules_ready' | 'caro' | 'othello' | 'sentence_scramble' | 'word_chain' | 'english_word_builder' | 'ricochet_tanks' | 'sumo_arena' | 'bomb_arena' | 'head_soccer' | 'pool'
+    screen: 'menu', // 'menu' | 'waiting' (alone in the room) | 'lobby' | 'rules_ready' | 'caro' | 'othello' | 'sentence_scramble' | 'word_chain' | 'english_word_builder' | 'ricochet_tanks' | 'sumo_arena' | 'bomb_arena' | 'head_soccer' | 'pool'
     roomId: '',
     roomRole: null, // 'host' | 'guest'
     hostId: null,
@@ -327,8 +328,10 @@ export function createInitialState() {
     spectators: {}, // { [id]: { id, name, avatar, wantsSeat } }
     teams: {}, // { [playerId]: 'A' | 'B' }
     locked: false,
+    voice: {}, // { [id]: { mic, ear } } of everybody who takes part in the voice chat
     choice: null, // After a match: { votes: { [playerId]: 'rematch' | 'lobby' }, endsAt }
-    notice: '', // Why I am suddenly alone on the waiting screen
+    notice: '', // Why I am suddenly alone in the room, or have none yet
+    renewed: false, // My empty room was lost, the next code is a new one
     settings: {
       [GAME_TYPES.CARO]: { ...DEFAULT_SETTINGS.caro },
       [GAME_TYPES.OTHELLO]: { ...DEFAULT_SETTINGS.othello },
@@ -346,6 +349,7 @@ export function createInitialState() {
       [GAME_TYPES.UNO]: { ...DEFAULT_SETTINGS.uno },
       [GAME_TYPES.LUDO]: { ...DEFAULT_SETTINGS.ludo },
       [GAME_TYPES.JUNGLE]: { ...DEFAULT_SETTINGS.jungle },
+      [GAME_TYPES.WALL_CHESS]: { ...DEFAULT_SETTINGS.wall_chess },
     },
     pendingAction: null, // 'create' | 'join' | null
     joinError: '',
@@ -370,6 +374,7 @@ export function createInitialState() {
     uno: initialPacketState(),
     ludo: initialPacketState(),
     jungle: initialPacketState(),
+    walls: initialPacketState(),
     chatMsgs: [],
     modal: null,
     reviewingBoard: false,
@@ -498,7 +503,9 @@ function buildPoolResult({ stats, scores, teamMap, winnerName, winnerTeam, myId 
 export function buildResultModal({ spectating = false, ...result }) {
   const own = buildOwnResult(result);
   if (!spectating) return own;
-  const { winnerName, winnerTeam, winnerId, winner } = result;
+  const { winnerName, winnerTeam, winnerId, winner, stats } = result;
+  // Everybody on one side: how far they got is the news, nobody has won or drawn
+  if (stats?.coop || stats?.mode === 'coop') return { ...own, msg: own.msg.replace(' Làm lại ván nữa nha!', ''), type: 'info' };
   const decided = Boolean(winnerName || winnerTeam || winnerId || winner);
   return {
     title: decided ? `${winnerName || TEAM_LABELS[winnerTeam] || 'Đã có người'} thắng!` : 'Trận hòa!',
@@ -861,6 +868,7 @@ function buildOwnResult({
   }
   if (gameType === GAME_TYPES.LUDO) return buildLudoResult({ stats, winnerName, winnerTeam, myId });
   if (gameType === GAME_TYPES.JUNGLE) return buildJungleResult({ winnerId, winnerName, reason, stats, myId });
+  if (gameType === GAME_TYPES.WALL_CHESS) return buildWallResult({ stats, winnerName, winnerTeam, myId });
   if (gameType === GAME_TYPES.UNO) return buildUnoResult({ stats, scores, teamMap, winnerName, winnerTeam, myId });
 
   return {
@@ -886,6 +894,7 @@ function membersFrom(state, p, myId) {
     spectators: p.spectators || {},
     teams: p.teams || {},
     locked: Boolean(p.locked),
+    voice: p.voice || {},
     roomRole: players[myId]?.role || null,
   };
 }
@@ -916,6 +925,30 @@ function resetPerMatchSlices(state) {
     uno: freshPackets(state.uno),
     ludo: freshPackets(state.ludo),
     jungle: freshPackets(state.jungle),
+    walls: freshPackets(state.walls),
+  };
+}
+
+/** A room without a code. The page asks for a real one as soon as the server answers. */
+function localRoom(state, { me, renewed = false }) {
+  return {
+    ...resetPerMatchSlices(state),
+    screen: 'waiting',
+    roomId: '',
+    roomRole: 'host',
+    hostId: me.id,
+    players: { [me.id]: me },
+    spectators: {},
+    teams: {},
+    locked: false,
+    rulesGameType: null,
+    readyStatus: {},
+    reconnectingPlayers: {},
+    chatMsgs: [],
+    pendingAction: null,
+    joinError: '',
+    renewed: renewed || state.renewed,
+    notice: 'Chưa nối được máy chủ nên phòng chưa có mã mời. Bạn vẫn chơi một mình được, có mạng là phòng tự có mã.',
   };
 }
 
@@ -928,7 +961,12 @@ export function gameReducer(state, action) {
       return { ...state, pendingAction: action.pending, joinError: '' };
 
     case 'SET_JOIN_ERROR':
+      // No server, no code: the room then exists on this device only, which is enough to play alone
+      if (state.pendingAction === 'create') return localRoom(state, action);
       return { ...state, joinError: action.error || '', pendingAction: null };
+
+    case 'LOCAL_ROOM':
+      return localRoom(state, action);
 
     case 'ROOM_CREATED':
       return {
@@ -941,11 +979,12 @@ export function gameReducer(state, action) {
         joinError: '',
         chatMsgs: [],
         hostId: action.myId,
-        players: {},
+        players: action.payload.players || {},
         spectators: {},
         teams: {},
         locked: false,
-        notice: '',
+        notice: state.renewed ? 'Phòng cũ đã đóng vì mất kết nối lâu. Đây là mã mới, gửi lại link cho bạn nha.' : '',
+        renewed: false,
       };
 
     case 'ROOM_READY':
@@ -1167,6 +1206,7 @@ export function gameReducer(state, action) {
       }
       if (p.gameType === GAME_TYPES.LUDO) return { ...base, screen: GAME_TYPES.LUDO, ludo: freshPackets(state.ludo) };
       if (p.gameType === GAME_TYPES.JUNGLE) return { ...base, screen: GAME_TYPES.JUNGLE, jungle: freshPackets(state.jungle) };
+      if (p.gameType === GAME_TYPES.WALL_CHESS) return { ...base, screen: GAME_TYPES.WALL_CHESS, walls: freshPackets(state.walls) };
       if (p.gameType === GAME_TYPES.UNO) return { ...base, screen: GAME_TYPES.UNO, uno: freshPackets(state.uno) };
       return base;
     }
@@ -1320,6 +1360,8 @@ export function gameReducer(state, action) {
           next.ludo = freshPackets(state.ludo, gs);
         } else if (gs && snap.selectedGame === GAME_TYPES.JUNGLE) {
           next.jungle = freshPackets(state.jungle, gs);
+        } else if (gs && snap.selectedGame === GAME_TYPES.WALL_CHESS) {
+          next.walls = freshPackets(state.walls, gs);
         }
 
         if (snap.status === 'finished' && snap.finishedInfo) {
@@ -1837,6 +1879,9 @@ export function gameReducer(state, action) {
     case 'JUNGLE_PACKET':
       return { ...state, players: action.payload.players || state.players, jungle: addPacket(state.jungle, action.payload) };
 
+    case 'WALL_PACKET':
+      return { ...state, players: action.payload.players || state.players, walls: addPacket(state.walls, action.payload) };
+
     // ── Shared / Modals / Chat / Reactions ─────────────────────
     case 'UPDATE_PLAYERS':
       return { ...state, players: action.players || state.players };
@@ -1848,7 +1893,8 @@ export function gameReducer(state, action) {
       return { ...state, reviewingBoard: !state.reviewingBoard };
 
     case 'CHAT_APPEND':
-      return { ...state, chatMsgs: [...state.chatMsgs.slice(-100), action.msg] };
+      // Old ones are dropped, so the number of messages stands still at some point; seq goes on
+      return { ...state, chatMsgs: [...state.chatMsgs.slice(-100), { ...action.msg, seq: (state.chatMsgs.at(-1)?.seq ?? 0) + 1 }] };
 
     case 'OPPONENT_RECONNECTING': {
       const key = action.payload?.clientId || action.payload?.playerName || 'opp';

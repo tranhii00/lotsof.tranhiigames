@@ -12,6 +12,8 @@ import { boardLayout, paintBoard, paintJungle } from '../src/canvas/jungleBoard.
 import * as soccer from '../src/canvas/soccerArt.js';
 import { PoolScene } from '../src/three/poolScene.js';
 import { TunnelScene } from '../src/three/tunnelScene.js';
+import { WallScene } from '../src/three/wallScene.js';
+import { createWallMatch, fenceId } from '../shared/wallRules.js';
 import { LocalRace } from '../src/utils/tunnelSource.js';
 
 const W = 640;
@@ -566,6 +568,34 @@ function lanterns(g) {
   box.remove();
 }
 
+/** The real yard: the fox jumps the frog, bamboo everywhere. */
+function wallChess(g) {
+  const screen = document.createElement('canvas');
+  const scene = new WallScene(screen);
+  scene.stopped = true; // Painted by hand below
+  const ids = ['a', 'b', 'c', 'd'];
+  const view = createWallMatch(ids, { size: 7, mode: 'race', hammer: false });
+  Object.assign(view.pawns, { a: 4 * 7 + 3, b: 2 * 7 + 1, c: 3 * 7 + 3, d: 2 * 7 + 5 });
+  view.fences = [[4, 1, false, 'b'], [2, 2, true, 'a'], [1, 3, false, 'd'], [3, 4, true, 'c'], [4, 4, false, 'a'], [5, 2, true, 'd'], [2, 5, false, 'b']].map(([r, c, v, by]) => ({ id: fenceId(r, c, v, 7), by }));
+  scene.setMatch(view, { colors: { a: CYAN, b: ROSE, c: GREEN, d: AMBER }, avatars: { a: 'fox', b: 'panda', c: 'frog', d: 'cat' } });
+  scene.resize(W, H);
+  scene.pose = { az: 0.42, pitch: 0.66, far: 11.6, shift: -0.15 };
+  scene.aim = { ...scene.pose };
+  for (let i = 0; i < 20; i++) scene._step(0.05);
+  const fox = scene.pawns.get('a');
+  const frog = scene.pawns.get('c');
+  Object.assign(fox, { still: false, look: Math.PI - 0.5 });
+  fox.group.position.set(0.1, 1.28, 0.62);
+  fox.body.rotation.set(-0.25, 0.75, 0.12); // Looks at the camera while it flies
+  frog.body.rotation.y = 0.5;
+  for (const id of ['b', 'd']) scene.pawns.get(id).body.rotation.y = 0.42;
+  scene._placeCamera();
+  scene.renderer.shadowMap.needsUpdate = true;
+  scene.renderer.render(scene.scene, scene.camera);
+  g.drawImage(screen, 0, 0, W, H);
+  scene.dispose();
+}
+
 /** One UNO card, 100 x 150 around the origin. */
 function unoCard(g, color, label, { wild = false, size = 74 } = {}) {
   g.shadowColor = 'rgba(0, 0, 0, 0.45)';
@@ -725,6 +755,29 @@ function iceCream(g) {
 
 // ── Invite link picture and icon ────────────────────────────────
 
+function solo2048(g) {
+  backdrop(g, W, H, '#8a5a2c', '#2b1a10');
+  glow(g, 320, 170, 330, '#ffcf6a66');
+  const tiles = [
+    ['2', '#eee4da', 96, 96, 84, -0.14], ['16', '#f69664', 172, 262, 96, 0.1], ['64', '#f04e29', 486, 270, 104, -0.09],
+    ['8', '#f3b27a', 556, 104, 88, 0.16], ['2048', '#edc22e', 320, 178, 196, -0.05],
+  ];
+  for (const [label, color, x, y, size, rot] of tiles) {
+    at(g, x, y, 1, () => {
+      g.shadowColor = 'rgba(0, 0, 0, 0.45)';
+      g.shadowBlur = 22;
+      g.shadowOffsetY = 10;
+      rounded(g, -size / 2, -size / 2, size, size, size * 0.13, color);
+      g.shadowColor = 'transparent';
+      g.font = `900 ${size * [0.6, 0.6, 0.5, 0.4, 0.31][label.length]}px 'Be Vietnam Pro', sans-serif`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillStyle = '#2b2116';
+      g.fillText(label, 0, size * 0.025);
+    }, rot);
+  }
+}
+
 function invite(g, w, h) {
   backdrop(g, w, h, '#153a63', '#0a1022');
   glow(g, 150, 80, 520, '#22d3ee3a');
@@ -814,6 +867,8 @@ const COVERS = {
   pool: billiards,
   uno,
   ludo,
+  wall_chess: wallChess,
+  solo_2048: solo2048,
 };
 
 /** { name: data URL } of every picture, or only of the covers in `only`. */

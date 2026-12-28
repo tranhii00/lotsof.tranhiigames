@@ -103,7 +103,7 @@ export function runBots(world, ids, memos, now, rng = Math.random) {
     p.d = wish.d;
     p.d2 = 0;
     if (!wish.ice) continue;
-    const evt = useIce(world, id, now, { d: wish.face || wish.d, c: Math.round(p.x), r: Math.round(p.y) });
+    const evt = useIce(world, id, now, { d: wish.face || wish.d }); // From the cell it reaches into, like everybody
     if (evt) events.push(evt);
   }
   return events;

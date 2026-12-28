@@ -8,7 +8,7 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 9px 16px;
+  padding: max(9px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 9px max(16px, env(safe-area-inset-left));
   font-size: 0.84rem;
   font-weight: 700;
   text-align: center;
@@ -20,7 +20,7 @@
 }
 
 .warning {
-  background: linear-gradient(90deg, #b45309, #d97706);
+  background: linear-gradient(90deg, #92400e, #b45309);
   color: #fff;
 }
 

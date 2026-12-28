@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ARROWS, STANCES } from '../../shared/archerData.js';
+import { ARROWS } from '../../shared/archerData.js';
 import { KEY_JUMP, KEY_LEFT, KEY_RIGHT } from '../../shared/archerRules.js';
 import { ARENA_RATIO, ArcherScene } from '../canvas/archerScene';
 import { sfx } from '../utils/sfx';
 import { detectHybrid, detectTouch } from '../utils/touch';
-import { isUiFocused } from '../utils/uiFocus';
+import { tiltAim } from '../utils/archerAim';
+import { isUiFocused, pressesButton } from '../utils/uiFocus';
 import styles from './ArcherStage.module.css';
 
 const PAGE_GAP = 17;
@@ -29,13 +30,14 @@ export default function ArcherStage({ source, syncToken = 0, meId, colors, playi
   const bandRef = useRef(null);
   const sceneRef = useRef(null);
   const latest = useRef({});
-  latest.current = { source, colors, playing, onEvent, onSetup };
+  // The loop below also keeps what it saw last in here (view, rage)
+  Object.assign(latest.current, { source, colors, playing, onEvent, onSetup });
   // hand: the finger or mouse that draws the bow; keys: what the keyboard holds
   const input = useRef({ hand: null, codes: new Set(), pads: new Map(), aim: null, power: 0, drawing: false, hide: 0, keyPower: 0 });
 
   const [touchUi, setTouchUi] = useState(detectTouch);
   const [isHybrid] = useState(detectHybrid);
-  const [hud, setHud] = useState({ stance: 0, rage: 0, armed: false, state: 'up', special: 0 });
+  const [hud, setHud] = useState({ rage: 0, armed: false, state: 'up', special: 0 });
 
   const cancel = useCallback(() => {
     const inp = input.current;
@@ -44,6 +46,7 @@ export default function ArcherStage({ source, syncToken = 0, meId, colors, playi
     inp.power = 0;
     inp.keyPower = 0;
     for (const code of DRAW) inp.codes.delete(code);
+    if (bandRef.current) bandRef.current.style.opacity = 0;
   }, []);
 
   const release = useCallback(() => {
@@ -53,10 +56,6 @@ export default function ArcherStage({ source, syncToken = 0, meId, colors, playi
     if (ok && latest.current.source.shoot(inp.aim, inp.power)) inp.hide = 0.22;
     cancel();
   }, [cancel]);
-
-  const setStance = useCallback((s) => {
-    if (latest.current.playing) latest.current.source.input({ s });
-  }, []);
 
   const toggleSpecial = useCallback(() => {
     const me = latest.current.view;
@@ -109,6 +108,7 @@ export default function ArcherStage({ source, syncToken = 0, meId, colors, playi
     let shownSetup = null;
     let shownHud = '';
     let wasDrawing = false;
+    let waiting = []; // Events that no picture could be shown for yet
     const frame = (now) => {
       raf = requestAnimationFrame(frame);
       const dt = Math.min(0.1, Math.max(0.001, (now - prev) / 1000));
@@ -119,14 +119,19 @@ export default function ArcherStage({ source, syncToken = 0, meId, colors, playi
       }
       const { source: src, playing: live } = latest.current;
       const inp = input.current;
-      const events = src.step(dt);
+      waiting.push(...src.step(dt));
       const view = src.sample();
       if (src.setup && src.setup !== shownSetup) {
         shownSetup = src.setup;
         scene.setSetup(src.setup, latest.current.colors);
         latest.current.onSetup?.(src.setup, view);
       }
-      if (!view || !src.setup || view.rev !== src.setup.rev) return;
+      if (!view || !src.setup || view.rev !== src.setup.rev) {
+        waiting = waiting.slice(-60);
+        return;
+      }
+      const events = waiting;
+      waiting = [];
       const index = src.setup.roster.findIndex((r) => r.id === meId);
       const me = view.puppets[index];
       latest.current.view = me;
@@ -141,7 +146,7 @@ export default function ArcherStage({ source, syncToken = 0, meId, colors, playi
       if (me && live) {
         const held = inp.codes;
         const up = held.has('ArrowUp') - held.has('ArrowDown');
-        if (up) inp.aim += up * TURN * dt * (Math.cos(inp.aim) >= 0 ? 1 : -1);
+        if (up) inp.aim = tiltAim(inp.aim, up, TURN * dt);
         if (DRAW.some((c) => held.has(c))) {
           inp.drawing = true;
           inp.keyPower = Math.min(1, Math.max(0.3, inp.keyPower) + dt * 0.9);
@@ -159,7 +164,7 @@ export default function ArcherStage({ source, syncToken = 0, meId, colors, playi
       scene.update(dt, view, meId, local);
 
       if (me) {
-        const next = { stance: me.stance, rage: me.rage, armed: me.armed, state: me.state, special: src.setup.roster[index].special };
+        const next = { rage: me.rage, armed: me.armed, state: me.state, special: src.setup.roster[index].special };
         const key = JSON.stringify(next);
         if (key !== shownHud) {
           if (next.rage >= 100 && latest.current.rage < 100) sfx.playBombShield();
@@ -190,7 +195,8 @@ export default function ArcherStage({ source, syncToken = 0, meId, colors, playi
     cancel();
     input.current.codes.clear();
     input.current.pads.clear();
-  }, [playing, cancel]);
+    if (meId) latest.current.source.input({ k: 0, d: false, p: 0 }); // Nothing is sent while the blessings are open
+  }, [playing, cancel, meId]);
 
   // ── Drawing the bow: pull away from the target, let go ─────────
   useEffect(() => {
@@ -217,11 +223,6 @@ export default function ArcherStage({ source, syncToken = 0, meId, colors, playi
     };
     const down = (e) => {
       if (!latest.current.playing || isUiFocused() || e.target.closest('button, [data-ui]')) return;
-      if (e.button === 2 && inp.hand) {
-        cancel();
-        showBand();
-        return;
-      }
       if (e.button !== 0 || inp.hand) return;
       e.preventDefault();
       document.activeElement?.blur?.();
@@ -233,6 +234,10 @@ export default function ArcherStage({ source, syncToken = 0, meId, colors, playi
     const moved = (e) => {
       const { hand } = inp;
       if (!hand || e.pointerId !== hand.id) return;
+      if (e.pointerType === 'mouse' && e.buttons & 2) {
+        cancel(); // A second mouse button only shows up as a move
+        return;
+      }
       hand.x = e.clientX;
       hand.y = e.clientY;
       const dx = hand.sx - hand.x;
@@ -274,15 +279,13 @@ export default function ArcherStage({ source, syncToken = 0, meId, colors, playi
     if (!meId) return undefined;
     const inp = input.current;
     const onDown = (e) => {
-      if (!latest.current.playing || isUiFocused() || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!latest.current.playing || isUiFocused() || pressesButton(e) || e.ctrlKey || e.metaKey || e.altKey) return;
       const known = WALK[e.code] || DRAW.includes(e.code) || SPECIAL.includes(e.code) || ['ArrowUp', 'ArrowDown', 'KeyQ', 'Escape'].includes(e.code);
-      const digit = /^(Digit|Numpad)([1-7])$/.exec(e.code);
-      if (!known && !digit) return;
+      if (!known) return;
       e.preventDefault();
       if (document.activeElement?.tagName === 'BUTTON') document.activeElement.blur();
       if (e.repeat) return;
-      if (digit) setStance(Number(digit[2]) - 1);
-      else if (SPECIAL.includes(e.code)) toggleSpecial();
+      if (SPECIAL.includes(e.code)) toggleSpecial();
       else if (e.code === 'KeyQ') inp.aim = flip(inp.aim ?? 0);
       else if (e.code === 'Escape') cancel();
       else inp.codes.add(e.code);
@@ -319,7 +322,7 @@ export default function ArcherStage({ source, syncToken = 0, meId, colors, playi
       window.removeEventListener('focusin', onFocus);
       window.removeEventListener('touchstart', onTouch);
     };
-  }, [meId, cancel, release, setStance, toggleSpecial]);
+  }, [meId, cancel, release, toggleSpecial]);
 
   // ── Touch pads: each finger holds one key ─────────────────────
   const pad = (bitOf) => {
@@ -360,25 +363,13 @@ export default function ArcherStage({ source, syncToken = 0, meId, colors, playi
       {!touchUi && <kbd>E</kbd>}
     </button>
   );
-  const stances = (
-    <div className={styles.stances} role="radiogroup" aria-label="Thế đứng">
-      {STANCES.map((s, i) => (
-        <button
-          key={s.id}
-          type="button"
-          role="radio"
-          aria-checked={hud.stance === i}
-          aria-label={s.name}
-          title={`${s.name}: ${s.hint}`}
-          className={`${styles.stance} ${hud.stance === i ? styles.stanceOn : ''}`}
-          onClick={() => setStance(i)}
-        >
-          <span aria-hidden="true">{s.icon}</span>
-          {!touchUi && <small>{i + 1}</small>}
-        </button>
-      ))}
-      <span className={styles.stanceName}>{STANCES[hud.stance]?.name}</span>
-    </div>
+  // One button for both: a puppet on the ground cannot jump, and one that stands need not get up
+  const down = hud.state === 'down';
+  const jumpButton = (
+    <button type="button" className={`${styles.jump} ${down ? styles.rise : ''}`} {...pad(() => KEY_JUMP)}>
+      {down ? 'ĐỨNG LÊN' : 'NHẢY'}
+      {!touchUi && <kbd>W</kbd>}
+    </button>
   );
 
   return (
@@ -398,23 +389,20 @@ export default function ArcherStage({ source, syncToken = 0, meId, colors, playi
               <span aria-hidden="true">◀</span>
               <span aria-hidden="true">▶</span>
             </div>
-            <button type="button" className={styles.jump} {...pad(() => KEY_JUMP)}>
-              NHẢY
-            </button>
+            {jumpButton}
           </div>
           <div className={styles.right}>
             {specialButton}
-            {stances}
           </div>
           <p className={styles.rotate}>Kéo tay ngược hướng muốn bắn rồi thả. Xoay ngang điện thoại để sân to hơn.</p>
         </>
       )}
       {meId && !touchUi && (
         <div className={styles.bar}>
-          {stances}
+          {jumpButton}
           {specialButton}
           <p className={styles.keys}>
-            <strong>Kéo chuột</strong> ngược hướng bắn rồi thả · <strong>A D</strong> đi · <strong>W / Space</strong> nhảy · <strong>1–7</strong> đổi thế
+            <strong>Kéo chuột</strong> ngược hướng bắn rồi thả · <strong>A D</strong> đi · <strong>W / Space</strong> nhảy, đứng lên · <strong>↑ ↓ F</strong> ngắm, bắn bằng phím
           </p>
         </div>
       )}

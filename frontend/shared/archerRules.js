@@ -2,8 +2,9 @@
 // The server runs it for online matches and the page runs the very same code for one player.
 //
 // A puppet is 11 points held together by sticks (Verlet integration with distance constraints, see T. Jakobsen,
-// "Advanced Character Physics", GDC 2001). While it stands, every point is also pulled towards the pose of its stance,
-// so hits make it wobble; when it loses its balance the pull stops and only the sticks are left.
+// "Advanced Character Physics", GDC 2001). While it stands, every point is also pulled towards one pose, so hits make it
+// wobble. A hit in the head, in the legs or a heavy one knocks it over: the pull stops, only the sticks are left, and it
+// rolls about until its player lets it stand up again. A limb that was hit hangs loose and stays weak for a while.
 import {
   ARENA,
   ARROWS,
@@ -15,8 +16,8 @@ import {
   MAPS,
   PERCHES,
   PERCH_IDS,
+  POSE,
   SPECIAL_IDS,
-  STANCES,
   arrowIndex,
 } from './archerData.js';
 
@@ -33,7 +34,7 @@ export const TUNE = {
   SPEED: [9.5, 22], // Arrow speed for the weakest and the full draw
   DRAW_S: 0.62,
   NOCK_S: 0.24,
-  DAMAGE: 30,
+  DAMAGE: 24,
   HEAD: 1.9,
   LIMB: 0.6,
   WALK: 2.3,
@@ -47,6 +48,12 @@ export const TUNE = {
   FLOOD_HP: 9, // Per second once everybody stands in the water
   BLESSING_S: 15,
   LAST_WAVE_PAUSE_S: 1.2,
+  SORE_S: 5, // How long an arm or a leg stays weak after a hit
+  LIMP_S: 0.55, // The first part of that time it just hangs
+  DIZZY_S: 0.9, // After a hit in the head: neither draws nor gets up
+  DOWN_S: 0.45, // Before this nobody can get up
+  LIE_S: 2.8, // After this a puppet gets up by itself
+  FRESH_S: 1, // Just got up: not so easy to knock over again
 };
 
 // ── Skeleton ────────────────────────────────────────────────────
@@ -104,16 +111,28 @@ function reach(ax, ay, bx, by, len) {
   return [ax + (bx - ax) * k, ay + (by - ay) * k];
 }
 
+/** Both arms holding a bow that points along aim, seen from the neck. put(point, [x, y]) takes the result. */
+function bowArms(put, neck, aim, pull) {
+  const cos = Math.cos(aim);
+  const sin = Math.sin(aim);
+  const f = cos >= 0 ? 1 : -1;
+  const len = ARM_L * 2;
+  const back = len * (0.8 - pull * 0.92);
+  const bow = [neck[0] + cos * len * 0.94, neck[1] + sin * len * 0.94];
+  const string = [neck[0] + cos * back, neck[1] + sin * back + 0.02];
+  put(HAND_BOW, bow);
+  put(ELBOW_BOW, joint(neck[0], neck[1], bow[0], bow[1], ARM_L, -f));
+  put(HAND_STRING, string);
+  put(ELBOW_STRING, joint(neck[0], neck[1], string[0], string[1], ARM_L, f));
+}
+
 /**
  * Where all points want to be, as a flat array [x0, y0, x1, ...] around (rx, ry), the spot under the puppet.
- * o: { stance, aim, pull, size, body (lean, radians to the right), ground (tilt of the floor), stride (radians), walking 0..1, air 0..1 }
+ * o: { aim, pull, size, crouch (how far the hip hangs), body (lean, radians to the right), ground (tilt of the floor), stride (radians), walking 0..1, air 0..1 }
  */
 export function poseOf(o, rx = 0, ry = 0) {
-  const st = STANCES[o.stance] || STANCES[0];
   const s = o.size || 1;
-  const cos = Math.cos(o.aim);
-  const sin = Math.sin(o.aim);
-  const f = cos >= 0 ? 1 : -1;
+  const f = Math.cos(o.aim) >= 0 ? 1 : -1;
   const body = o.body || 0;
   const cb = Math.cos(-body);
   const sb = Math.sin(-body);
@@ -126,43 +145,22 @@ export function poseOf(o, rx = 0, ry = 0) {
   };
 
   const breathe = Math.sin((o.time || 0) * 2.4) * 0.012;
-  const hip = turn(st.hip[0] * f, st.hip[1] + breathe * 0.5 - (o.walking || 0) * 0.03);
-  const up = st.tilt * f + body;
+  const hip = turn(POSE.hip[0] * f, POSE.hip[1] + breathe * 0.5 - (o.walking || 0) * 0.03 - (o.crouch || 0));
+  const up = (POSE.tilt + (o.crouch || 0) * 0.9) * f + body;
   const neck = [hip[0] + Math.sin(up) * TORSO_L, hip[1] + Math.cos(up) * TORSO_L];
   // Heads look where the bow points, but stay roughly on top of the neck
-  const nod = st.id === 'nam' ? 0.35 * f + body : up * 0.6;
-  const head = st.feetBow ? [neck[0] + Math.sin(up) * NECK_L, neck[1] + Math.cos(up) * NECK_L] : [neck[0] + Math.sin(nod) * NECK_L, neck[1] + Math.cos(nod) * NECK_L];
+  const nod = up * 0.6;
+  const head = [neck[0] + Math.sin(nod) * NECK_L, neck[1] + Math.cos(nod) * NECK_L];
   put(HIP, hip);
   put(NECK, neck);
   put(HEAD, head);
 
-  const pull = o.pull || 0;
-  const bowLimb = (from, len, bowI, midBow, stringI, midString, bend) => {
-    const bow = [from[0] + cos * len * 0.94, from[1] + sin * len * 0.94];
-    const back = len * (0.8 - pull * 0.92);
-    const string = [from[0] + cos * back, from[1] + sin * back + 0.02];
-    put(bowI, bow);
-    put(midBow, joint(from[0], from[1], bow[0], bow[1], len / 2, -f * bend));
-    put(stringI, string);
-    put(midString, joint(from[0], from[1], string[0], string[1], len / 2, f * bend));
-  };
+  bowArms(put, neck, o.aim, o.pull || 0);
   const cg = Math.cos(o.ground || 0);
   const sg = Math.sin(o.ground || 0);
   const onFloor = (x, y) => [x * cg - y * sg, x * sg + y * cg];
 
-  if (st.feetBow) {
-    bowLimb(hip, LEG_L * 2, FOOT_FRONT, KNEE_FRONT, FOOT_BACK, KNEE_BACK, 1);
-    for (const [hand, elbow, side] of [[HAND_BOW, ELBOW_BOW, 1], [HAND_STRING, ELBOW_STRING, -1]]) {
-      const step = Math.sin((o.stride || 0) + (side > 0 ? 0 : Math.PI)) * 0.1 * (o.walking || 0);
-      const [hx, hy] = reach(neck[0], neck[1], ...onFloor(side * 0.24 + step, 0), ARM_L * 2);
-      put(hand, [hx, hy]);
-      put(elbow, joint(neck[0], neck[1], hx, hy, ARM_L, side));
-    }
-    return out;
-  }
-
-  bowLimb(neck, ARM_L * 2, HAND_BOW, ELBOW_BOW, HAND_STRING, ELBOW_STRING, 1);
-  const feet = [[FOOT_FRONT, KNEE_FRONT, st.feet[0], 0], [FOOT_BACK, KNEE_BACK, st.feet[1], Math.PI]];
+  const feet = [[FOOT_FRONT, KNEE_FRONT, POSE.feet[0], 0], [FOOT_BACK, KNEE_BACK, POSE.feet[1], Math.PI]];
   for (const [foot, knee, spot, phase] of feet) {
     const a = (o.stride || 0) + phase;
     const w = o.walking || 0;
@@ -175,11 +173,8 @@ export function poseOf(o, rx = 0, ry = 0) {
   return out;
 }
 
-/** Point the arrow leaves from. */
-export const bowPoint = (stance) => (STANCES[stance]?.feetBow ? FOOT_FRONT : HAND_BOW);
-
-export function arrowSpeed(pull, stance, arrow = 0) {
-  return lerp(TUNE.SPEED[0], TUNE.SPEED[1], clamp(pull, 0, 1)) * (STANCES[stance]?.speed || 1) * (ARROWS[arrow]?.speed || 1);
+export function arrowSpeed(pull, arrow = 0) {
+  return lerp(TUNE.SPEED[0], TUNE.SPEED[1], clamp(pull, 0, 1)) * (ARROWS[arrow]?.speed || 1);
 }
 
 // ── Perches ─────────────────────────────────────────────────────
@@ -249,7 +244,6 @@ function makePuppet(who, perch, facing) {
     skill: who.skill || (foe ? { err: foe.err, react: foe.react } : null),
     size: who.size ?? foe?.size ?? 1,
     special: arrowIndex(who.special),
-    stance: who.stance ?? 0,
     perch,
     // Balance and position on the perch
     ox: 0, vx: 0, oy: 0, vy: 0, lean: 0, leanV: 0, facing,
@@ -257,8 +251,11 @@ function makePuppet(who, perch, facing) {
     state: 'up', // 'up' | 'down' | 'swim' | 'dead'
     timer: 0, wake: 1,
     hp: maxHp, maxHp,
-    stamina: 100, rage: who.rage ?? 0, shield: 0, frozen: 0, haste: 0, safe: 0,
-    armLimp: 0, legLimp: 0,
+    stamina: 100, rage: who.rage ?? 0, shield: 0, frozen: 0, haste: 0, safe: 0, shoved: 0,
+    sore: [0, 0, 0, 0], // Seconds left for bow arm, string arm, front leg, back leg
+    dizzy: 0, fresh: 0, crouch: 0,
+    rise: false, // Wants to get up as soon as it can
+    touch: -1, // The perch it touches while it lies about
     keys: 0, jumpHeld: false, aim: facing > 0 ? 0.25 : Math.PI - 0.25, power: 0, drawing: false, pull: 0, nock: 0, armed: false,
     shots: 0, dealt: 0, heads: 0, kills: 0, baths: 0,
     mods: { draw: 1, dmg: (foe?.dmg ?? 1) * (who.anger ?? 1), head: 1, regen: 1, knock: 1, steady: 1, rage: 1, sap: 0, twin: false, ward: false, armor: foe?.armor ?? 1, foeRage: foe?.rage ?? 0, ...(foe?.draw ? { draw: foe.draw } : {}) },
@@ -270,10 +267,10 @@ function makePuppet(who, perch, facing) {
 }
 
 const poseArgs = (p, floor, time) => ({
-  stance: p.stance,
   aim: p.aim,
   pull: p.pull,
   size: p.size,
+  crouch: p.crouch,
   body: p.lean - floor.a * (PERCHES[floor.kind]?.follow || 0),
   ground: floor.a,
   stride: p.stride,
@@ -288,7 +285,7 @@ function rootOf(p, floor) {
 
 function placePuppet(state, p, drop = 0) {
   const floor = state.floors[p.perch];
-  Object.assign(p, { ox: 0, vx: 0, oy: drop, vy: 0, lean: 0, leanV: 0, state: 'up', timer: 0, wake: 1, pull: 0, drawing: false, frozen: 0, armLimp: 0, legLimp: 0 });
+  Object.assign(p, { ox: 0, vx: 0, oy: drop, vy: 0, lean: 0, leanV: 0, state: 'up', timer: 0, wake: 1, pull: 0, drawing: false, frozen: 0, sore: [0, 0, 0, 0], dizzy: 0, fresh: 0, crouch: 0, rise: false, touch: -1 });
   p.p = poseOf(poseArgs(p, floor, state.time), ...rootOf(p, floor));
   p.q = [...p.p];
 }
@@ -315,7 +312,7 @@ function setPhase(state, phase, seconds) {
 }
 
 /**
- * mode 'duel': rounds between people (roster: [{ id, team, name, avatar, stance, special }]), first to `target`.
+ * mode 'duel': rounds between people (roster: [{ id, team, name, avatar }]), first to `target`.
  * mode 'waves': everybody against endless waves. mode 'stage': the same with a fixed list of waves in `script`.
  */
 export function createArcherState({ mode = 'duel', roster, seed = 1, target = 3, scores = {}, map = 0, perch = 'random', wind = true, gifts = true, script = null, wave = 0, saved = null }) {
@@ -339,6 +336,7 @@ export function createArcherState({ mode = 'duel', roster, seed = 1, target = 3,
     rev: 0,
     nextId: 1,
     wind: 0,
+    special: null, // The special arrow of this round, the same one for all people
     flood: 0,
     fightS: 0,
     phase: 'ready',
@@ -364,8 +362,14 @@ function newWind(state, strength = 1) {
   return Math.abs(w) < 0.5 ? 0 : Math.round(w * 10) / 10;
 }
 
+/** One special arrow for everybody, never the same twice in a row. */
+function drawSpecial(state) {
+  state.special = pick(state.rng, SPECIAL_IDS.filter((id) => id !== state.special));
+}
+
 function startRound(state) {
   state.round += 1;
+  drawSpecial(state);
   if (state.round > 1) state.map = (state.map + 1) % MAPS.length; // Every round somewhere else
   state.flood = 0;
   state.fightS = 0;
@@ -386,7 +390,7 @@ function startRound(state) {
   const perches = versusPerches(order.map((r) => r.id), teams, state.rng, state.perchWish);
   const puppets = order.map((who, i) => {
     const before = state.puppets.find((p) => p.id === who.id);
-    const p = makePuppet({ ...who, stance: before?.stance ?? who.stance, rage: Math.min(60, before?.rage ?? 0) }, i, perches[i].x < ARENA.W / 2 ? 1 : -1);
+    const p = makePuppet({ ...who, special: state.special, rage: Math.min(60, before?.rage ?? 0) }, i, perches[i].x < ARENA.W / 2 ? 1 : -1);
     for (const key of ['dealt', 'heads', 'kills', 'baths', 'shots']) p[key] = before?.[key] ?? 0;
     return p;
   });
@@ -414,6 +418,7 @@ export function waveFoes(n, people, rng) {
 
 function startWave(state) {
   state.wave += 1;
+  drawSpecial(state);
   state.fightS = 0;
   const n = state.wave;
   const plan = state.script?.[n - 1] || null;
@@ -431,10 +436,13 @@ function startWave(state) {
     const before = state.puppets.find((p) => p.id === who.id);
     const [x, y] = plan?.heroSpot && i === 0 ? plan.heroSpot : HERO_SPOTS[i];
     const kind = plan?.hero || wish || pick(rng, i % 2 ? HIGH : LOW);
-    perches.push(keep && before ? oldPerches[before.perch] : makePerch(kind, x, y, rng() * 9));
+    // Whoever ended the last wave on somebody else's perch goes back to its own
+    perches.push(keep && before ? oldPerches[before.home] : makePerch(kind, x, y, rng() * 9));
     const p = before || makePuppet(who, i, 1);
     if (!before && state.saved[who.id]) restoreHero(p, state.saved[who.id]);
     p.perch = i;
+    p.home = i;
+    p.special = arrowIndex(state.special);
     if (before?.state === 'dead') p.hp = Math.round(p.maxHp * 0.5);
     if (p.mods.ward) p.shield = 1;
     puppets.push(p);
@@ -465,7 +473,6 @@ function startWave(state) {
           foe: foe.kind,
           bot: true,
           special,
-          stance: foe.stance ?? (n < 3 && !plan ? 0 : Math.floor(rng() * STANCES.length)),
           hp: Math.round((foe.hp || base.hp) * grow),
           skill: { err: base.err * (foe.err || (plan ? 1 : Math.max(0.55, 1.1 - n * 0.025))), react: base.react * (foe.react || 1) },
         },
@@ -482,14 +489,13 @@ function startWave(state) {
 /** What must survive a restart of the server between two waves. */
 export function saveHeroes(state) {
   const people = {};
-  for (const p of state.puppets) if (p.team === 'P') people[p.id] = { hp: p.state === 'dead' ? Math.round(p.maxHp * 0.5) : Math.round(p.hp), blessings: p.blessings, stance: p.stance };
+  for (const p of state.puppets) if (p.team === 'P') people[p.id] = { hp: p.state === 'dead' ? Math.round(p.maxHp * 0.5) : Math.round(p.hp), blessings: p.blessings };
   return { points: state.points, people };
 }
 
 function restoreHero(p, saved) {
   for (const [id, times] of Object.entries(saved.blessings || {})) for (let i = 0; i < times; i++) bless(p, id);
   p.hp = clamp(saved.hp ?? p.maxHp, 1, p.maxHp);
-  p.stance = saved.stance ?? p.stance;
 }
 
 function bless(p, id) {
@@ -519,7 +525,7 @@ function offerBlessings(state) {
     const pool = BLESSING_IDS.filter((id) => (p.blessings[id] || 0) < BLESSINGS[id].max && (id !== 'thuoc' || hurt));
     const three = [];
     while (three.length < 3 && pool.length) three.push(pool.splice(Math.floor(state.rng() * pool.length), 1)[0]);
-    state.offers[p.id] = { options: three, picked: null };
+    state.offers[p.id] = { options: three, picked: three.length ? null : 'full' }; // Owns everything there is
   }
   setPhase(state, 'bless', TUNE.BLESSING_S);
   state.events.push({ k: 'offers', offers: offersOf(state) });
@@ -541,10 +547,15 @@ export function pickBlessing(state, id, choice) {
 // ── Input ───────────────────────────────────────────────────────
 
 const byId = (state, id) => state.puppets.find((p) => p.id === id);
-const canAct = (state, p) => p && p.state === 'up' && p.frozen <= 0 && (state.phase === 'fight' || state.phase === 'ready');
 
-/** input: { k: keys, a: aim, p: wanted power 0..1, d: drawing, s: stance, x: special arrow armed } */
-export function setInput(state, id, { k, a, p: power, d, s, x }) {
+/** How far this puppet can bend its bow right now, 0..1. */
+export const maxPull = (p) => Math.min(0.4 + p.stamina / 30, (p.sore[1] > 0 ? 0.75 : 1) * (p.state === 'down' ? 0.8 : 1));
+const limp = (p, limb) => p.sore[limb] > TUNE.SORE_S - TUNE.LIMP_S;
+/** Upright or lying about: both can shoot. */
+const canDraw = (p) => (p.state === 'up' || p.state === 'down') && p.frozen <= 0 && p.dizzy <= 0 && !limp(p, 0) && !limp(p, 1);
+
+/** input: { k: keys, a: aim, p: wanted power 0..1, d: drawing, x: special arrow armed } */
+export function setInput(state, id, { k, a, p: power, d, x }) {
   const p = byId(state, id);
   if (!p || p.state === 'dead') return;
   if (k !== undefined) p.keys = k;
@@ -552,10 +563,6 @@ export function setInput(state, id, { k, a, p: power, d, s, x }) {
   if (power !== undefined) p.power = clamp(power, 0, 1);
   if (d !== undefined) p.drawing = Boolean(d);
   if (x !== undefined) p.armed = Boolean(x) && p.rage >= 100;
-  if (s !== undefined && STANCES[s] && s !== p.stance) {
-    p.stance = s;
-    state.events.push({ k: 'stance', id, s });
-  }
 }
 
 export function releaseInput(state, id) {
@@ -566,7 +573,7 @@ export function releaseInput(state, id) {
 /** Lets go of the string. Returns whether an arrow left the bow. */
 export function shoot(state, id, aim, power) {
   const p = byId(state, id);
-  if (!canAct(state, p) || state.phase !== 'fight' || p.nock > 0 || p.armLimp > 0) return false;
+  if (!p || !canDraw(p) || state.phase !== 'fight' || p.nock > 0) return false;
   if (Number.isFinite(aim)) p.aim = aim;
   const pull = Math.min(p.pull, Number.isFinite(power) ? clamp(power, 0, 1) : 1);
   p.drawing = false;
@@ -581,8 +588,7 @@ export function shoot(state, id, aim, power) {
   p.nock = TUNE.NOCK_S;
   p.stamina = Math.max(0, p.stamina - 14 - 12 * pull);
   const kind = ARROWS[special];
-  const speed = arrowSpeed(pull, p.stance, special);
-  const from = bowPoint(p.stance);
+  const speed = arrowSpeed(pull, special);
   const count = (kind.count || 1) + (p.mods.twin && p.shots % 3 === 0 ? 1 : 0);
   for (let i = 0; i < count; i++) {
     const a = p.aim + (i - (count - 1) / 2) * 0.075;
@@ -591,12 +597,12 @@ export function shoot(state, id, aim, power) {
       by: p.id,
       team: p.team,
       type: special,
-      x: p.p[from * 2] + Math.cos(a) * 0.2,
-      y: p.p[from * 2 + 1] + Math.sin(a) * 0.2,
+      x: p.p[HAND_BOW * 2] + Math.cos(a) * 0.2,
+      y: p.p[HAND_BOW * 2 + 1] + Math.sin(a) * 0.2,
       vx: Math.cos(a) * speed,
       vy: Math.sin(a) * speed,
       age: 0,
-      dmg: TUNE.DAMAGE * kind.dmg * p.mods.dmg * (STANCES[p.stance].dmg || 1),
+      dmg: TUNE.DAMAGE * kind.dmg * p.mods.dmg,
       knock: kind.knock * p.mods.knock,
       head: p.mods.head,
     };
@@ -622,16 +628,18 @@ function push(p, bone, dx, dy) {
   }
 }
 
-function topple(p, vx = 0, vy = 0) {
+// How much of the push reaches head and shoulders, arms, hip, legs: hit in the head it falls on its back,
+// with its legs swept away it falls on its face
+const TUMBLE = { head: [1.7, 1, 0.7, 0.2], leg: [-0.5, 0, 0.6, 1.8], body: [1.25, 1, 1, 0.75] };
+
+function topple(p, vx = 0, vy = 0, zone = 'body') {
   if (p.state !== 'up') return;
-  p.state = 'down';
-  p.timer = 0;
-  p.pull = 0;
-  p.drawing = false;
+  Object.assign(p, { state: 'down', timer: 0, pull: 0, drawing: false, rise: false });
+  const share = TUMBLE[zone] || TUMBLE.body;
   for (let i = 0; i < POINTS; i++) {
-    // Whatever moved it so far carries on, the head a little further than the feet
-    const k = i <= NECK ? 1.25 : i === HIP ? 1 : 0.75;
-    p.q[i * 2] = p.p[i * 2] - (p.vx + vx) * STEP_S * k;
+    // Whatever moved it so far carries on
+    const k = share[i <= NECK ? 0 : i === HIP ? 2 : i <= HAND_STRING ? 1 : 3];
+    p.q[i * 2] = p.p[i * 2] - (p.vx + vx * k) * STEP_S;
     p.q[i * 2 + 1] = p.p[i * 2 + 1] - (p.vy + vy) * STEP_S;
   }
 }
@@ -661,10 +669,18 @@ function hurt(state, p, dmg, byPuppet, info) {
 
 /** strength 1 = a plain arrow in the chest at full speed. high: 1 at the head, -0.6 at the feet. */
 function knock(p, dir, strength, high) {
-  const st = STANCES[p.stance];
-  const k = strength * (st.knock || 1) * p.mods.steady / p.size;
+  p.shoved = 1;
+  const k = (strength * p.mods.steady) / p.size;
   p.vx += dir * 0.95 * k;
   p.leanV += dir * 3.4 * k * (high >= 0 ? 0.75 + high * 0.8 : high);
+}
+
+/** A push for a puppet that lies about already. */
+function fling(p, vx, vy) {
+  for (let i = 0; i < POINTS; i++) {
+    p.q[i * 2] -= vx * STEP_S;
+    p.q[i * 2 + 1] -= vy * STEP_S;
+  }
 }
 
 function liftOff(p, speed) {
@@ -672,12 +688,13 @@ function liftOff(p, speed) {
   topple(p, 0, speed / p.size);
 }
 
-function blast(state, x, y, arrow) {
+/** spared: somebody whose shield has just taken this arrow. */
+function blast(state, x, y, arrow, spared = null) {
   const r = ARROWS[arrow.type].blast;
   const owner = byId(state, arrow.by);
   state.events.push({ k: 'blast', x, y, r });
   for (const p of state.puppets) {
-    if (p.state === 'dead' || p.state === 'swim' || (p.team === arrow.team && p.id !== arrow.by)) continue;
+    if (p === spared || p.safe > 0 || p.state === 'dead' || p.state === 'swim' || (p.team === arrow.team && p.id !== arrow.by)) continue;
     const dx = p.p[HIP * 2] - x;
     const dy = p.p[HIP * 2 + 1] + 0.3 - y;
     const d = Math.hypot(dx, dy);
@@ -688,7 +705,8 @@ function blast(state, x, y, arrow) {
       state.events.push({ k: 'ward', id: p.id });
       continue;
     }
-    knock(p, Math.sign(dx) || 1, 2.4 * k * arrow.knock * 0.6, 0.4);
+    if (p.state === 'down') fling(p, (Math.sign(dx) || 1) * 2.4 * k, 2.6 * k);
+    else knock(p, Math.sign(dx) || 1, 2.4 * k * arrow.knock * 0.6, 0.4);
     const self = p.id === arrow.by ? 0.5 : 1;
     const dmg = 34 * k * (owner?.mods.dmg ?? 1) * self;
     state.events.push({ k: 'hurt', id: p.id, by: arrow.by, dmg: Math.round(dmg) });
@@ -704,22 +722,30 @@ function strike(state, arrow, p, bone, u, x, y) {
   if (p.shield > 0) {
     p.shield = 0;
     state.events.push({ k: 'ward', id: p.id });
-    if (kind.blast) blast(state, x, y, { ...arrow });
+    if (kind.blast) blast(state, x, y, arrow, p);
     return;
   }
   const self = p.id === arrow.by;
   let dmg = arrow.dmg * (0.35 + 0.65 * Math.min(1.15, speed / TUNE.SPEED[1])) * (self ? 0.5 : 1);
   dmg *= zone === 'head' ? TUNE.HEAD * arrow.head : (zone === 'body' ? 1 : TUNE.LIMB) * p.mods.armor;
-  if (p.safe > 0) dmg = 0;
   const dir = Math.sign(arrow.vx) || 1;
   const force = arrow.knock * Math.min(1.1, speed / TUNE.SPEED[1]);
   push(p, bone, (arrow.vx / speed) * 0.09 * force, (arrow.vy / speed) * 0.06 * force);
+  // The part that was hit feels it
+  const heavy = (force * p.mods.steady * (p.fresh > 0 ? 0.6 : 1)) / p.size;
+  const lame = p.sore[2] > 0 || p.sore[3] > 0;
+  let falls = heavy >= 1.5;
+  if (zone === 'head') {
+    p.dizzy = TUNE.DIZZY_S * Math.min(1, heavy);
+    falls ||= heavy >= 0.7;
+  } else if (zone === 'leg') falls ||= heavy >= (lame ? 0.4 : 0.92);
+  else if (zone === 'body') falls ||= heavy >= 0.75 && (lame || p.oy > 0 || Math.abs(p.lean) > 0.22);
+  if (bone >= 2) p.sore[(bone - 2) >> 1] = TUNE.SORE_S;
+  if (zone === 'arm' || zone === 'head') p.pull = 0;
   if (p.state === 'up') knock(p, dir, force * (zone === 'head' ? 1.15 : 1), { head: 1, body: 0.3, arm: 0.2, leg: -0.7 }[zone]);
-  if (zone === 'arm') p.armLimp = Math.max(p.armLimp, 0.55);
-  if (zone === 'leg') p.legLimp = Math.max(p.legLimp, 1.2);
-  if (zone === 'arm') p.pull = 0;
+  else if (p.state === 'down') fling(p, dir * 0.9 * heavy, 0.7 * heavy);
   if (zone === 'head' && owner && !self) owner.heads += 1;
-  if (kind.freeze && p.safe <= 0) {
+  if (kind.freeze) {
     p.frozen = kind.freeze * (p.size > 1 ? 0.5 : 1);
     p.pull = 0;
   }
@@ -743,7 +769,11 @@ function strike(state, arrow, p, bone, u, x, y) {
     blast(state, x, y, arrow);
     return;
   }
-  if (kind.lift && p.safe <= 0) liftOff(p, kind.lift);
+  if (kind.lift) liftOff(p, kind.lift);
+  else if (falls && !kind.freeze && p.state === 'up') {
+    topple(p, dir * (0.4 + 0.7 * heavy), 1.5, zone);
+    state.events.push({ k: 'fall', id: p.id });
+  }
   hurt(state, p, dmg, owner, { head: zone === 'head', vx: dir * 2.2 * arrow.knock });
 }
 
@@ -835,7 +865,7 @@ function moveArrows(state, dt) {
       if (hit && hit.at < first.at) first = { at: hit.at, perch: i, lx: hit.lx, ly: hit.ly };
     });
     for (const p of state.puppets) {
-      if (p.state === 'dead' || p.state === 'swim') continue;
+      if (p.state === 'dead' || p.state === 'swim' || p.safe > 0) continue; // Just out of the water: arrows fly through
       if (p.team === arrow.team && !(p.id === arrow.by && arrow.age > 0.7)) continue;
       if (Math.abs(p.p[HIP * 2] - x) > 3 || Math.abs(p.p[HIP * 2 + 1] - y) > 3.2) continue;
       for (let b = 0; b < BONES.length; b++) {
@@ -847,22 +877,32 @@ function moveArrows(state, dt) {
         if (d < r * p.size + 0.03 && at < first.at) first = { at, puppet: p, bone: b, u: b === 0 ? 0 : t };
       }
     }
+    // Paper does not stop an arrow, so lanterns are opened on the way
     for (const lantern of state.lanterns) {
       const [d, s] = closest(x, y, dx, dy, lantern.x, lantern.y, lantern.x, lantern.y);
-      if (d < 0.45 && s < first.at) first = { at: s, lantern };
+      if (d < 0.45 && s < first.at) openLantern(state, lantern, arrow);
     }
 
     if (first.at <= 1) {
       const at = Math.max(0, first.at);
-      const hx = x + dx * at;
-      const hy = y + dy * at;
+      let hx = x + dx * at;
+      let hy = y + dy * at;
+      if (first.puppet && first.bone >= 2) {
+        // A thin arm in front of the face does not save it: the arrow brushes past and goes on into the head
+        const h = first.puppet;
+        const way = Math.hypot(dx, dy) || 1e-6;
+        const far = (HEAD_R + ARM_L) * 2 * h.size;
+        const r = HEAD_R * h.size;
+        const [d, s] = closest(hx, hy, (dx / way) * far, (dy / way) * far, h.p[0], h.p[1], h.p[0], h.p[1]);
+        if (d < r * 0.95) {
+          const deep = Math.max(0, s * far - Math.sqrt(r * r - d * d));
+          hx += (dx / way) * deep;
+          hy += (dy / way) * deep;
+          first = { ...first, bone: 0, u: 0 };
+        }
+      }
       if (first.puppet) strike(state, arrow, first.puppet, first.bone, first.u, hx, hy);
-      else if (first.lantern) {
-        openLantern(state, first.lantern, arrow);
-        arrow.x += dx;
-        arrow.y += dy;
-        flying.push(arrow); // Paper does not stop an arrow
-      } else if (kind.blast) blast(state, hx, hy, arrow);
+      else if (kind.blast) blast(state, hx, hy, arrow);
       else state.events.push({ k: 'stick', perch: first.perch, lx: first.lx, ly: first.ly, a: Math.atan2(arrow.vy, arrow.vx) - state.floors[first.perch].a, type: arrow.type, x: hx, y: hy });
       continue;
     }
@@ -943,9 +983,10 @@ function satisfy(p, times) {
   }
 }
 
-/** Keeps a loose puppet on top of the perches. Returns the perch its hip rests on, or -1. */
+/** Keeps a loose puppet on top of the perches. Returns [the perch its hip rests on, the one anything touches], -1 for none. */
 function rest(state, p) {
   let on = -1;
+  let touch = -1;
   state.floors.forEach((floor, index) => {
     const kind = PERCHES[floor.kind];
     const c = Math.cos(floor.a);
@@ -966,10 +1007,11 @@ function rest(state, p) {
       const my = floor.y - old.y;
       p.q[i * 2] = lerp(p.q[i * 2] - s * lift, p.p[i * 2] - mx, 0.35);
       p.q[i * 2 + 1] = lerp(p.q[i * 2 + 1] + c * lift, p.p[i * 2 + 1] - my, 0.8);
+      touch = index;
       if (i === HIP) on = index;
     }
   });
-  return on;
+  return [on, touch];
 }
 
 function integrate(p, damping, dt) {
@@ -999,39 +1041,44 @@ function bathe(state, p) {
   }
 }
 
+function bendBow(state, p, dt) {
+  p.nock = Math.max(0, p.nock - dt);
+  if (p.drawing && p.nock <= 0 && state.phase !== 'end' && canDraw(p)) {
+    const rate = (p.mods.draw * (p.haste > 0 ? 1.6 : 1) * (p.sore[0] > 0 ? 0.65 : 1) * (p.state === 'down' ? 0.7 : 1)) / TUNE.DRAW_S;
+    const strength = Math.min(p.power, maxPull(p)); // A tired or wounded puppet cannot bend the bow all the way
+    p.pull = p.pull < strength ? Math.min(strength, p.pull + rate * dt) : Math.max(strength, p.pull - rate * dt);
+    if (p.pull > 0.6) p.stamina = Math.max(0, p.stamina - 9 * dt);
+  } else if (!p.drawing) p.pull = Math.max(0, p.pull - 5 * dt);
+  if (!p.drawing || p.pull < 0.6) p.stamina = Math.min(100, p.stamina + 26 * p.mods.regen * dt);
+}
+
+const wish = (p) => (p.keys & KEY_RIGHT ? 1 : 0) - (p.keys & KEY_LEFT ? 1 : 0);
+
 function standing(state, p, dt) {
-  const st = STANCES[p.stance];
   const floor = state.floors[p.perch];
   const kind = PERCHES[floor.kind];
   const acting = p.frozen <= 0 && state.phase !== 'end';
-
-  // Bow
-  p.nock = Math.max(0, p.nock - dt);
-  if (p.drawing && acting && p.nock <= 0 && p.armLimp <= 0) {
-    const rate = ((st.draw || 1) * p.mods.draw * (p.haste > 0 ? 1.6 : 1)) / TUNE.DRAW_S;
-    const strength = Math.min(p.power, 0.4 + p.stamina / 30); // A tired puppet cannot bend the bow all the way
-    p.pull = p.pull < strength ? Math.min(strength, p.pull + rate * dt) : Math.max(strength, p.pull - rate * dt);
-    if (p.pull > 0.6) p.stamina = Math.max(0, p.stamina - 9 * (st.hold ?? 1) * dt);
-  } else if (!p.drawing) p.pull = Math.max(0, p.pull - 5 * dt);
-  if (!p.drawing || p.pull < 0.6) p.stamina = Math.min(100, p.stamina + 26 * p.mods.regen * (st.regen || 1) * dt);
+  bendBow(state, p, dt);
 
   // Feet
-  const want = acting ? ((p.keys & KEY_RIGHT ? 1 : 0) - (p.keys & KEY_LEFT ? 1 : 0)) * TUNE.WALK * (st.walk ?? 1) * (p.legLimp > 0 ? 0.45 : 1) : 0;
+  const lame = (p.sore[2] > 0 ? 1 : 0) + (p.sore[3] > 0 ? 1 : 0);
+  const want = acting ? wish(p) * TUNE.WALK * [1, 0.6, 0.4][lame] : 0;
+  p.crouch += clamp(lame * 0.12 - p.crouch, -0.5 * dt, 1.4 * dt); // Sinks into the knee that was hit
   const grounded = p.oy <= 0;
   const grip = (grounded ? (want ? 16 : 9) : 3) * dt;
   p.vx += clamp(want - p.vx, -grip, grip);
   const jump = Boolean(p.keys & KEY_JUMP);
-  if (jump && !p.jumpHeld && grounded && acting && (st.jump ?? 1) > 0 && p.stamina >= 12) {
-    p.vy = TUNE.JUMP * (st.jump ?? 1);
+  if (jump && !p.jumpHeld && grounded && acting && p.stamina >= 12) {
+    p.vy = TUNE.JUMP * (lame ? 0.75 : 1);
     p.oy = 0.01;
-    p.stamina -= 16;
+    p.stamina = Math.max(0, p.stamina - 16);
     state.events.push({ k: 'jump', id: p.id });
   }
   p.jumpHeld = jump;
   const edge = kind.w - 0.12;
   let next = p.ox + p.vx * dt;
   // Nobody walks off by accident; only being pushed gets a puppet over the edge
-  if (want && Math.abs(next) > edge && Math.abs(p.vx) <= TUNE.WALK * 1.02 && Math.abs(p.ox) <= edge + 0.01) {
+  if ((want || p.shoved <= 0) && Math.abs(next) > edge && Math.abs(p.vx) <= TUNE.WALK * 1.02 && Math.abs(p.ox) <= edge + 0.01) {
     next = clamp(next, -edge, edge);
     p.vx = 0;
   }
@@ -1069,8 +1116,8 @@ function standing(state, p, dt) {
   const g = TUNE.FALL * dt * dt;
   for (let i = 0; i < POINTS; i++) {
     let [spring, damping] = MUSCLE[i];
-    const limp = (p.armLimp > 0 && i >= ELBOW_BOW && i <= HAND_STRING) || (p.legLimp > 0.6 && i >= KNEE_FRONT) ? 0.12 : 1;
-    spring *= limp * p.wake * p.wake;
+    const firm = i >= ELBOW_BOW && limp(p, (i - ELBOW_BOW) >> 1) ? 0.12 : 1;
+    spring *= firm * p.wake * p.wake;
     if (p.frozen > 0) damping = 0.3;
     // Measured against the moving floor, so a swing does not leave its puppet behind
     const x = p.p[i * 2] + mx;
@@ -1080,14 +1127,15 @@ function standing(state, p, dt) {
     p.q[i * 2] = x;
     p.q[i * 2 + 1] = y;
     p.p[i * 2] = x + vx + (target[i * 2] - x) * spring;
-    p.p[i * 2 + 1] = y + vy + (target[i * 2 + 1] - y) * spring - g * (1 - limp * p.wake);
+    p.p[i * 2 + 1] = y + vy + (target[i * 2 + 1] - y) * spring - g * (1 - firm * p.wake);
   }
   satisfy(p, 3);
 }
 
 function movePuppet(state, p, dt) {
   p.timer += dt;
-  for (const key of ['frozen', 'haste', 'safe', 'armLimp', 'legLimp']) if (p[key] > 0) p[key] = Math.max(0, p[key] - dt);
+  for (const key of ['frozen', 'haste', 'safe', 'shoved', 'dizzy', 'fresh']) if (p[key] > 0) p[key] = Math.max(0, p[key] - dt);
+  for (let i = 0; i < 4; i++) p.sore[i] = Math.max(0, p.sore[i] - dt);
   if (p.state !== 'dead') p.rage = Math.min(100, p.rage + (state.phase === 'fight' ? 1.6 * p.mods.rage + p.mods.foeRage : 0) * dt);
 
   if (p.state === 'swim') {
@@ -1105,33 +1153,65 @@ function movePuppet(state, p, dt) {
   // Loose
   const hipY = p.p[HIP * 2 + 1];
   if (p.state === 'dead' && hipY < -2.5) return;
+  if (p.state === 'down') lying(state, p, dt);
   integrate(p, hipY < 0 ? 0.9 : 0.996, dt);
   satisfy(p, 5);
-  const on = rest(state, p);
+  const [on, touch] = rest(state, p);
+  p.touch = touch;
   if (hipY >= -0.12 && p.p[HIP * 2 + 1] < -0.12) {
     bathe(state, p);
     return;
   }
   if (p.state !== 'down') return;
-  if (p.p[HIP * 2 + 1] < -0.4) bathe(state, p);
-  else if (on >= 0 && p.timer > 1.15 && p.frozen <= 0) {
-    const floor = state.floors[on];
-    const free = !state.puppets.some((o) => o !== p && o.perch === on && o.state !== 'dead');
-    if (on !== p.perch && !free) {
-      // Landed at somebody else's feet: rolls on until it drops off
-      p.q[HIP * 2] -= 0.02 * Math.sign(p.p[HIP * 2] - floor.x || 1);
-      return;
-    }
-    p.perch = on;
-    const lx = (p.p[HIP * 2] - floor.x) * Math.cos(floor.a) + (p.p[HIP * 2 + 1] - floor.y) * Math.sin(floor.a);
-    const edge = PERCHES[floor.kind].w - 0.15;
-    Object.assign(p, { state: 'up', timer: 0, wake: 0.15, ox: clamp(lx, -edge, edge), vx: 0, oy: 0, vy: 0, lean: 0, leanV: 0 });
-    state.events.push({ k: 'up', id: p.id });
-  } else if (p.timer > 5) {
+  if (p.p[HIP * 2 + 1] < -0.4) {
+    bathe(state, p);
+    return;
+  }
+  if (p.timer > 6) {
     // Stuck somewhere odd
     p.state = 'swim';
     p.timer = 0;
+    return;
   }
+  // Up again: when its player says so, even while it only hangs on by a hand, and by itself after a while
+  const at = p.rise ? touch : on;
+  const patience = state.phase === 'fight' ? TUNE.LIE_S : TUNE.DOWN_S;
+  if (at < 0 || p.timer < TUNE.DOWN_S || p.frozen > 0 || p.dizzy > 0 || (!p.rise && p.timer < patience)) return;
+  const floor = state.floors[at];
+  if (at !== p.perch && state.puppets.some((o) => o !== p && o.perch === at && o.state !== 'dead')) {
+    // Landed at somebody else's feet: rolls on until it drops off
+    p.q[HIP * 2] -= 0.02 * Math.sign(p.p[HIP * 2] - floor.x || 1);
+    return;
+  }
+  p.perch = at;
+  const lx = (p.p[HIP * 2] - floor.x) * Math.cos(floor.a) + (p.p[HIP * 2 + 1] - floor.y) * Math.sin(floor.a);
+  const edge = PERCHES[floor.kind].w - 0.15;
+  Object.assign(p, { state: 'up', timer: 0, wake: 0.15, fresh: TUNE.FRESH_S, rise: false, ox: clamp(lx, -edge, edge), vx: 0, oy: 0, vy: 0, lean: 0, leanV: 0, pull: 0 });
+  state.events.push({ k: 'up', id: p.id });
+}
+
+/** What a puppet can still do on its back: roll, shoot, and ask to get up. */
+function lying(state, p, dt) {
+  const jump = Boolean(p.keys & KEY_JUMP);
+  if (jump && !p.jumpHeld) p.rise = true; // Pressed too early it is kept until it works
+  p.jumpHeld = jump;
+  const acting = p.frozen <= 0 && p.dizzy <= 0 && state.phase !== 'end';
+  const roll = acting && p.touch >= 0 ? wish(p) : 0;
+  if (roll && (p.p[HIP * 2] - p.q[HIP * 2]) * roll < 1.7 * dt) {
+    const low = state.floors[p.touch].y;
+    // The upper side gets more of it, so it turns over instead of sliding
+    for (let i = 0; i < POINTS; i++) p.q[i * 2] -= roll * dt * (0.25 + clamp(p.p[i * 2 + 1] - low, 0, 1) * 0.5);
+  }
+  bendBow(state, p, dt);
+  if (p.pull <= 0.04) return;
+  const goal = (i, [x, y]) => {
+    for (const [k, v] of [[i * 2, p.p[NECK * 2] + x * p.size], [i * 2 + 1, p.p[NECK * 2 + 1] + y * p.size]]) {
+      const d = v - p.p[k];
+      p.p[k] += d * 0.3;
+      p.q[k] += d * 0.24; // Mostly moved there, only a little thrown
+    }
+  };
+  bowArms(goal, [0, 0], p.aim, p.pull);
 }
 
 // ── Rounds and waves ────────────────────────────────────────────
@@ -1212,7 +1292,7 @@ export function stepArchers(state) {
 
   for (const p of state.puppets) movePuppet(state, p, dt);
   moveArrows(state, dt);
-  for (const e of state.events) if (e.k === 'hit' && e.by !== e.id) {
+  for (const e of state.events) if ((e.k === 'hit' || (e.k === 'hurt' && e.by)) && e.by !== e.id) {
     const p = byId(state, e.id);
     if (p) p.lastBy = e.by;
   }
@@ -1249,6 +1329,7 @@ export function setupOf(state) {
     wave: state.wave,
     waves: state.script?.length || 0,
     wind: state.wind,
+    special: arrowIndex(state.special),
     target: state.target,
     perches: state.perches,
     roster: state.puppets.map((p) => ({ id: p.id, team: p.team, name: p.name, avatar: p.avatar, foe: p.foe, size: p.size, special: p.special, maxHp: p.maxHp, blessings: { ...p.blessings } })),
@@ -1277,7 +1358,7 @@ export function packArchers(state) {
       Math.floor(p.rage),
       Math.round(p.aim * 1000),
       cm(p.pull),
-      p.stance,
+      p.sore.reduce((sum, left, i) => sum + (left > 0 ? 1 << i : 0), p.dizzy > 0 ? 16 : 0),
       p.shield,
       cm(p.frozen),
       cm(p.haste),
@@ -1306,7 +1387,8 @@ export function unpackArchers(pack) {
       rage: v[4],
       aim: v[5] / 1000,
       pull: v[6] / 100,
-      stance: v[7],
+      sore: v[7] & 15, // One bit each: bow arm, string arm, front leg, back leg
+      dizzy: Boolean(v[7] & 16),
       shield: v[8] > 0,
       frozen: v[9] / 100,
       haste: v[10] / 100,

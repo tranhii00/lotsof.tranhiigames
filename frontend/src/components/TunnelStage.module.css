@@ -124,6 +124,14 @@
   content: none;
 }
 
+.endless[data-goal='record']::after {
+  content: '🏆';
+}
+
+.endless[data-goal='mark']::after {
+  content: '🚩';
+}
+
 .track span {
   position: absolute;
   top: 50%;
@@ -275,6 +283,10 @@
 
 .keys strong {
   color: var(--text-secondary);
+}
+
+.keys span {
+  display: inline-block;
 }
 
 .toggle {

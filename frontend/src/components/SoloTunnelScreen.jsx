@@ -7,6 +7,7 @@ import { TRACKS, loadLantern, saveLantern, timeText } from '../utils/tunnelStore
 import AudioControl from './AudioControl';
 import TunnelShoes from './TunnelShoes';
 import TunnelStage from './TunnelStage';
+import SoloBar from './SoloBar';
 import styles from './SoloArcherScreen.module.css';
 
 const ME = 'me';
@@ -24,12 +25,12 @@ export default function SoloTunnelScreen({ avatar, onExit }) {
     return next < 0 ? 0 : next;
   });
 
+  const kept = useRef(data);
   const change = useCallback((patch) => {
-    setData((old) => {
-      const next = { ...old, ...(typeof patch === 'function' ? patch(old) : patch) };
-      saveLantern(next);
-      return next;
-    });
+    const old = kept.current;
+    kept.current = { ...old, ...(typeof patch === 'function' ? patch(old) : patch) };
+    saveLantern(kept.current);
+    setData(kept.current);
   }, []);
 
   const start = (mode, n = track) => {
@@ -66,12 +67,7 @@ export default function SoloTunnelScreen({ avatar, onExit }) {
 
   return (
     <div className={styles.home}>
-      <header className={styles.header}>
-        <button type="button" className={styles.quiet} onClick={onExit}>
-          ← Trang chủ
-        </button>
-        <AudioControl compact />
-      </header>
+      <SoloBar onExit={onExit} />
       <h1 className={styles.title}>Đèn Kéo Quân</h1>
 
       <section className={styles.panel}>
@@ -170,11 +166,15 @@ function Match({ match, shape, shoe, avatar, best, onFinish, onHome, onAgain, on
 
   useEffect(() => {
     source.paused = paused;
-  }, [paused, source]);
+    if (!result) return undefined;
+    // The race runs on for a moment behind the result, then everything rests
+    const timer = setTimeout(() => (source.paused = true), 1200);
+    return () => clearTimeout(timer);
+  }, [paused, result, source]);
 
   useEffect(() => {
     const onKey = (e) => {
-      if (e.code === 'KeyP' && !e.repeat && !done.current) setPaused((v) => !v);
+      if (e.code === 'KeyP' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !done.current) setPaused((v) => !v);
     };
     const hide = () => document.hidden && !done.current && setPaused(true);
     window.addEventListener('keydown', onKey);
@@ -205,7 +205,7 @@ function Match({ match, shape, shoe, avatar, best, onFinish, onHome, onAgain, on
         <button type="button" className={styles.quiet} onClick={onHome} aria-label="Về danh sách">
           ←
         </button>
-        <strong className={styles.matchTitle} style={{ flex: 1 }}>
+        <strong className={styles.matchTitle} style={{ flex: 1, marginRight: 8 }}>
           {race ? `Đường ${track + 1}: ${TRACKS[track].name}` : `Chạy vô tận, ${SHAPES[shape].name.toLowerCase()}`}
         </strong>
         <button type="button" className={styles.quiet} onClick={() => setPaused((v) => !v)} aria-label={paused ? 'Chơi tiếp' : 'Tạm dừng'} disabled={Boolean(result)}>
@@ -213,7 +213,7 @@ function Match({ match, shape, shoe, avatar, best, onFinish, onHome, onAgain, on
         </button>
         <AudioControl compact />
       </header>
-      <TunnelStage source={source} meId={ME} people={people} look={race ? TRACKS[track].look : shape + 1} playing={!paused && !result} bottomGap={10} onEvent={onEvent}>
+      <TunnelStage source={source} meId={ME} people={people} look={race ? TRACKS[track].look : shape + 1} playing={!paused && !result} best={race ? null : best} bottomGap={10} onEvent={onEvent}>
         {paused && !result && (
           <div className={styles.overlay} role="group" aria-label="Tạm dừng">
             <p className={styles.overlayTitle}>Tạm dừng</p>

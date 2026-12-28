@@ -127,7 +127,7 @@
 }
 
 .mine .bubble {
-  background: linear-gradient(135deg, var(--cyan-strong), #0284c7);
+  background: linear-gradient(135deg, #0e7490, #0369a1);
   color: #fff;
   border-bottom-right-radius: 3px;
 }

@@ -2,7 +2,9 @@ import { useState, useEffect, useRef } from 'react';
 import { PLAYER_COLORS, sanitizeAvatar } from '../constants';
 import AudioControl from './AudioControl';
 import ChatPanel from './ChatPanel';
+import Dialog from './Dialog';
 import MembersSheet from './MembersSheet';
+import VoiceControl from './VoiceControl';
 import { useRoom } from '../state/RoomContext';
 import styles from './GameShell.module.css';
 
@@ -21,36 +23,47 @@ export default function GameShell({
   wideStage = false,
   compactLandscape = false,
   solo = false, // Played alone on this device: no room, no chat, no session score
+  alone = false, // In a room, but nobody else is there yet: nobody to chat with or to score against
   forfeitText = null, // Instead of "your opponent wins"
+  leaveSaved = false, // solo: the match can be continued later
+  leaveFree = false, // solo: nothing is lost by leaving, so nobody is asked
   headerCenter = null,
   children,
 }) {
-  const { me, players, spectators, spectating, seat, actions } = useRoom();
+  const { me, players, spectators, spectating, seat, actions, covered } = useRoom();
   const [membersOpen, setMembersOpen] = useState(false);
   const [chatOpenMobile, setChatOpenMobile] = useState(false);
   const [unread, setUnread] = useState(0);
   const [confirmAction, setConfirmAction] = useState(null); // 'leave' | 'forfeit' | null
-  const lastSeenCountRef = useRef(chatMsgs.length);
+  const lastSeenRef = useRef(chatMsgs.at(-1)?.seq ?? 0);
+
+  // The match is over or the next one begins: "give up?" is no longer a question
+  useEffect(() => {
+    if (covered) setConfirmAction(null);
+  }, [covered]);
 
   // Track unread opponent messages when mobile chat drawer is closed
   useEffect(() => {
+    const last = chatMsgs.at(-1)?.seq ?? 0;
     if (chatOpenMobile) {
-      lastSeenCountRef.current = chatMsgs.length;
+      lastSeenRef.current = last;
       setUnread(0);
       return;
     }
-    const newMsgs = chatMsgs.slice(lastSeenCountRef.current);
+    if (last < lastSeenRef.current) lastSeenRef.current = 0; // Another room, counted anew
+    const newMsgs = chatMsgs.filter((m) => m.seq > lastSeenRef.current);
     const oppCount = newMsgs.filter((m) => !m.system && !m.isMine && m.senderId !== me).length;
     if (oppCount > 0) {
       setUnread((u) => u + oppCount);
     }
-    lastSeenCountRef.current = chatMsgs.length;
+    lastSeenRef.current = last;
   }, [chatMsgs, chatOpenMobile, me]);
 
   const myWins = mePlayer?.score || 0;
   const oppWins = oppPlayer?.score || 0;
   const activePlayers = Array.isArray(playersList) && playersList.length > 0 ? playersList : null;
   const isMultiplayer = Boolean(activePlayers && activePlayers.length > 2);
+  const bare = solo || alone;
   const hasSecondButton = spectating || (canForfeit && Boolean(onForfeit));
   const seatText = !seat?.free ? '👁 Đang xem' : seat.now ? '+ Vào chơi' : seat.wanted ? '✓ Ván sau vào' : '+ Chơi ván sau';
 
@@ -62,9 +75,9 @@ export default function GameShell({
           <button
             type="button"
             className={styles.ghostBtn}
-            onClick={() => setConfirmAction('leave')}
-            title={solo ? 'Bỏ ván này' : 'Rời phòng chơi'}
-            aria-label={solo ? 'Bỏ ván này' : 'Rời phòng chơi'}
+            onClick={() => ((alone && !roomId) || leaveFree ? onLeave() : setConfirmAction('leave'))}
+            title={solo ? 'Thoát ra menu' : 'Rời phòng chơi'}
+            aria-label={solo ? 'Thoát ra menu' : 'Rời phòng chơi'}
           >
             <span className={styles.btnText}>Thoát</span>
           </button>
@@ -105,7 +118,7 @@ export default function GameShell({
         </div>
 
         <div className={styles.rightGroup}>
-          {!solo && (
+          {!bare && (
           <button
             type="button"
             className={styles.membersBtn}
@@ -122,7 +135,7 @@ export default function GameShell({
           </button>
           )}
 
-          {solo ? null : isMultiplayer ? (
+          {bare ? null : isMultiplayer ? (
             <div className={`${styles.multiScoreStrip} tabular-nums`} title="Điểm phiên của từng người chơi">
               {activePlayers.map((p, idx) => {
                 const av = sanitizeAvatar(p.avatar);
@@ -148,7 +161,7 @@ export default function GameShell({
             </div>
           )}
 
-          {!solo && (
+          {!bare && (
           <button
             type="button"
             className={`${styles.mobileChatBtn} ${chatOpenMobile ? styles.mobileChatActive : ''}`}
@@ -161,15 +174,17 @@ export default function GameShell({
           </button>
           )}
 
+          {!bare && roomId && <VoiceControl />}
+
           <AudioControl compact />
         </div>
       </header>
 
       {/* Main Responsive Arena + Desktop Sidebar Chat */}
-      <div className={`${styles.workspace} ${wideStage ? styles.wideStage : ''} ${solo ? styles.soloStage : ''}`}>
+      <div className={`${styles.workspace} ${wideStage ? styles.wideStage : ''} ${bare ? styles.soloStage : ''}`}>
         <main className={styles.stage}>{children}</main>
 
-        {!solo && (
+        {!bare && (
         <aside className={styles.desktopSidebar} aria-label="Trò chuyện phòng">
           <div className={styles.sidebarHeader}>
             <span className={styles.sidebarTitle}>Trò chuyện</span>
@@ -186,14 +201,8 @@ export default function GameShell({
 
       {/* Mobile Slide-Up Chat Sheet */}
       {chatOpenMobile && (
-        <div
-          className={styles.mobileSheetBackdrop}
-          onClick={() => setChatOpenMobile(false)}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Trò chuyện"
-        >
-          <div className={styles.mobileSheet} onClick={(e) => e.stopPropagation()}>
+        <Dialog className={styles.mobileSheetBackdrop} onClose={() => setChatOpenMobile(false)} aria-label="Trò chuyện">
+          <div className={styles.mobileSheet}>
             <div className={styles.sheetHandleBar}>
               <span className={styles.sidebarTitle}>Trò chuyện • Phòng {roomId}</span>
               <button
@@ -209,29 +218,27 @@ export default function GameShell({
               <ChatPanel messages={chatMsgs} socketId={me} onSend={onChat} />
             </div>
           </div>
-        </div>
+        </Dialog>
       )}
 
       {/* Inline Lightweight Confirmation Dialog */}
       {confirmAction && (
-        <div
-          className={styles.confirmBackdrop}
-          onClick={() => setConfirmAction(null)}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="confirm-action-title"
-        >
-          <div className={styles.confirmCard} onClick={(e) => e.stopPropagation()}>
+        <Dialog className={styles.confirmBackdrop} onClose={() => setConfirmAction(null)} aria-labelledby="confirm-action-title">
+          <div className={styles.confirmCard}>
             <h3 id="confirm-action-title" className={styles.confirmTitle}>
-              {confirmAction !== 'leave' ? 'Nhận thua ván này?' : solo ? 'Bỏ ván này?' : 'Rời khỏi phòng chơi?'}
+              {confirmAction !== 'leave' ? 'Nhận thua ván này?' : solo ? (leaveSaved ? 'Tạm nghỉ ván này?' : 'Bỏ ván này?') : 'Rời khỏi phòng chơi?'}
             </h3>
             <p className={styles.confirmDesc}>
               {confirmAction === 'leave' && solo
-                ? 'Ván đang chơi sẽ không được lưu lại.'
+                ? leaveSaved
+                  ? 'Ván được giữ lại trên máy này, lần sau bấm Chơi tiếp ván dở là đi tiếp.'
+                  : 'Ván đang chơi sẽ không được lưu lại.'
                 : confirmAction === 'forfeit' && forfeitText
                 ? forfeitText
                 : confirmAction === 'leave'
-                ? 'Phòng vẫn mở khi còn người. Muốn vào lại thì ra Trang chủ, mục Phòng gần đây.'
+                ? alone
+                  ? 'Chỉ có mình bạn nên phòng sẽ đóng lại, link đã gửi cũng không dùng được nữa.'
+                  : 'Phòng vẫn mở khi còn người. Muốn vào lại thì ra Trang chủ, mục Phòng gần đây.'
                 : isMultiplayer
                   ? 'Bạn sẽ rút khỏi trận đấu này (những người còn lại vẫn tiếp tục), nhưng vẫn ở trong phòng chờ ván sau.'
                   : 'Đối thủ sẽ thắng ván hiện tại, nhưng hai bạn vẫn ở nguyên trong phòng để chơi lại hoặc về Menu game.'}
@@ -254,11 +261,11 @@ export default function GameShell({
                   else if (act === 'forfeit') onForfeit();
                 }}
               >
-                {confirmAction !== 'leave' ? 'Xác nhận đầu hàng' : solo ? 'Bỏ ván' : 'Rời phòng'}
+                {confirmAction !== 'leave' ? 'Xác nhận đầu hàng' : solo ? (leaveSaved ? 'Tạm nghỉ' : 'Bỏ ván') : 'Rời phòng'}
               </button>
             </div>
           </div>
-        </div>
+        </Dialog>
       )}
     </div>
   );

@@ -379,12 +379,14 @@ function lose(w, r, out) {
 function comeBack(w, r, out) {
   const { course: c } = w;
   r.state = 'run';
-  const carried = r.tries >= TUNE.TRIES && r.section + 1 < c.starts.length;
+  const carried = r.tries >= TUNE.TRIES;
+  const final = r.section + 1 >= c.starts.length;
   if (carried) {
-    r.section += 1;
+    if (!final) r.section += 1;
     r.tries = 0;
   }
-  r.s = (c.starts[r.section] + 0.6) * ROW;
+  // Nothing comes after the last section but the full rows in front of the finish
+  r.s = (carried && final ? c.end - 1.4 : c.starts[r.section] + 0.6) * ROW;
   r.f = Math.floor(c.entries[r.section] / c.lanes);
   r.x = ((c.entries[r.section] % c.lanes) + 0.5) * c.lane;
   Object.assign(r, { h: 0, vs: 6.5, vx: 0, vh: 0, ground: 1, coyote: 0, buffer: 0, hold: 0, air: 0, boost: 0, stun: 0, immune: 80 });
@@ -417,6 +419,8 @@ export function stepRunner(w, r, keys, out = null) {
     r.x = Math.max(0.3, Math.min(c.W - 0.3, r.x + r.vx * dt));
     return;
   }
+  // A gift that is already on its way arrives even while falling
+  for (const e of w.fx) if (e.k === 'item' && e.id === r.id && e.at === r.tick && !r.item) r.item = e.v;
   if (r.state === 'lost') {
     r.vh -= TUNE.GRAVITY * dt;
     r.h += r.vh * dt;
@@ -432,10 +436,8 @@ export function stepRunner(w, r, keys, out = null) {
 
   // What others did to me
   for (const e of w.fx) {
-    if (e.id !== r.id || e.at !== r.tick) continue;
-    if (e.k === 'item') {
-      if (!r.item) r.item = e.v;
-    } else if (r.shield) {
+    if (e.id !== r.id || e.at !== r.tick || e.k === 'item') continue;
+    if (r.shield) {
       r.shield = 0;
       out?.push({ k: 'saved', id: r.id });
     } else if (e.k === 'set') {
@@ -518,9 +520,17 @@ export function stepRunner(w, r, keys, out = null) {
       // Straight on up the next wall
       const right = r.x >= c.W;
       const over = right ? r.x - c.W : -r.x;
-      r.f = (r.f + (right ? 1 : c.sides - 1)) % c.sides;
-      r.x = right ? over : c.W - over - 1e-6;
-      out?.push({ k: 'turn', id: r.id });
+      const f = (r.f + (right ? 1 : c.sides - 1)) % c.sides;
+      const x = right ? over : c.W - over - 1e-6;
+      if (!steer && drift === r.vx && !under(w, f, x, r.s, r.tick)) {
+        // Only sliding on after a landing: holds on at the edge of the hole
+        r.x = right ? c.W - 1e-6 : 0;
+        r.vx = 0;
+      } else {
+        r.f = f;
+        r.x = x;
+        out?.push({ k: 'turn', id: r.id });
+      }
     }
   } else {
     let g = TUNE.GRAVITY * (r.vh < 0 ? shoe.fall || 1 : 1);
@@ -533,25 +543,34 @@ export function stepRunner(w, r, keys, out = null) {
     }
     r.vh -= g * dt;
     r.h += r.vh * dt;
-    // The first wall that is touched becomes the floor
-    let hit = r.h <= 0 && r.vh <= 0 ? 0 : -1;
-    if (hit < 0) {
-      const a = r.x - c.W / 2;
-      const b = r.h - c.R;
-      for (let j = 1; j < c.sides; j++) if (-a * c.sin[j] + b * c.cos[j] + c.R <= 0 && -r.vx * c.sin[j] + r.vh * c.cos[j] < 0) hit = j;
-    }
-    if (hit >= 0) {
-      const old = hit ? { f: r.f, x: r.x, h: r.h, vx: r.vx, vh: r.vh } : null;
-      if (hit) turnTo(r, c, hit);
-      if (under(w, r.f, r.x, r.s, r.tick)) {
-        out?.push({ k: 'land', id: r.id, v: Math.round(-r.vh), turn: hit > 0 });
+    // Any wall that is touched can become the floor. In a corner that may be two: a hole in one does not hide the other
+    const a = r.x - c.W / 2;
+    const b = r.h - c.R;
+    const { vx, vh } = r;
+    let hole = -1;
+    let deep = -0.12;
+    for (let j = 0; j < c.sides; j++) {
+      const h = j ? -a * c.sin[j] + b * c.cos[j] + c.R : r.h;
+      if (h > 0 || (j ? -vx * c.sin[j] + vh * c.cos[j] >= 0 : vh > 0)) continue;
+      const f = (r.f + j) % c.sides;
+      if (under(w, f, a * c.cos[j] + b * c.sin[j] + c.W / 2, r.s, r.tick)) {
+        if (j) turnTo(r, c, j);
+        out?.push({ k: 'land', id: r.id, v: Math.round(-r.vh), turn: j > 0 });
         r.h = 0;
         r.vh = 0;
         r.ground = 1;
         r.air = 0;
         r.x = Math.max(0, Math.min(c.W - 1e-6, r.x));
-      } else if (r.h < -0.12) lose(w, r, out);
-      else if (hit) Object.assign(r, old);
+        break;
+      }
+      if (h < deep) {
+        deep = h;
+        hole = j;
+      }
+    }
+    if (hole >= 0 && !r.ground) {
+      if (hole) turnTo(r, c, hole);
+      lose(w, r, out);
     }
   }
   if (r.state !== 'run') return;

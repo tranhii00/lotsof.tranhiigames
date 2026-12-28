@@ -14,7 +14,10 @@
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: 10px;
-  padding: 10px 16px;
+  --bar-y: 10px;
+  --bar-x: 16px;
+  /* The banner, when there is one, already keeps clear of the notch */
+  padding: max(var(--bar-y), calc(env(safe-area-inset-top) - var(--banner-h, 0px))) max(var(--bar-x), env(safe-area-inset-right)) var(--bar-y) max(var(--bar-x), env(safe-area-inset-left));
   background: rgba(8, 11, 20, 0.86);
   border-bottom: 1px solid var(--border);
   backdrop-filter: blur(12px);
@@ -52,6 +55,21 @@
   font-weight: 700;
   white-space: nowrap;
   color: var(--text-secondary);
+}
+
+/* Small to look at, still easy to hit. Only up and down: sideways it would reach into the next button */
+.ghostBtn,
+.membersBtn,
+.mobileChatBtn {
+  position: relative;
+}
+
+.ghostBtn::after,
+.membersBtn::after,
+.mobileChatBtn::after {
+  content: '';
+  position: absolute;
+  inset: -7px 0;
 }
 
 .ghostBtn:hover {
@@ -212,7 +230,7 @@
   height: 18px;
   padding: 0 5px;
   border-radius: var(--r-pill);
-  background: var(--rose-strong);
+  background: #e11d48;
   color: #fff;
   font-size: 0.7rem;
   font-weight: 800;
@@ -254,7 +272,7 @@
 
 .desktopSidebar {
   position: sticky;
-  top: 76px;
+  top: calc(76px + var(--banner-h, 0px));
   height: calc(100dvh - 96px - var(--banner-h, 0px));
   max-height: 680px;
   display: flex;
@@ -361,7 +379,7 @@
   background: var(--bg-elevated);
   border-top: 1px solid var(--border-strong);
   border-radius: var(--r-xl) var(--r-xl) 0 0;
-  padding: 12px 14px 14px;
+  padding: 12px 14px max(14px, env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -388,8 +406,8 @@
 }
 
 .sheetCloseBtn {
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   border-radius: var(--r-pill);
   background: var(--surface);
   color: var(--text-secondary);
@@ -405,7 +423,7 @@
 .confirmBackdrop {
   position: fixed;
   inset: 0;
-  z-index: 900;
+  z-index: 850; /* Below the result and the countdown */
   background: rgba(4, 6, 12, 0.72);
   display: flex;
   align-items: center;
@@ -462,13 +480,13 @@
   flex: 1;
   min-height: 44px;
   border-radius: var(--r-md);
-  background: var(--rose-strong);
+  background: #e11d48;
   color: #fff;
   font-weight: 800;
 }
 
 .confirmDanger:hover {
-  background: #e11d48;
+  background: #be123c;
 }
 
 @media (max-width: 1020px) {
@@ -502,7 +520,8 @@
 
 @media (max-width: 640px) {
   .topBar {
-    padding: 8px 10px;
+    --bar-y: 8px;
+    --bar-x: 10px;
     gap: 6px;
   }
 
@@ -546,10 +565,10 @@
 
 }
 
-@media (max-width: 520px) {
+@media (max-width: 560px) {
   .topBar {
     grid-template-columns: auto minmax(0, 1fr) auto;
-    padding: 7px 10px;
+    --bar-y: 7px;
     gap: 5px;
   }
 
@@ -600,6 +619,11 @@
     font-size: 0.73rem;
   }
 
+  /* Outside a match everybody's wins stand next to their name anyway */
+  .topBar:not(.topBarWithForfeit) .sessionScore {
+    display: none;
+  }
+
   .topBarWithForfeit {
     grid-template-columns: auto minmax(0, 1fr);
     grid-template-areas:
@@ -622,17 +646,38 @@
   }
 }
 
-/* Small phones: the match has its own score, the session score is in the result dialog */
-@media (max-width: 400px) {
+/* The match has its own score, the session score is in the result dialog */
+@media (max-width: 700px) {
   .topBarWithForfeit .sessionScore {
     display: none;
+  }
+}
+
+@media (max-width: 380px) {
+  .leftGroup,
+  .rightGroup {
+    gap: 3px;
+  }
+
+  .ghostBtn,
+  .mobileChatBtn {
+    padding: 0 6px;
+  }
+}
+
+/* Watching on a phone: the seat button takes two lines, or it runs into the buttons on the right */
+@media (max-width: 440px) {
+  .ghostBtn.seatBtn {
+    width: 74px;
+    white-space: normal;
+    line-height: 1.1;
   }
 }
 
 /* The narrowest phones: Leave, Forfeit, members, chat and sound still share one line */
 @media (max-width: 359px) {
   .topBar {
-    padding: 7px 6px;
+    --bar-x: 6px;
   }
 
   .leftGroup,
@@ -647,6 +692,15 @@
   }
 
   .membersBtn {
+    padding: 0 5px;
+  }
+
+  /* The page says its name right below */
+  .topBar:not(.topBarWithForfeit) .titlePill {
+    display: none;
+  }
+
+  .ghostBtn {
     padding: 0 5px;
   }
 

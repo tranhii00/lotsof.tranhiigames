@@ -81,52 +81,13 @@
   margin-left: 0;
 }
 
-/* ── Stances and the special arrow ─────────────────────────────── */
+/* ── Jump and the special arrow ─────────────────────────────── */
 .bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 6px 16px;
-}
-
-.stances {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.stance {
-  position: relative;
-  width: 42px;
-  height: 40px;
-  border-radius: var(--r-md);
-  border: 1.5px solid var(--border);
-  background: var(--bg-elevated);
-  font-size: 1.2rem;
-  line-height: 1;
-  touch-action: manipulation;
-}
-
-.stance small {
-  position: absolute;
-  right: 3px;
-  bottom: 2px;
-  font-size: 0.6rem;
-  font-weight: 800;
-  color: var(--muted);
-}
-
-.stanceOn {
-  border-color: #ffd76a;
-  background: #5b3a24;
-  box-shadow: 0 0 0 2px rgba(255, 215, 106, 0.35);
-}
-
-.stanceName {
-  min-width: 88px;
-  font-size: 0.82rem;
-  font-weight: 800;
 }
 
 .special {
@@ -151,6 +112,7 @@
   font-size: 1.15rem;
 }
 
+.jump kbd,
 .special kbd {
   padding: 0 7px;
   border-radius: 5px;
@@ -205,16 +167,6 @@
   }
 }
 
-@container archer (max-width: 600px) {
-  .stanceName {
-    display: none;
-  }
-
-  .stance {
-    width: 38px;
-  }
-}
-
 /* ── Touch: upright ────────────────────────────────────────────── */
 .touch {
   grid-template: minmax(0, 1fr) auto auto / minmax(0, 0.8fr) minmax(0, 1fr);
@@ -238,8 +190,7 @@
   align-content: start;
 }
 
-.pad,
-.jump {
+.pad {
   touch-action: none;
 }
 
@@ -260,12 +211,43 @@
 }
 
 .jump {
-  height: 58px;
-  border-radius: 20px;
-  border: 3px solid rgba(255, 255, 255, 0.22);
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 142px;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  border: 2px solid rgba(255, 255, 255, 0.22);
   background: linear-gradient(160deg, #38bdf8, #2563eb);
   color: #fff;
+  font-size: 0.84rem;
   font-weight: 900;
+  white-space: nowrap;
+}
+
+/* Lying on the ground: the same button calls for attention */
+.rise {
+  border-color: #fff;
+  background: linear-gradient(160deg, #ffb347, #ef4444);
+  animation: rise 420ms ease-in-out infinite alternate;
+}
+
+@keyframes rise {
+  to {
+    box-shadow: 0 0 0 5px rgba(255, 170, 90, 0.4), 0 0 22px #ff8a3c;
+  }
+}
+
+.touch .jump {
+  min-width: 0;
+  height: 58px;
+  padding: 0 6px;
+  border-radius: 20px;
+  border-width: 3px;
+  font-size: 0.95rem;
 }
 
 .pad:active,
@@ -279,27 +261,6 @@
   height: 50px;
   padding: 0 6px;
   border-radius: 16px;
-}
-
-.touch .stances {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.touch .stance {
-  width: 100%;
-  height: 45px;
-}
-
-.touch .stanceName {
-  display: grid;
-  place-items: center;
-  min-width: 0;
-  font-size: 0.62rem;
-  line-height: 1.15;
-  text-align: center;
-  color: var(--text-secondary);
 }
 
 .rotate {
@@ -331,21 +292,15 @@
     height: min(104px, 34dvh);
   }
 
-  .jump {
+  .touch .jump {
     height: min(74px, 21dvh);
-  }
-
-  .touch .stances {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 4px;
-  }
-
-  .touch .stance {
-    height: min(46px, 11.5dvh);
+    font-size: 0.86rem;
+    white-space: normal;
+    line-height: 1.1;
   }
 
   .touch .special {
-    height: min(52px, 15dvh);
+    height: min(74px, 21dvh);
     font-size: 0.72rem;
     gap: 4px;
     white-space: normal;
@@ -359,18 +314,8 @@
 
 /* The lowest phones: everything has to fit beside the picture */
 @media (orientation: landscape) and (max-height: 330px) {
-  .touch .stance {
-    height: 9.6dvh;
-    font-size: 0.95rem;
-  }
-
   .touch .special {
-    height: 14dvh;
-    font-size: 0.62rem;
-  }
-
-  .touch .right {
-    gap: 5px;
+    font-size: 0.66rem;
   }
 }
 
@@ -382,12 +327,8 @@
 
 /* A low window on a computer */
 @media (max-height: 520px) {
-  .stance,
+  .jump,
   .special {
     height: 32px;
-  }
-
-  .stance {
-    font-size: 1rem;
   }
 }

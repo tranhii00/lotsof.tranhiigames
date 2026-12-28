@@ -185,7 +185,9 @@ export class TunnelScene {
       }
       return geo.setAttribute('color', new BufferAttribute(rgb, 3));
     });
-    return this._track(mergeGeometries(parts));
+    const whole = mergeGeometries(parts);
+    for (const part of parts) part.dispose();
+    return this._track(whole);
   }
 
   _buildGifts() {

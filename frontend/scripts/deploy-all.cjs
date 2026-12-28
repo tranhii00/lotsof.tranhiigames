@@ -17,7 +17,7 @@ run('npx cf deploy --prebuilt');
 fs.rmSync(pagesDist, { recursive: true, force: true });
 fs.mkdirSync(pagesDist, { recursive: true });
 
-for (const item of ['index.html', 'bgm.mp3', 'match-found-valorant.mp3', 'invite.jpg', 'icon-64.png', 'icon-180.png', 'assets']) {
+for (const item of ['index.html', 'nhac-nen.mp3', 'nhac-intro.mp3', 'invite.jpg', 'icon-64.png', 'icon-180.png', 'assets']) {
   const src = path.join(assetsDir, item);
   const dst = path.join(pagesDist, item);
   if (fs.existsSync(src)) {

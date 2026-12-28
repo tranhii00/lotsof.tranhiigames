@@ -28,10 +28,15 @@ export function useFitHeight(ref, { min = 280 } = {}) {
     observer.observe(document.body);
     if (el.parentElement) observer.observe(el.parentElement);
     window.addEventListener('resize', fit);
+    // Frames and observers rest in a hidden tab, so what changed meanwhile is looked up again
+    document.addEventListener('visibilitychange', fit);
+    const again = setInterval(fit, 1000);
     return () => {
       cancelAnimationFrame(frame);
+      clearInterval(again);
       observer.disconnect();
       window.removeEventListener('resize', fit);
+      document.removeEventListener('visibilitychange', fit);
     };
   }, [ref, min]);
 }

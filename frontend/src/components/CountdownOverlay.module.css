@@ -1,4 +1,4 @@
-/* Authentic Valorant MATCH FOUND Intro — GPU-composited transforms & opacity only */
+/* The opening of a match — GPU-composited transforms & opacity only */
 
 .overlay {
   position: fixed;
@@ -316,6 +316,41 @@
   }
 }
 
+/* A phone held sideways */
+@media (max-height: 420px) {
+  .overlay {
+    padding: 8px max(20px, env(safe-area-inset-right)) 8px max(20px, env(safe-area-inset-left));
+  }
+
+  .frame {
+    padding: 14px 24px 12px;
+    gap: 6px;
+  }
+
+  .headline {
+    font-size: 2rem;
+  }
+
+  .accentBar {
+    display: none;
+  }
+
+  .matchupRow,
+  .multiRoster {
+    margin-top: 0;
+    gap: 6px 10px;
+  }
+
+  .playerTag {
+    padding: 3px 10px;
+  }
+
+  .progressWrap {
+    margin-top: 4px;
+    gap: 4px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .overlay,
   .flashLayer,
@@ -323,7 +358,8 @@
   .bottomRule,
   .frame,
   .headline,
-  .accentBar {
+  .accentBar,
+  .progressFill {
     animation: none !important;
   }
 }

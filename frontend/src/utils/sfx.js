@@ -6,11 +6,6 @@ class SoundEngine {
   constructor() {
     this.ctx = null;
     this.volume = loadVolume('sfxVolume', 50) / 100;
-    this.matchFoundAudio =
-      typeof Audio !== 'undefined' ? new Audio('/match-found-valorant.mp3') : null;
-    if (this.matchFoundAudio) {
-      this.matchFoundAudio.preload = 'auto';
-    }
   }
 
   _ctx() {
@@ -168,19 +163,6 @@ class SoundEngine {
       gain.connect(ctx.destination);
       osc.start(now);
       osc.stop(now + 0.085);
-    } catch {
-      // ignore
-    }
-  }
-
-  playMatchFound() {
-    if (!this._canPlay()) return;
-    try {
-      const audio = this.matchFoundAudio || new Audio('/match-found-valorant.mp3');
-      audio.pause();
-      audio.currentTime = 0;
-      audio.volume = Math.min(1, this.volume);
-      audio.play().catch(() => {});
     } catch {
       // ignore
     }
@@ -612,6 +594,20 @@ class SoundEngine {
       this._noise(2600 - i * 220, 700, 0.24 - i * 0.025, 0.045, t);
       this._sweep('triangle', 520 - i * 40, 260, 0.13, 0.04, t);
     });
+  }
+
+  playStep() {
+    this._noise(900, 300, 0.12, 0.045);
+  }
+
+  /** Something big flies past. */
+  playWhoosh(size = 1) {
+    this._noise(500, 4200, 0.15, 0.3 * size);
+  }
+
+  playFuse(seconds = 0.6) {
+    this._noise(9000, 6500, 0.1, seconds + 0.3);
+    for (let i = 0; i < seconds / 0.09; i++) this._noise(8000, 3000, 0.09, 0.03, i * 0.09);
   }
 
   /** One hoof beat; higher the further the horse has run. */

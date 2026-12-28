@@ -1,22 +1,14 @@
-// Everything there is to choose or meet in "Rối Gỗ Bắn Cung": stances, perches, arrows, blessings, foes and maps.
+// Everything there is to choose or meet in "Rối Gỗ Bắn Cung": perches, arrows, blessings, foes and maps.
 // Units: 1 is about a metre, y = 0 is the water, a puppet is about 1.8 tall.
 
 export const ARENA = { W: 20, TOP: 10.2, BOTTOM: -1.05 };
 ARENA.H = ARENA.TOP - ARENA.BOTTOM;
 
 /**
- * hip and feet are measured from the spot the puppet stands on, x pointing where it aims.
- * tilt: how far the body leans forward (radians). feetBow: the feet hold the bow and the hands do the standing.
+ * How everybody stands. hip and feet are measured from the spot the puppet stands on, x pointing where it aims.
+ * tilt: how far the body leans forward (radians).
  */
-export const STANCES = [
-  { id: 'dung', name: 'Đứng Thẳng', icon: '🧍', hint: 'Cân bằng mọi mặt, chạy và nhảy tốt.', hip: [-0.02, 0.77], tilt: 0.04, feet: [[0.2, 0], [-0.22, 0]] },
-  { id: 'quy', name: 'Quỳ Bắn', icon: '🧎', hint: 'Người thấp khó trúng, giữ cung ít mệt. Đi chậm.', hip: [-0.06, 0.45], tilt: 0.06, feet: [[0.3, 0], [-0.5, 0.05]], walk: 0.45, jump: 0.75, hold: 0.35, knock: 0.8 },
-  { id: 'tan', name: 'Xuống Tấn', icon: '🤼', hint: 'Bám chắc, khó bị hất ngã. Hồi hơi chậm hơn.', hip: [0, 0.56], tilt: 0.02, feet: [[0.48, 0], [-0.48, 0]], walk: 0.55, jump: 0.8, knock: 0.5, regen: 0.8 },
-  { id: 'hac', name: 'Hạc Đứng', icon: '🦩', hint: 'Một chân, kéo cung nhanh hơn 15% nhưng rất dễ ngã.', hip: [0, 0.77], tilt: 0.02, feet: [[0.34, 0.42], [0, 0]], draw: 1.15, knock: 1.9 },
-  { id: 'nga', name: 'Ngả Lưng', icon: '🕺', hint: 'Ngửa người ra sau: tên bay nhanh hơn 12%, đầu khó trúng.', hip: [0.12, 0.66], tilt: -0.62, feet: [[0.3, 0], [-0.24, 0]], speed: 1.12, walk: 0.7, knock: 1.25 },
-  { id: 'nam', name: 'Nằm Sấp', icon: '🐊', hint: 'Gần như tàng hình trước tên bay ngang. Kéo cung chậm, không nhảy được.', hip: [-0.42, 0.13], tilt: 1.3, feet: [[-1.17, 0.06], [-1.12, 0.03]], draw: 0.72, walk: 0.35, jump: 0, knock: 0.55 },
-  { id: 'chuoi', name: 'Trồng Chuối', icon: '🤸', hint: 'Bắn bằng chân! Đau hơn 8%, bù lại kéo cung chậm và dễ ngã.', hip: [0, 1.06], tilt: Math.PI, feet: [[0, 0], [0, 0]], feetBow: true, dmg: 1.08, draw: 0.74, walk: 0.5, jump: 0.85, knock: 1.6 },
-];
+export const POSE = { hip: [-0.02, 0.77], tilt: 0.04, feet: [[0.2, 0], [-0.22, 0]] };
 
 /** w: half width, h: thickness, follow: how much of the tilt the puppet takes over, y: heights it may have. */
 export const PERCHES = {
@@ -42,17 +34,6 @@ export const ARROWS = [
 ];
 export const SPECIAL_IDS = ARROWS.slice(1).map((a) => a.id);
 export const arrowIndex = (id) => Math.max(0, ARROWS.findIndex((a) => a.id === id));
-export const stanceIndex = (id) => Math.max(0, STANCES.findIndex((s) => s.id === id));
-
-/** { [playerId]: { stance, special } } for exactly these people; whoever has not chosen gets something of their own. */
-export function normalizeArcherPicks(ids, picks = {}) {
-  return Object.fromEntries(
-    ids.map((id, i) => {
-      const p = picks?.[id] || {};
-      return [id, { stance: STANCES[p.stance] ? Number(p.stance) : 0, special: SPECIAL_IDS.includes(p.special) ? p.special : SPECIAL_IDS[i % SPECIAL_IDS.length] }];
-    })
-  );
-}
 
 export const GIFTS = {
   mau: { name: 'Hồi máu', icon: '❤️', color: '#ff6b81' },

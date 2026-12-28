@@ -231,7 +231,19 @@ export const GAME_TYPES = {
   LUDO: 'ludo',
   ICE_CREAM: 'ice_cream',
   JUNGLE: 'jungle',
+  WALL_CHESS: 'wall_chess',
 };
+
+/** Games for one person. They run on the device itself, so they also work without a network. gameType: the same game with friends. */
+export const SOLO_GAMES = [
+  { id: 'walls', hash: '#chantuong', title: 'Cờ Chặn Tường', gameType: GAME_TYPES.WALL_CHESS },
+  { id: 'jungle', hash: '#cothu', title: 'Cờ Thú', gameType: GAME_TYPES.JUNGLE },
+  { id: 'lantern', hash: '#denkeoquan', title: 'Đèn Kéo Quân', gameType: GAME_TYPES.LANTERN_RUN },
+  { id: 'archers', hash: '#bancung', title: 'Rối Gỗ Bắn Cung', gameType: GAME_TYPES.PUPPET_ARCHERS },
+  { id: 'kem', hash: '#kem', title: 'Kem Băng', gameType: GAME_TYPES.ICE_CREAM },
+  { id: '2048', hash: '#2048', title: '2048', gameType: null },
+];
+export const soloGame = (id) => SOLO_GAMES.find((s) => s.id === id) || null;
 
 export const AVATARS = [
   { id: 'fox', name: 'Cáo', emoji: '🦊', color: '#F97316' },
@@ -299,7 +311,6 @@ export const DEFAULT_SETTINGS = {
     perch: 'random', // or one of PERCHES in archerData.js
     wind: true,
     gifts: true,
-    picks: {}, // { [playerId]: { stance, special } }, changed through ARCHER_PICK only
   },
   [GAME_TYPES.LANTERN_RUN]: {
     mode: 'race', // 'race' (first at the finish) | 'last' (no finish, whoever stays inside longest)
@@ -328,6 +339,14 @@ export const DEFAULT_SETTINGS = {
   [GAME_TYPES.JUNGLE]: {
     turnMs: 30_000,
   },
+  [GAME_TYPES.WALL_CHESS]: {
+    mode: 'race', // 'race' (to the other side) | 'crown' (to the middle)
+    size: 9, // 9 | 7
+    hammer: false, // One hammer each, breaks any fence
+    teamMode: 'ffa', // 'ffa' | '2v2' (exactly four players)
+    guide: true, // Shows steps to go, and what a fence costs the others
+    turnMs: 45_000,
+  },
   [GAME_TYPES.UNO]: {
     mode: 'classic', // 'classic' | 'nomercy' (168 cards, always stacks and swaps, out at 25 cards)
     teamMode: 'ffa', // 'ffa' | '2v2' (exactly four players, partners see each other's cards)
@@ -345,7 +364,7 @@ export const GAME_CATEGORIES = [
     title: 'Bài & Cờ Vui',
     subtitle: '2–4 người chơi',
     accent: 'rose',
-    games: [GAME_TYPES.UNO, GAME_TYPES.LUDO],
+    games: [GAME_TYPES.WALL_CHESS, GAME_TYPES.UNO, GAME_TYPES.LUDO],
   },
   {
     id: 'strategy',
@@ -545,13 +564,13 @@ GAME_META[GAME_TYPES.LANTERN_RUN] = {
 GAME_META[GAME_TYPES.PUPPET_ARCHERS] = {
   id: GAME_TYPES.PUPPET_ARCHERS,
   title: 'Rối Gỗ Bắn Cung',
-  badge: '2–4 NGƯỜI • 7 THẾ ĐỨNG',
-  tagline: 'Rối gỗ lắc lư trên chòi, xích đu, lưng rùa — bắn cho đối thủ rơi tõm xuống nước.',
+  badge: '2–4 NGƯỜI • NGÃ LĂN LỐC',
+  tagline: 'Trúng tay thì tay rũ, trúng chân thì sụm, trúng đầu là ngã ngửa. Lồm cồm bò dậy bắn tiếp!',
   accent: 'amber',
   minPlayers: 2,
   maxPlayers: 4,
   getRules: (s = DEFAULT_SETTINGS.puppet_archers) => [
-    'Kéo ngược hướng muốn bắn rồi thả. Trúng đầu đau gần gấp đôi, rơi xuống nước mất 25 máu, đầy nộ thì lắp tên đặc biệt.',
+    'Kéo ngược hướng muốn bắn rồi thả. Trúng đâu yếu chỗ đó, ngã thì bấm Đứng lên. Rơi xuống nước mất 25 máu. Đầy nộ được bắn tên đặc biệt, mỗi ván máy bốc một loại chung cho cả sân.',
     s.teamMode === 'coop'
       ? 'Cả nhóm cùng hạ rối máy qua từng đợt, xong đợt mỗi người chọn 1 món quà. Còn một người đứng là còn chơi tiếp.'
       : `Còn đứng cuối cùng thì thắng round, ${s.targetScore} round thắng trận. Quá 45 giây nước dâng lên. Bắn đèn trời để nhận quà.`,
@@ -627,6 +646,23 @@ GAME_META[GAME_TYPES.JUNGLE] = {
   ],
 };
 
+GAME_META[GAME_TYPES.WALL_CHESS] = {
+  id: GAME_TYPES.WALL_CHESS,
+  title: 'Cờ Chặn Tường',
+  badge: '3D • 2–4 NGƯỜI • 2V2',
+  tagline: 'Đi 1 bước hay cắm 1 hàng rào chặn đường? Hiểu luật trong 15 giây, bẻ kèo nhau tới bước cuối.',
+  accent: 'emerald',
+  minPlayers: 2,
+  maxPlayers: 4,
+  getRules: (s) => {
+    const set = { ...DEFAULT_SETTINGS.wall_chess, ...s };
+    return [
+      `${set.mode === 'crown' ? 'Ai vào ô vương miện ở giữa sân trước là thắng' : 'Ai đưa thú của mình sang tới bờ bên kia trước là thắng'}. Mỗi lượt đi 1 ô hoặc cắm 1 hàng rào dài 2 ô, đứng sát nhau thì được nhảy qua đầu.`,
+      `Rào không được bịt kín, ai cũng phải còn ít nhất 1 đường.${set.hammer ? ' Mỗi người có 1 búa, dùng 1 lượt để phá 1 hàng rào.' : ''}${set.teamMode === '2v2' ? ' Đội có một người tới đích là thắng.' : ''}`,
+    ];
+  },
+};
+
 const UNO_HOUSE = [
   ['stack', 'cộng dồn +2/+4'],
   ['jumpIn', 'cướp lượt'],
@@ -679,6 +715,8 @@ export function resultDelayMs(gameType, reason) {
       return 1_300;
     case GAME_TYPES.JUNGLE:
       return ['den', 'wiped', 'stuck'].includes(reason) ? 3_000 : 900;
+    case GAME_TYPES.WALL_CHESS:
+      return reason === 'win' || reason === 'limit' ? 3_400 : 1_000;
     case GAME_TYPES.UNO:
     case GAME_TYPES.LUDO:
       return reason === 'win' ? 3_200 : 900;
@@ -699,6 +737,7 @@ export const EVENTS = {
   LEAVE_ROOM: 'leave_room',
   CANCEL_ROOM: 'cancel_room',
   SELECT_GAME: 'select_game',
+  SOLO_PLAY: 'solo_play', // What I play alone while the room stays open, or null
   CANCEL_GAME_SELECT: 'cancel_game_select',
   UPDATE_SETTINGS: 'update_settings',
   PLAYER_READY: 'player_ready',
@@ -712,6 +751,8 @@ export const EVENTS = {
   KICK_MEMBER: 'kick_member',
   TRANSFER_HOST: 'transfer_host',
   LOCK_ROOM: 'lock_room',
+  VOICE_STATE: 'voice_state', // My microphone and speaker: { mic, ear }
+  VOICE_SIGNAL: 'voice_signal', // Passed on to one other person; both directions
 
   // Game Client -> Server
   MAKE_MOVE: 'make_move',
@@ -732,7 +773,6 @@ export const EVENTS = {
   ICE_USE: 'ice_use',
   SOCCER_PICK: 'soccer_pick',
   SOCCER_INPUT: 'soccer_input',
-  ARCHER_PICK: 'archer_pick',
   TUNNEL_PICK: 'tunnel_pick',
   TUNNEL_INPUT: 'tunnel_input',
   ARCHER_INPUT: 'archer_input',
@@ -743,6 +783,7 @@ export const EVENTS = {
   UNO_ACTION: 'uno_action',
   LUDO_ACTION: 'ludo_action',
   JUNGLE_MOVE: 'jungle_move',
+  WALL_ACTION: 'wall_action',
 
   // Server -> Client
   ROOM_CREATED: 'room_created',
@@ -864,6 +905,10 @@ export const EVENTS = {
   // Cờ thú Server -> Client
   JUNGLE_STATE: 'jungle_state',
   JUNGLE_GAME_OVER: 'jungle_game_over',
+
+  // Cờ chặn tường Server -> Client
+  WALL_STATE: 'wall_state',
+  WALL_GAME_OVER: 'wall_game_over',
 };
 
 /** The wanted character, or the first one nobody in the room has. */

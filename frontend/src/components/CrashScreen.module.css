@@ -1,0 +1,38 @@
+.screen {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
+  text-align: center;
+}
+
+.screen h1 {
+  font-size: 1.5rem;
+  font-weight: 800;
+}
+
+.screen p {
+  max-width: 34ch;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.screen button {
+  min-height: 48px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 14px;
+  background: #ffd23f;
+  color: #2a1f3d;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.screen a {
+  padding: 10px;
+  color: var(--text-secondary);
+}

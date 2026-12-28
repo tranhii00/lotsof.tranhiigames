@@ -1,0 +1,113 @@
+.box {
+  container: invite / inline-size;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px;
+}
+
+.code,
+.send,
+.qrBtn {
+  min-height: 48px;
+  border-radius: var(--r-md);
+  font-weight: 800;
+}
+
+.code {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 0 14px;
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  text-align: left;
+}
+
+.code:hover {
+  border-color: var(--border-strong);
+}
+
+.label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.code strong {
+  font-family: var(--font-mono);
+  font-size: 1.3rem;
+  letter-spacing: 0.14em;
+  color: var(--text);
+}
+
+.send {
+  padding: 0 18px;
+  background: var(--key);
+  color: var(--key-ink);
+  box-shadow: inset 0 -3px 0 var(--key-edge);
+  font-size: 0.92rem;
+  white-space: nowrap;
+}
+
+.send:hover {
+  filter: brightness(1.05);
+}
+
+.qrBtn {
+  padding: 0 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: 0.86rem;
+  white-space: nowrap;
+}
+
+.qrBtn:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.qr {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 0.86rem;
+  color: var(--text-secondary);
+}
+
+.qrSvg {
+  flex: none;
+  width: 148px;
+  height: 148px;
+  padding: 6px;
+  border-radius: var(--r-md);
+  background: #fff;
+}
+
+.qrSvg svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Phones: the code gets a line of its own */
+@container invite (max-width: 460px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .code {
+    grid-column: 1 / -1;
+    justify-content: space-between;
+    min-height: 44px;
+  }
+}

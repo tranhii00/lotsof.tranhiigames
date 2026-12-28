@@ -3,6 +3,7 @@ import { EVENTS } from './constants';
 const CLIENT_ID_KEY = 'cf_game_client_id';
 const SESSION_KEY = 'cf_game_session';
 const MAX_UNANSWERED_PINGS = 4; // One ping every 4s: about 16s without an answer...
+const ANSWER_MS = 8_000; // A server that takes longer than this for a tiny request counts as not there
 const MAX_SILENCE_MS = 12_000; // ...and nothing else arriving either means the connection is dead
 
 function hasInviteRoomParam() {
@@ -83,6 +84,8 @@ function getBaseOrigin() {
   return window.location.origin;
 }
 
+const patience = () => (typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(ANSWER_MS) : undefined);
+
 /** What is going on in these rooms: { [id]: info, or null when the room is gone } */
 export async function fetchRoomStatus(ids) {
   const res = await fetch(`${getBaseOrigin()}/api/rooms/status?ids=${ids.join(',')}`, { cache: 'no-store' });
@@ -112,6 +115,7 @@ class CloudflareGameSocket {
     this.activeSession = loadSavedSession();
     this.isAutoResuming = false;
     this.reconnectAttempts = 0;
+    this.wish = 0; // Counts "open/join/leave", so a slow answer to an older one is ignored
   }
 
   getServerNow() {
@@ -172,7 +176,7 @@ class CloudflareGameSocket {
     clearTimeout(this.healthTimer);
     const t0 = Date.now();
     try {
-      const res = await fetch(`${getBaseOrigin()}/api/status`, { cache: 'no-store' });
+      const res = await fetch(`${getBaseOrigin()}/api/status`, { cache: 'no-store', signal: patience() });
       const data = await res.json();
       if (!res.ok || !data?.ok) throw new Error(`HTTP ${res.status}`);
 
@@ -349,6 +353,7 @@ class CloudflareGameSocket {
           // Silent cleanup of expired F5 session so Menu stays clean
           this.isAutoResuming = false;
           this.clearSavedSession();
+          this._trigger('resume_failed');
           return;
         }
         if (this.activeSession) {
@@ -395,21 +400,28 @@ class CloudflareGameSocket {
     if (event === EVENTS.CREATE_ROOM) {
       this.isAutoResuming = false;
       this.clearSavedSession();
+      const wish = ++this.wish;
       try {
-        const res = await fetch(`${getBaseOrigin()}/api/rooms`, { method: 'POST' });
+        const res = await fetch(`${getBaseOrigin()}/api/rooms`, { method: 'POST', signal: patience() });
         const data = await res.json();
+        if (wish !== this.wish) return;
         if (!res.ok || !data.roomId) {
           this._trigger(EVENTS.JOIN_ERROR, data.error || 'Không thể tạo phòng lúc này!');
           return;
         }
         this._openRoomSocket(data.roomId, EVENTS.CREATE_ROOM, payload);
       } catch {
+        if (wish !== this.wish) return;
         this._trigger(EVENTS.JOIN_ERROR, 'Mất kết nối đến máy chủ Cloudflare!');
+        this.connected = false;
+        this._trigger('disconnect');
+        this._checkHealth(true); // Keeps asking until the server is back
       }
       return;
     }
 
     if (event === EVENTS.JOIN_ROOM) {
+      this.wish += 1;
       this.isAutoResuming = false;
       this.clearSavedSession();
       const rid = String(payload?.roomId || '').trim().toUpperCase();
@@ -431,6 +443,7 @@ class CloudflareGameSocket {
     }
 
     if (event === EVENTS.LEAVE_ROOM || event === EVENTS.CANCEL_ROOM) {
+      this.wish += 1;
       if (this.ws && this.ws.readyState === WebSocket.OPEN) {
         this.intentionalClose = true;
         this.ws.send(JSON.stringify({ event, payload }));

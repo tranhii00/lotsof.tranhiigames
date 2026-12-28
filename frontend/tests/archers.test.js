@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BLESSING_IDS, FOES, PERCHES, STANCES, normalizeArcherPicks } from '../shared/archerData.js';
+import { BLESSING_IDS, FOES, PERCHES } from '../shared/archerData.js';
 import { aimAngle, playBot } from '../shared/archerBot.js';
 import {
   BONES,
@@ -22,7 +22,7 @@ import { LEVELS, customScript, scriptOf, starsFor } from '../src/utils/archerLev
 import { ArcherTimeline, LocalSource, RemoteSource } from '../src/utils/archerSource.js';
 import { cleanArcher } from '../src/utils/archerStore.js';
 
-const person = (id, team = id) => ({ id, team, name: id, avatar: 'fox', stance: 0, special: 'phao' });
+const person = (id, team = id) => ({ id, team, name: id, avatar: 'fox' });
 const duel = (ids = ['a', 'b'], more = {}) => createArcherState({ mode: 'duel', seed: 7, roster: ids.map((id) => person(id)), wind: false, gifts: false, perch: 'choi', ...more });
 const run = (state, seconds, each) => {
   const events = [];
@@ -40,29 +40,26 @@ function fire(state, id, at) {
   const t = get(state, at);
   run(state, 0.8, () => {
     const dx = t.p[2] - p.p[8];
-    const a = aimAngle(dx, t.p[3] - 0.2 - p.p[9], arrowSpeed(1, p.stance));
+    const a = aimAngle(dx, t.p[3] - 0.2 - p.p[9], arrowSpeed(1));
     setInput(state, id, { a, p: 1, d: true });
   });
   return shoot(state, id, p.aim, 1);
 }
 
 describe('Rối Gỗ Bắn Cung: luật', () => {
-  it('đứng yên thì không tự ngã, ở mọi thế và mọi chỗ đứng', () => {
-    for (let s = 0; s < STANCES.length; s++) {
-      for (const perch of Object.keys(PERCHES)) {
-        const state = duel(['a', 'b'], { perch });
-        for (const p of state.puppets) p.stance = s;
-        run(state, 12);
-        expect(state.puppets.map((p) => p.state), `${STANCES[s].id} ${perch}`).toEqual(['up', 'up']);
-        expect(state.puppets[0].hp).toBe(TUNE.HP);
-      }
+  it('đứng yên thì không tự ngã, ở mọi chỗ đứng', () => {
+    for (const perch of Object.keys(PERCHES)) {
+      const state = duel(['a', 'b'], { perch });
+      run(state, 12);
+      expect(state.puppets.map((p) => p.state), perch).toEqual(['up', 'up']);
+      expect(state.puppets[0].hp).toBe(TUNE.HP);
     }
   });
 
-  it('xương không dãn trong mọi thế', () => {
-    for (let s = 0; s < STANCES.length; s++) {
+  it('xương không dãn, đứng thẳng hay khuỵu gối', () => {
+    for (const crouch of [0, 0.12, 0.24]) {
       for (const aim of [-0.6, 0, 0.9, 2.4, 3.6]) {
-        const p = poseOf({ stance: s, aim, pull: 0.7 });
+        const p = poseOf({ crouch, aim, pull: 0.7 });
         for (const [i, j, len] of BONES) expect(Math.hypot(p[i * 2] - p[j * 2], p[i * 2 + 1] - p[j * 2 + 1])).toBeLessThan(len + 0.05);
       }
     }
@@ -95,7 +92,8 @@ describe('Rối Gỗ Bắn Cung: luật', () => {
     get(state, 'a').rage = 100;
     setInput(state, 'a', { x: true });
     fire(state, 'a', 'b');
-    expect(state.arrows.at(-1).type).toBe(1);
+    expect(state.arrows.at(-1).type).toBe(get(state, 'a').special);
+    expect(get(state, 'a').special).toBeGreaterThan(0);
     expect(get(state, 'a').rage).toBeLessThan(5);
     expect(get(state, 'a').armed).toBe(false);
   });
@@ -214,21 +212,14 @@ describe('Rối Gỗ Bắn Cung: màn chơi một mình', () => {
     expect(starsFor(true, { hp: 40, maxHp: 100, heads: 3 })).toBe(1);
     expect(starsFor(true, { hp: 50, maxHp: 100, heads: 0 })).toBe(2);
     expect(starsFor(true, { hp: 50, maxHp: 100, heads: 1 })).toBe(3);
-    const clean = cleanArcher({ stars: ['x', 9, -1], custom: { perch: 'nope', count: 7 }, loadout: { stance: 99, special: 5 }, best: 4 });
+    const clean = cleanArcher({ stars: ['x', 9, -1], custom: { perch: 'nope', count: 7 }, loadout: { stance: 99, special: 5 }, best: 4 }); // loadout: from an older version
     expect(clean.stars.slice(0, 3)).toEqual([0, 3, 0]);
-    expect(clean.loadout.special).toBe('phao');
+    expect(clean.loadout).toBeUndefined();
     for (const count of [1, 2, 3]) expect(customScript({ ...clean.custom, count })[0].foes).toHaveLength(count);
   });
 });
 
 describe('Rối Gỗ Bắn Cung: gói tin', () => {
-  it('thế đứng và tên của từng người: chỉ nhận giá trị có thật, không ai bị thiếu', () => {
-    const picks = normalizeArcherPicks(['a', 'b'], { a: { stance: 6, special: 'loc' }, b: { stance: 'x', special: 'bom' }, c: { stance: 1 } });
-    expect(picks.a).toEqual({ stance: 6, special: 'loc' });
-    expect(STANCES[picks.b.stance]).toBeTruthy();
-    expect(picks.c).toBeUndefined();
-  });
-
   it('trang bị ẩn lâu thì vẫn không mất sự kiện dựng round mới', () => {
     const state = duel();
     const line = new ArcherTimeline();
@@ -270,7 +261,7 @@ describe('Rối Gỗ Bắn Cung: gói tin', () => {
     expect(mid).toBeLessThan(Math.max(from, to) + 0.011);
   });
 
-  it('gửi phím ngay, đổi thế và lắp tên lần nào cũng gửi', () => {
+  it('gửi phím ngay, lắp tên lần nào cũng gửi', () => {
     const sent = [];
     const source = new RemoteSource('a', { send: (m) => sent.push(m), fire: () => {} });
     source.input({ k: 2 });

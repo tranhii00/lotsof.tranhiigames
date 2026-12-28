@@ -5,7 +5,7 @@ import { TunnelScene } from '../three/tunnelScene';
 import { sfx } from '../utils/sfx';
 import { detectHybrid, detectTouch } from '../utils/touch';
 import { timeText } from '../utils/tunnelStore';
-import { isUiFocused } from '../utils/uiFocus';
+import { isUiFocused, pressesButton } from '../utils/uiFocus';
 import styles from './TunnelStage.module.css';
 
 const KEYS = {
@@ -16,9 +16,9 @@ const KEYS = {
 
 /**
  * The picture of the race with all controls. source: LocalRace or RemoteRace. people: [{ id, name, avatar, color }].
- * playing: my keys count. onEvent hears about everything that happens.
+ * playing: my keys count. best: metres to beat in an endless run. onEvent hears about everything that happens.
  */
-export default function TunnelStage({ source, meId, people, look = 0, playing = true, bottomGap = 17, onEvent, children }) {
+export default function TunnelStage({ source, meId, people, look = 0, playing = true, best = null, bottomGap = 17, onEvent, children }) {
   const wrapRef = useRef(null);
   const slotRef = useRef(null);
   const canvasRef = useRef(null);
@@ -28,7 +28,7 @@ export default function TunnelStage({ source, meId, people, look = 0, playing = 
   const dotRefs = useRef(new Map());
   const input = useRef({ codes: new Set(), pads: new Map() });
   const latest = useRef({});
-  latest.current = { source, people, look, playing, onEvent };
+  latest.current = { source, meId, people, look, playing, best, onEvent };
 
   const [touchUi, setTouchUi] = useState(detectTouch);
   const [isHybrid] = useState(detectHybrid);
@@ -70,7 +70,9 @@ export default function TunnelStage({ source, meId, people, look = 0, playing = 
     let size = '';
     const fit = () => {
       const top = wrap.getBoundingClientRect().top + window.scrollY;
-      const next = Math.max(170, Math.floor(window.innerHeight - top - bottomGap));
+      // The page around it may leave more room for the bar at the bottom of a phone
+      const gap = Math.max(bottomGap, parseFloat(getComputedStyle(wrap.parentElement).paddingBottom) || 0);
+      const next = Math.max(170, Math.floor(window.innerHeight - top - gap));
       if (Math.abs(next - height) >= 2) {
         height = next;
         wrap.style.height = `${next}px`;
@@ -99,6 +101,8 @@ export default function TunnelStage({ source, meId, people, look = 0, playing = 
     let shownClock = '';
     let count = 9;
     let outAt = 0;
+    let drawnAt = 0;
+    let drawnSize = '';
     const frame = (now) => {
       raf = requestAnimationFrame(frame);
       const dt = Math.min(0.1, Math.max(0.001, (now - prev) / 1000));
@@ -107,8 +111,13 @@ export default function TunnelStage({ source, meId, people, look = 0, playing = 
         nextFit = now + 400;
         fit();
       }
-      const { source: src, people: who, look: theme } = latest.current;
+      const { source: src, meId, people: who, look: theme } = latest.current;
       if (!src.race) return;
+      // Nothing moves behind a pause or a score board: a picture now and then is enough
+      const same = src.version === version && src.race === shownRace && size === drawnSize;
+      if ((src.paused || src.resting) && same && now - drawnAt < 250) return;
+      drawnAt = now;
+      drawnSize = size;
       if (src.version !== version || src.race !== shownRace) {
         version = src.version;
         shownRace = src.race;
@@ -175,15 +184,19 @@ export default function TunnelStage({ source, meId, people, look = 0, playing = 
 
       const goal = src.course.end * ROW;
       const top = order[0]?.s || 1;
+      // Alone in an endless run: the way to the record, after that to the next 250 m
+      const { best: record } = latest.current;
+      const mark = record === null ? 0 : top < record ? record : (Math.floor(top / 250) + 1) * 250;
+      if (trackRef.current) trackRef.current.dataset.goal = !mark ? '' : mark === record ? 'record' : 'mark';
       for (const [id, el] of dotRefs.current) {
         const r = src.runner(id);
         const gone = !r || src.race.gone[id] || r.state === 'out';
         el.style.opacity = gone ? 0.25 : 1;
-        if (r) el.style.left = `${Math.max(0, Math.min(1, Number.isFinite(goal) ? r.s / goal : 1 - (top - r.s) / 60)) * 100}%`;
+        if (r) el.style.left = `${Math.max(0, Math.min(1, mark ? r.s / mark : Number.isFinite(goal) ? r.s / goal : 1 - (top - r.s) / 60)) * 100}%`;
       }
       const shown = focus || order[0];
       const ticks = shown ? shown.finish || Math.max(0, shown.tick) : 0;
-      const text = src.world.last ? `${Math.max(0, Math.floor(shown?.s || 0))} m` : timeText(ticks - (ticks % 6));
+      const text = src.world.last ? `${Math.max(0, Math.floor(shown?.s || 0))} m` : timeText(shown?.finish ? ticks : ticks - (ticks % 6));
       if (text !== shownClock && clockRef.current) {
         shownClock = text;
         clockRef.current.textContent = text;
@@ -204,7 +217,7 @@ export default function TunnelStage({ source, meId, people, look = 0, playing = 
       window.removeEventListener('resize', later);
       scene.dispose();
     };
-  }, [meId, bottomGap, flash, sync]);
+  }, [bottomGap, flash, sync]);
 
   useEffect(() => {
     if (playing) return;
@@ -216,7 +229,7 @@ export default function TunnelStage({ source, meId, people, look = 0, playing = 
     if (!meId) return undefined;
     const inp = input.current;
     const onDown = (e) => {
-      if (!KEYS[e.code] || !latest.current.playing || isUiFocused() || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!KEYS[e.code] || !latest.current.playing || isUiFocused() || pressesButton(e) || e.ctrlKey || e.metaKey || e.altKey) return;
       e.preventDefault();
       if (document.activeElement?.tagName === 'BUTTON') document.activeElement.blur();
       if (e.repeat) return;
@@ -341,7 +354,7 @@ export default function TunnelStage({ source, meId, people, look = 0, playing = 
           </div>
         )}
         {watched && hud.of > 1 && <div className={styles.watch}>Đang xem {watched.name}</div>}
-        {!touchUi && itemButton}
+        {!touchUi && playing && itemButton}
         {children}
       </div>
 
@@ -361,7 +374,7 @@ export default function TunnelStage({ source, meId, people, look = 0, playing = 
       )}
       {meId && !touchUi && (
         <p className={styles.keys}>
-          <strong>A D / ← →</strong> rẽ, chạy lên vách · <strong>W / ↑ / Space</strong> nhảy, giữ lâu để nhảy xa · <strong>E / ↓</strong> dùng đồ
+          <span><strong>A D / ← →</strong> rẽ, chạy lên vách</span> · <span><strong>W / ↑ / Space</strong> nhảy, giữ lâu để nhảy xa</span> · <span><strong>E / ↓</strong> dùng đồ</span>
         </p>
       )}
       {meId && isHybrid && (

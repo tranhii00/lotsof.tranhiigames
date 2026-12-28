@@ -1,0 +1,555 @@
+.table {
+  position: relative;
+  width: 100%;
+  height: var(--fit-h, 520px);
+  display: grid;
+  grid-template: auto minmax(0, 1fr) auto auto / minmax(0, 1fr);
+  grid-template-areas: 'others' 'stage' 'own' 'bar';
+  gap: 6px;
+  padding: 8px;
+  overflow: hidden;
+  border-radius: 24px;
+  background: #071320;
+  border: 2px solid #1d4a52;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+
+/* Everything above the picture lets the finger through, except what can be pressed */
+.others,
+.stage,
+.own,
+.bar {
+  position: relative;
+  min-width: 0;
+  pointer-events: none;
+}
+
+.stage {
+  grid-area: stage;
+}
+
+.failed {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+/* ── People ────────────────────────────── */
+.others {
+  grid-area: others;
+  z-index: 12;
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+
+.own {
+  grid-area: own;
+  z-index: 11;
+  display: flex;
+  justify-content: center;
+}
+
+.panel {
+  position: relative;
+  flex: 0 1 270px;
+  min-width: 0;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px 0 7px;
+  border-radius: 24px;
+  background: rgba(6, 17, 28, 0.8);
+  border: 1.5px solid rgba(255, 255, 255, 0.1);
+}
+
+.panel[data-turn] {
+  background: color-mix(in srgb, var(--seat) 24%, rgba(6, 17, 28, 0.88));
+  border-color: var(--seat);
+}
+
+.panel[data-gone] {
+  opacity: 0.5;
+}
+
+.ring {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  padding: 3px;
+  border-radius: 50%;
+  background: var(--seat);
+}
+
+.face {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.about {
+  flex: 1 1 0;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.82rem;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 15px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+
+.state em {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-style: normal;
+  color: var(--amber-soft);
+}
+
+.stock {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: #f0cf7d;
+}
+
+.stock[data-none] {
+  color: var(--muted);
+}
+
+.steps[data-close] {
+  color: #ff9a8f;
+}
+
+.steps b {
+  color: #9af0b8;
+}
+
+.steps b[data-up] {
+  color: #ffb1a8;
+}
+
+.steps {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.steps i {
+  font-style: normal;
+}
+
+.steps svg {
+  display: none;
+}
+
+/* Three names side by side on a phone: what they have left goes below, across the whole width */
+.table[data-many]:not([data-wide]) .others .panel {
+  height: 54px;
+  display: grid;
+  grid-template: 26px 18px / 26px minmax(0, 1fr);
+  align-content: center;
+  gap: 2px 5px;
+  padding: 0 6px;
+  border-radius: 14px;
+}
+
+.table[data-many]:not([data-wide]) .others .ring {
+  width: 26px;
+  height: 26px;
+  padding: 2px;
+}
+
+.table[data-many]:not([data-wide]) .others .face {
+  font-size: 0.78rem;
+}
+
+.table[data-many]:not([data-wide]) .others .about {
+  display: contents;
+}
+
+.table[data-many]:not([data-wide]) .others .name {
+  align-self: center;
+  font-size: 0.76rem;
+}
+
+.table[data-many]:not([data-wide]) .others .state {
+  grid-column: 1 / -1;
+  justify-content: center;
+  gap: 7px;
+  font-size: 0.74rem;
+}
+
+.table[data-many] .steps i {
+  display: none;
+}
+
+.table[data-many] .steps svg {
+  display: block;
+}
+
+/* ── What I can do ─────────────────────── */
+.bar {
+  grid-area: bar;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.bar[data-empty] {
+  visibility: hidden;
+}
+
+.hint {
+  max-width: 100%;
+  min-height: 1.45em;
+  padding: 0 12px;
+  border-radius: 12px;
+  background: rgba(6, 17, 28, 0.78);
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1.45;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+.hint:empty {
+  visibility: hidden;
+}
+
+.hint[data-mine] {
+  color: #ffe08a;
+}
+
+.hint[data-bad] {
+  color: #ffaaa1;
+}
+
+.tools {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 48px;
+}
+
+.tools button {
+  pointer-events: auto;
+}
+
+.round {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(6, 17, 28, 0.86);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+}
+
+.round:hover,
+.side:hover {
+  background: #14304a;
+}
+
+.side,
+.main {
+  height: 46px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 14px;
+  border-radius: 15px;
+  font-size: 0.88rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.side {
+  background: rgba(10, 28, 44, 0.94);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+}
+
+.main {
+  flex: 0 1 230px;
+  background: var(--key);
+  color: var(--key-ink);
+  box-shadow: 0 4px 0 var(--key-edge);
+}
+
+.main[data-ok] {
+  background: #5fe39a;
+  color: #06331c;
+  box-shadow: 0 4px 0 #259a5c;
+}
+
+.main b {
+  min-width: 22px;
+  padding: 1px 6px;
+  border-radius: 9px;
+  background: rgba(42, 33, 64, 0.16);
+  font-size: 0.84rem;
+}
+
+/* ── Numbers over the pawns ────────────── */
+.tag,
+.float {
+  position: absolute;
+  z-index: 9;
+  translate: -50% -100%;
+  padding: 1px 9px;
+  border-radius: 12px;
+  background: #0b1626;
+  border: 2px solid var(--seat);
+  color: #fff;
+  font-size: 0.95rem;
+  font-weight: 900;
+  line-height: 1.35;
+  pointer-events: none;
+}
+
+.tag:not([data-up]) {
+  color: #9af0b8;
+}
+
+.float {
+  border: none;
+  background: none;
+  font-size: 1.7rem;
+  font-style: italic;
+  color: var(--seat);
+  -webkit-text-stroke: 6px #0b0d14;
+  paint-order: stroke fill;
+  animation: rise 1500ms ease-out both;
+}
+
+@keyframes rise {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  16% {
+    opacity: 1;
+    transform: scale(1.25);
+  }
+  26%,
+  65% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-34px);
+  }
+}
+
+/* ── Watching again ────────────────────── */
+.replay {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  max-width: 420px;
+  padding: 4px 10px 4px 5px;
+  border-radius: 24px;
+  background: rgba(6, 17, 28, 0.92);
+  border: 1px solid var(--border-strong);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.replay button {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: #14304a;
+  font-size: 0.72rem;
+}
+
+.replay .play {
+  background: var(--key);
+  color: var(--key-ink);
+}
+
+.replay input {
+  flex: 1;
+  min-width: 40px;
+  padding: 0;
+  border: none;
+  background: none;
+  accent-color: var(--key);
+}
+
+/* ── Wide ──────────────────────────────── */
+.table[data-wide] {
+  --side: clamp(146px, 17%, 236px);
+  grid-template: auto minmax(0, 1fr) auto / var(--side) minmax(0, 1fr) var(--side);
+  grid-template-areas: 'others stage .' 'others stage bar' 'own stage bar';
+  column-gap: 8px;
+}
+
+.table[data-wide] .others {
+  grid-area: 1 / 1 / 3 / 2;
+  flex-direction: column;
+  justify-content: flex-start;
+}
+
+.table[data-wide] .panel {
+  flex: none;
+  width: 100%;
+}
+
+.table[data-wide] .own {
+  grid-area: 3 / 1 / 4 / 2;
+}
+
+.table[data-wide] .bar {
+  align-self: end;
+  align-items: stretch;
+}
+
+.table[data-wide] .tools {
+  flex-wrap: wrap;
+}
+
+.table[data-wide] .main {
+  flex: 1 1 100%;
+  order: 1;
+}
+
+.table[data-wide] .side {
+  flex: 1 1 0;
+  padding: 0 8px;
+}
+
+.table[data-low] {
+  gap: 4px;
+  padding: 5px;
+}
+
+.table[data-low] .panel {
+  height: 42px;
+}
+
+.table[data-low] .ring {
+  width: 30px;
+  height: 30px;
+}
+
+.table[data-low] .face {
+  font-size: 0.85rem;
+}
+
+.table[data-low] .hint {
+  padding: 1px 8px;
+  font-size: 0.74rem;
+  line-height: 1.35;
+}
+
+.table[data-low] .tools {
+  gap: 5px;
+}
+
+.table[data-low] .main,
+.table[data-low] .side {
+  height: 40px;
+  padding: 0 8px;
+  font-size: 0.8rem;
+}
+
+/* Five buttons in one row on a phone: the pictures have to do */
+.tools[data-tight] button span {
+  display: none;
+}
+
+@media (max-width: 480px) {
+  .table:not([data-wide]) .tools {
+    gap: 5px;
+  }
+
+  .table:not([data-wide]) .round {
+    width: 38px;
+    height: 38px;
+  }
+
+  .table:not([data-wide]) .side,
+  .table:not([data-wide]) .main {
+    padding: 0 10px;
+    gap: 5px;
+    font-size: 0.82rem;
+  }
+}
+
+@media (max-width: 370px) {
+  .table:not([data-wide]) .tools {
+    gap: 4px;
+  }
+
+  .table:not([data-wide]) .round {
+    width: 34px;
+    height: 36px;
+  }
+
+  .table:not([data-wide]) .side,
+  .table:not([data-wide]) .main {
+    padding: 0 7px;
+    font-size: 0.76rem;
+  }
+
+  .table:not([data-wide]) .main svg {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .float {
+    animation: none;
+  }
+}

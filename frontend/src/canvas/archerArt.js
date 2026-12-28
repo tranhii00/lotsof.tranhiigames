@@ -1,5 +1,5 @@
 // Artwork of "Rối Gỗ Bắn Cung": a water-puppet stage. Lacquered wood, brass pins, painted robes, four landscapes.
-import { ARENA, ARROWS, GIFTS, STANCES } from '../../shared/archerData.js';
+import { ARENA, ARROWS, GIFTS } from '../../shared/archerData.js';
 import {
   ELBOW_BOW,
   ELBOW_STRING,
@@ -654,6 +654,13 @@ export function drawPerch(g, perch, floor, w, h, time) {
 
 // ── Puppets ─────────────────────────────────────────────────────
 
+/** A '#rrggbb' colour moved towards red; k 0..1. */
+function redder(hex, k) {
+  const v = parseInt(hex.slice(1), 16);
+  const part = (shift, red) => Math.round(((v >> shift) & 255) * (1 - k) + red * k);
+  return `rgb(${part(16, 240)}, ${part(8, 55)}, ${part(0, 44)})`;
+}
+
 function limb(g, a, b, c, w, color, shade) {
   g.lineCap = 'round';
   g.lineJoin = 'round';
@@ -967,11 +974,15 @@ export function drawPuppet(g, view, who, color, o) {
   const skin = who.foe ? '#d5a36c' : look.fur;
   const shine = 'rgba(255, 255, 255, 0.35)';
   const w = 7 * size;
-  const feetBow = STANCES[view.stance]?.feetBow;
-  const loose = view.state !== 'up';
+  // On the ground the bow dangles, unless it is being drawn
+  const loose = view.state !== 'up' && !(view.state === 'down' && view.pull > 0.04);
+  const flat = view.state !== 'up';
+  // A limb that was hit glows red while it is weak
+  const hot = 0.5 + Math.sin(o.time * 9) * 0.25;
+  const sore = (i, col) => (view.sore & (1 << i) && view.state !== 'dead' ? redder(col, hot) : col);
 
-  const bowHand = at(feetBow ? FOOT_FRONT : HAND_BOW);
-  const string = at(feetBow ? FOOT_BACK : HAND_STRING);
+  const bowHand = at(HAND_BOW);
+  const string = at(HAND_STRING);
   const drawBow = () => {
     const a = loose ? Math.atan2(bowHand[1] - at(ELBOW_BOW)[1], bowHand[0] - at(ELBOW_BOW)[0]) : -view.aim;
     g.save();
@@ -1028,7 +1039,7 @@ export function drawPuppet(g, view, who, color, o) {
     const [kx, ky] = at(knee);
     g.save();
     g.translate(x, y);
-    g.rotate(loose || feetBow ? Math.atan2(y - ky, x - kx) - Math.PI / 2 : 0);
+    g.rotate(flat ? Math.atan2(y - ky, x - kx) - Math.PI / 2 : 0);
     g.scale(f * size, size);
     g.beginPath();
     g.moveTo(-6, -5);
@@ -1041,10 +1052,10 @@ export function drawPuppet(g, view, who, color, o) {
   };
 
   // Far arm and leg first
-  limb(g, at(NECK), at(ELBOW_STRING), at(HAND_STRING), w * 0.86, skin, shine);
-  limb(g, at(HIP), at(KNEE_BACK), at(FOOT_BACK), w * 1.1, '#e9dcc4', shine);
+  limb(g, at(NECK), at(ELBOW_STRING), at(HAND_STRING), w * 0.86, sore(1, skin), shine);
+  limb(g, at(HIP), at(KNEE_BACK), at(FOOT_BACK), w * 1.1, sore(3, '#e9dcc4'), shine);
   shoe(FOOT_BACK, KNEE_BACK);
-  limb(g, at(HIP), at(KNEE_FRONT), at(FOOT_FRONT), w * 1.1, '#f7ecd6', shine);
+  limb(g, at(HIP), at(KNEE_FRONT), at(FOOT_FRONT), w * 1.1, sore(2, '#f7ecd6'), shine);
   shoe(FOOT_FRONT, KNEE_FRONT);
 
   // Robe: from the shoulders over the hip down to a short skirt
@@ -1088,8 +1099,6 @@ export function drawPuppet(g, view, who, color, o) {
   g.restore();
   g.restore();
 
-  if (feetBow) limb(g, at(NECK), at(ELBOW_BOW), at(HAND_BOW), w * 0.9, skin, shine);
-
   // Head
   const [x, y] = at(HEAD);
   const tilt = Math.atan2(ny - y, nx - x) - Math.PI / 2;
@@ -1098,7 +1107,7 @@ export function drawPuppet(g, view, who, color, o) {
   g.rotate(tilt);
   const s = (HEAD_R * U * size) / (who.foe ? 17.5 : 18);
   g.scale(s, s);
-  const upset = view.state === 'down' || view.state === 'dead' || o.flinch > 0;
+  const upset = view.state === 'down' || view.state === 'dead' || view.dizzy || o.flinch > 0;
   if (who.foe) drawMask(g, o.look, f, { hurt: upset });
   else drawCritterHead(g, who.avatar, color, { side: f, blink: o.blink, scared: upset && view.state !== 'dead', charred: false });
   if (view.state === 'dead') {
@@ -1119,15 +1128,25 @@ export function drawPuppet(g, view, who, color, o) {
   }
   g.restore();
 
-  drawBow();
-  if (feetBow) {
-    hand(HAND_BOW);
-    hand(HAND_STRING);
-  } else {
-    limb(g, at(NECK), at(ELBOW_BOW), at(HAND_BOW), w * 0.9, skin, shine);
-    hand(HAND_STRING);
-    hand(HAND_BOW);
+  // Stars go round a head that was hit
+  if (view.dizzy && view.state !== 'dead') {
+    for (let i = 0; i < 3; i++) {
+      const a = o.time * 6 + (i * TAU) / 3;
+      const [sx, sy, r] = [x + Math.cos(a) * 24 * size, y - 24 * size + Math.sin(a) * 7 * size, 5.5 * size];
+      g.beginPath();
+      for (let k = 0; k < 10; k++) {
+        const b = a + (k * Math.PI) / 5;
+        g.lineTo(sx + Math.cos(b) * (k % 2 ? r * 0.45 : r), sy + Math.sin(b) * (k % 2 ? r * 0.45 : r));
+      }
+      g.closePath();
+      inked(g, '#ffd84a', 1.6);
+    }
   }
+
+  drawBow();
+  limb(g, at(NECK), at(ELBOW_BOW), at(HAND_BOW), w * 0.9, sore(0, skin), shine);
+  hand(HAND_STRING);
+  hand(HAND_BOW);
 
   for (const st of o.stuck || []) {
     const [i, j] = o.bones[st.bone];

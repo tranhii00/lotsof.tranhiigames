@@ -10,15 +10,6 @@
     max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
 }
 
-.header {
-  position: relative;
-  z-index: 5;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
 .menu {
   display: flex;
   flex-direction: column;

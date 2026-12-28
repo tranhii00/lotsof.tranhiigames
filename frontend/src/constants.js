@@ -13,9 +13,11 @@ export {
   PLAYER_COLORS,
   RECONNECT_GRACE_MS,
   SOCCER_CONFIG,
+  SOLO_GAMES,
   SUMO_CONFIG,
   TANK_CONFIG,
   TEAM_COLORS,
   TEAM_LABELS,
   sanitizeAvatar,
+  soloGame,
 } from '../shared/protocol.js';

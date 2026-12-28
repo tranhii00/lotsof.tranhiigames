@@ -10,6 +10,8 @@ const mix = (a, b, k) => a + (b - a) * k;
 const mixAngle = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 
 /** Keeps the last few snapshots and shows the moment `clock` between two of them. */
+const TINY = 1e-6; // Rounding of the clock: pictures and events must agree about what has been reached
+
 export class ArcherTimeline {
   constructor() {
     this.clear();
@@ -36,7 +38,7 @@ export class ArcherTimeline {
   due() {
     const out = [];
     for (const f of this.frames) {
-      if (f.time > this.clock + 1e-6) break;
+      if (f.time > this.clock + TINY) break;
       if (f.events.length) out.push(...f.events.splice(0));
     }
     return out;
@@ -46,7 +48,7 @@ export class ArcherTimeline {
     const { frames, clock } = this;
     if (!frames.length) return null;
     let i = frames.length - 1;
-    while (i > 0 && frames[i].time > clock) i--;
+    while (i > 0 && frames[i].time > clock + TINY) i--;
     const a = frames[i].view;
     const b = frames[i + 1]?.view;
     if (!b || b.rev !== a.rev || clock <= a.time) return a;
@@ -197,8 +199,8 @@ export class RemoteSource {
       this.sent = {};
     }
     for (const [key, value] of Object.entries(change)) {
-      // Stance and special arrow only come here on a press, and the server may have changed them meanwhile
-      if (key !== 's' && key !== 'x' && (this.waiting[key] ?? this.sent[key]) === value) continue;
+      // The special arrow only comes here on a press, and the server may have changed it meanwhile
+      if (key !== 'x' && (this.waiting[key] ?? this.sent[key]) === value) continue;
       this.waiting[key] = value;
       if (key !== 'a' && key !== 'p') urgent = true;
     }

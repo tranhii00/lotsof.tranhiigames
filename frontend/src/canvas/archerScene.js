@@ -1,7 +1,7 @@
 // Puts a moment of the archery game on the canvas and adds everything that is only for the eye:
 // chips of wood, splashes, smoke, trails, stuck arrows, numbers, camera shake.
-import { ARENA, ARROWS, FOES, GIFTS, PERCHES, STANCES } from '../../shared/archerData.js';
-import { BONES, HEAD, HIP, NECK, TUNE, arrowSpeed, bowPoint, perchAt, poseOf } from '../../shared/archerRules.js';
+import { ARENA, ARROWS, FOES, GIFTS, PERCHES } from '../../shared/archerData.js';
+import { BONES, HAND_BOW, HEAD, HIP, NECK, TUNE, arrowSpeed, perchAt, poseOf } from '../../shared/archerRules.js';
 import { THEMES, U, WATER_Y, WORLD_H, WORLD_W, buildBackdrop, drawArrow, drawBubble, drawGift, drawPerch, drawPuppet, drawWater, glow, px, py } from './archerArt';
 import { roundRect } from './bombArt';
 
@@ -117,7 +117,10 @@ export class ArcherScene {
         const [hx, hy] = at(HEAD);
         this.say(hx, hy - 42, 'Trúng đầu!', '#ffdf5a', 17, 1.1);
         this.kick(5);
-      } else this.kick(mine ? 2.5 : 1);
+      } else {
+        this.kick(mine ? 2.5 : 1);
+        if (e.zone !== 'body' && e.dmg > 0) this.say(x, y + 12, e.zone === 'arm' ? 'Rũ tay!' : 'Sụm chân!', '#ffd0a0', mine ? 15 : 12, 0.9);
+      }
       if (e.type === 3) this.sparks(x, y, 14, ['#d8f6ff', '#8be4ff', '#ffffff'], 220);
       if (e.type === 6) for (let i = 0; i < 16; i++) this.bit({ kind: 'smoke', x: x + rand(-26, 26), y: y + rand(-10, 60), vx: rand(-40, 40), vy: rand(-320, -120), r: rand(10, 22), color: '210, 198, 255', life: rand(0.5, 1) });
     } else if (e.k === 'hurt' && p) {
@@ -160,9 +163,9 @@ export class ArcherScene {
       this.chips(x, y, this.lowPower ? 12 : 24);
       this.kick(7);
       if (!this.still) this.zoom = { k: 1, x, y };
-    } else if (e.k === 'fall' && p) {
-      const [x, y] = at(HEAD);
-      this.say(x, y - 30, 'Loạng choạng!', '#ffe6b0', 15, 0.8);
+    } else if (e.k === 'up' && p) {
+      const [x, y] = at(HIP);
+      for (let i = 0; i < 5; i++) this.bit({ kind: 'smoke', x: x + rand(-18, 18), y: y + 14, vx: rand(-50, 50), vy: rand(-26, -4), r: rand(5, 10), color: '255, 250, 235', life: 0.4 });
     } else if ((e.k === 'jump' || e.k === 'land') && p) {
       const [x, y] = [at(HIP)[0], py(this.floor(view, view.puppets[index].perch).y)];
       for (let i = 0; i < 4; i++) this.bit({ kind: 'smoke', x: x + rand(-14, 14), y, vx: rand(-50, 50), vy: rand(-26, -4), r: rand(5, 10), color: '255, 250, 235', life: 0.4 });
@@ -191,8 +194,9 @@ export class ArcherScene {
     const ox = this.shake ? Math.sin(this.time * 71) * this.shake * 0.6 : 0;
     const oy = this.shake ? Math.cos(this.time * 83) * this.shake * 0.6 : 0;
     g.setTransform(s * z, 0, 0, s * z, (this.zoom.x * (1 - z) + ox) * s, (this.zoom.y * (1 - z) + oy) * s);
-    g.drawImage(this.back, 0, 0, WORLD_W, WORLD_H);
+    // While it shakes, a second copy underneath fills the strip that opens at the edge
     if (ox || oy) g.drawImage(this.back, ox > 0 ? -8 : 8, oy > 0 ? -8 : 8, WORLD_W, WORLD_H);
+    g.drawImage(this.back, 0, 0, WORLD_W, WORLD_H);
 
     this._petals(dt, wind);
     for (const l of view.lanterns) drawGift(g, px(l.x), py(l.y), l.gift, this.time);
@@ -236,34 +240,33 @@ export class ArcherScene {
 
   /** My own bow follows my hand at once, without waiting for the server. */
   _mine(p, who, local) {
-    if (p.state !== 'up' || p.frozen > 0 || local.aim === null) return p;
+    // Lying about, the arms only follow while they draw the bow
+    if ((p.state !== 'up' && !(p.state === 'down' && p.pull > 0.04)) || p.frozen > 0 || p.dizzy || p.sore & 3 || local.aim === null) return p;
     const pull = local.hide > 0 ? 0 : p.pull;
-    const pose = poseOf({ stance: p.stance, aim: local.aim, pull, size: who.size });
-    const feetBow = STANCES[p.stance].feetBow;
-    const from = feetBow ? HIP : NECK;
+    const pose = poseOf({ aim: local.aim, pull, size: who.size });
     const points = [...p.p];
-    for (const i of feetBow ? [7, 8, 9, 10] : [3, 4, 5, 6]) {
-      points[i * 2] = p.p[from * 2] + pose[i * 2] - pose[from * 2];
-      points[i * 2 + 1] = p.p[from * 2 + 1] + pose[i * 2 + 1] - pose[from * 2 + 1];
+    for (const i of [3, 4, 5, 6]) {
+      points[i * 2] = p.p[NECK * 2] + pose[i * 2] - pose[NECK * 2];
+      points[i * 2 + 1] = p.p[NECK * 2 + 1] + pose[i * 2 + 1] - pose[NECK * 2 + 1];
     }
     return { ...p, aim: local.aim, pull, p: points };
   }
 
   _guide(view, meId, local, wind) {
     const p = view.puppets[this.who(meId)];
-    if (!p || p.state !== 'up' || local.hide > 0 || p.pull < 0.12) return;
+    if (!p || (p.state !== 'up' && p.state !== 'down') || local.hide > 0 || p.pull < 0.12) return;
     const mine = this._mine(p, this.setup.roster[this.who(meId)], local);
     const type = p.armed ? this.setup.roster[this.who(meId)].special : 0;
-    const speed = arrowSpeed(p.pull, p.stance, type);
-    const from = bowPoint(p.stance);
-    let x = mine.p[from * 2];
-    let y = mine.p[from * 2 + 1];
+    const speed = arrowSpeed(p.pull, type);
+    let x = mine.p[HAND_BOW * 2];
+    let y = mine.p[HAND_BOW * 2 + 1];
     let vx = Math.cos(local.aim) * speed;
     let vy = Math.sin(local.aim) * speed;
     const { g } = this;
     const dt = 0.042;
+    const fall = TUNE.GRAVITY * (ARROWS[type].homing ? 0.55 : 1);
     for (let i = 1; i <= 13; i++) {
-      vy -= TUNE.GRAVITY * dt;
+      vy -= fall * dt;
       vx += wind * dt;
       x += vx * dt;
       y += vy * dt;
@@ -440,9 +443,9 @@ export class ArcherScene {
     g.lineJoin = 'round';
     g.lineWidth = 3.4 * k;
     g.strokeStyle = 'rgba(24, 12, 30, 0.85)';
-    g.strokeText(name, x, y - 5 * k);
+    g.strokeText(name, x, y - 7.5 * k);
     g.fillStyle = me ? '#ffe89a' : '#ffffff';
-    g.fillText(name, x, y - 5 * k);
+    g.fillText(name, x, y - 7.5 * k);
   }
 
   _texts(dt) {

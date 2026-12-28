@@ -32,6 +32,10 @@ export default function TunnelScreen({ roomId, tunnel, players, playersList = []
   }, [syncToken, source]);
 
   useEffect(() => {
+    source.resting = Boolean(standing) || phase !== 'fighting';
+  }, [standing, phase, syncToken, source]);
+
+  useEffect(() => {
     if (source.race) source.race.gone = { ...quit };
   }, [quit, syncToken, source]);
 
@@ -55,7 +59,7 @@ export default function TunnelScreen({ roomId, tunnel, players, playersList = []
   }, [standing, meId]);
 
   const total = (id) => scores?.[id] || 0;
-  const shownRound = Math.min(rounds, tunnel.round);
+  const shownRound = Math.max(1, Math.min(rounds, tunnel.round - (standing ? 1 : 0))); // The board still speaks of the race before
 
   return (
     <GameShell

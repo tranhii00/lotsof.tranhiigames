@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  ANIMAL_NAMES, DENS, ELEPHANT, RAT, STEPS, TRAP_OF, WATER, aboutAnimal, applyEvent, canLeap, colOf, eventMs, movesFrom, pointsOf, rankOf, reachable, rowOf, sideOf, squaresInDanger,
+  ANIMAL_NAMES, DENS, ELEPHANT, LEAPS, RAT, STEPS, TRAP_OF, WATER, aboutAnimal, applyEvent, canLeap, colOf, eventMs, movesFrom, pointsOf, rankOf, reachable, rowOf, sideOf, squaresInDanger,
 } from '../../shared/jungleRules.js';
 import { SIDE_COLORS, animalIcon } from '../canvas/jungleAnimals';
 import { EDGE, JungleStage } from '../canvas/jungleStage';
@@ -12,7 +12,7 @@ import { jungleMusic, playJungle, playVoice, warmUpJungle } from '../utils/jungl
 import { jungleShout } from '../utils/jungleText';
 import { sfx } from '../utils/sfx';
 import { detectTouch } from '../utils/touch';
-import { isUiFocused } from '../utils/uiFocus';
+import { isUiFocused, pressesButton } from '../utils/uiFocus';
 import JungleRules from './JungleRules';
 import { ClockRing, QuickEmotes, Shout, TalkBubble, useShout } from './TableTalk';
 import styles from './JungleTable.module.css';
@@ -80,7 +80,7 @@ function Ladder({ lost, look }) {
  * jungle: { packets, syncToken } as the server sends them; hands: sides this device may move ([] for spectators).
  */
 export default function JungleTable({
-  jungle, me, hands = EMPTY, players = {}, talk = {}, awayIds = EMPTY, timed = false, hint = null, tip = '', tools = null, onMove, onChat, quiet = false, children,
+  jungle, me, hands = EMPTY, players = {}, talk = {}, awayIds = EMPTY, timed = false, hint = null, tip = '', tools = null, onMove, onChat, quiet = false, paused = false, children,
 }) {
   const tableRef = useRef(null);
   const holeRef = useRef(null);
@@ -167,9 +167,16 @@ export default function JungleTable({
 
   useLayoutEffect(() => {
     fit();
-    const observer = new ResizeObserver(() => requestAnimationFrame(() => stageRef.current?.raf && fit()));
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => stageRef.current?.raf && fit());
+    });
     observer.observe(holeRef.current);
-    return () => observer.disconnect();
+    return () => {
+      cancelAnimationFrame(frame); // It still knows the old size
+      observer.disconnect();
+    };
   }, [fit]);
 
   // ── Playing back what the server says ─────────────────────────
@@ -240,7 +247,7 @@ export default function JungleTable({
   }, [over, token]);
 
   // ── What I may do right now ───────────────────────────────────
-  const mover = view && !busy && !view.over && hands.includes(view.turn) ? view.turn : null;
+  const mover = view && !busy && !paused && !view.over && hands.includes(view.turn) ? view.turn : null;
   const waiting = mover !== null && sent?.n === view.n && sent?.token === token;
   const myTurn = mover !== null && !waiting;
   const allTargets = useMemo(() => {
@@ -340,9 +347,12 @@ export default function JungleTable({
       const mine = view.board[selected];
       const rank = rankOf(mine);
       const step = STEPS[selected].includes(sq);
+      const leap = canLeap(rank) && LEAPS[selected].find((l) => l.to === sq);
       if (step && sq === DENS[mover]) say('Không được vào hang của chính mình.');
-      else if (step && WATER[sq] && rank !== RAT) say(canLeap(rank) ? 'Chuột đang bơi chặn đường nhảy.' : 'Chỉ Chuột mới bơi được dưới sông.');
-      else if (step && p) say(WATER[selected] !== WATER[sq] ? 'Đang ở dưới nước thì không ăn được con trên bờ.' : `${ANIMAL_NAMES[rank]} không ăn được ${ANIMAL_NAMES[rankOf(p)]}.`);
+      else if (step && WATER[sq] && rank !== RAT) say(canLeap(rank) ? `${ANIMAL_NAMES[rank]} không bơi được, chạm vào bờ bên kia để nhảy qua.` : 'Chỉ Chuột mới bơi được dưới sông.');
+      else if (leap && leap.over.some((w) => view.board[w])) say('Có Chuột đang bơi chặn đường nhảy.');
+      else if (leap && p) say(`${ANIMAL_NAMES[rank]} không ăn được ${ANIMAL_NAMES[rankOf(p)]}.`);
+      else if (step && p) say(WATER[selected] !== WATER[sq] ? (WATER[selected] ? 'Đang ở dưới nước thì không ăn được con trên bờ.' : 'Đứng trên bờ thì không ăn được Chuột dưới nước.') : `${ANIMAL_NAMES[rank]} không ăn được ${ANIMAL_NAMES[rankOf(p)]}.`);
       setSelected(-1);
     } else if (p) setToast(`${ANIMAL_NAMES[rankOf(p)]} (${rankOf(p)}): ${aboutAnimal(rankOf(p))}`);
   }, [goTo, mover, pick, say, selected, view]);
@@ -426,11 +436,12 @@ export default function JungleTable({
 
   // ── Keyboard ──────────────────────────────────────────────────
   const keys = useRef({});
-  keys.current = { myTurn, cursor, selected, tapSquare, mover, view };
+  keys.current = { paused, myTurn, cursor, selected, tapSquare, mover, view };
   useEffect(() => {
     const onKey = (e) => {
-      if (isUiFocused() || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (isUiFocused() || pressesButton(e) || e.ctrlKey || e.metaKey || e.altKey) return;
       const k = keys.current;
+      if (k.paused) return;
       const dir = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
       if (dir && k.myTurn) {
         const { centres, squareAt } = stageRef.current.layout;
@@ -490,6 +501,9 @@ export default function JungleTable({
     );
   };
 
+  // Two people at one device: the animals of whoever moves now
+  const ladderSide = hands.length === 2 && view ? view.turn : bottom;
+
   return (
     <div
       ref={tableRef}
@@ -515,7 +529,7 @@ export default function JungleTable({
         <>
           {panel(1 - bottom, 'foe')}
           {panel(bottom, 'mine')}
-          {wide && !lying && size.h > 560 && <Ladder look={lookOf(bottom)} lost={view.taken[1 - bottom].map(rankOf)} />}
+          {wide && !lying && size.h > 560 && <Ladder look={lookOf(ladderSide)} lost={view.taken[1 - ladderSide].map(rankOf)} />}
           <div className={styles.bar}>
             <p className={styles.hint} data-mine={myTurn || undefined} data-bad={Boolean(toast) || undefined} role="status">{toast || status}</p>
             <div className={styles.tools}>

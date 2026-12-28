@@ -3,6 +3,7 @@ import { tunnelBotKeys } from '../../shared/tunnelBot.js';
 import { createRace, crossSection, makeWorld, mulberry32, stepRace, stepRunner, unpackRunner } from '../../shared/tunnelRules.js';
 
 const TICKS_PER_MS = 0.06;
+const TICK_AT = 7; // Where packRunner puts the step
 const KEEP = 150; // Own steps remembered for corrections
 const AHEAD = 26; // Steps others are carried forward from their last known place
 
@@ -24,6 +25,7 @@ export class LocalRace {
     this.meId = meId;
     this.race = null;
     this.keys = 0;
+    this.tapped = 0; // Pressed since the last step, perhaps already let go again
     this.paused = false;
   }
 
@@ -36,7 +38,10 @@ export class LocalRace {
     this.clock = -readyS * 60;
     this.tick = 0;
     this.keys = 0;
+    this.tapped = 0;
     this.version = (this.version || 0) + 1;
+    // One thought before the start: the first one is slow, because the browser has not seen this code yet
+    for (const r of this.race.runners) if (bots[r.id] && r.id !== this.meId) tunnelBotKeys(this.world, { ...r }, {}, () => 0.5);
   }
 
   get course() {
@@ -52,7 +57,9 @@ export class LocalRace {
   }
 
   setKeys(k) {
-    if (!this.paused) this.keys = k;
+    if (this.paused) return;
+    this.tapped |= k & ~this.keys;
+    this.keys = k;
   }
 
   step(dt) {
@@ -61,11 +68,13 @@ export class LocalRace {
     this.clock += Math.min(dt, 0.1) * 60;
     while (this.tick < Math.floor(this.clock)) {
       this.tick += 1;
-      for (const r of this.race.runners) {
-        const keys = r.id === this.meId ? this.keys : tunnelBotKeys(this.world, r, (this.memo[r.id] ??= {}), this.rng, this.bots[r.id]);
+      this.race.runners.forEach((r, i) => {
+        const keys = r.id === this.meId ? this.keys | this.tapped : tunnelBotKeys(this.world, r, (this.memo[r.id] ??= {}), this.rng, { ...this.bots[r.id], phase: (i % 4) * 2 });
         stepRace(this.race, r, keys, out);
-      }
+      });
+      this.tapped = 0;
     }
+    if (this.clock < 0) this.tapped = 0; // Nothing counts before the start
     return out;
   }
 
@@ -77,7 +86,7 @@ export class LocalRace {
 }
 
 const same = (a, b) =>
-  a.state === b.state && a.item === b.item && a.shield === b.shield && a.stun > 0 === b.stun > 0 && a.section === b.section &&
+  a.state === b.state && a.item === b.item && a.shield === b.shield && a.stun > 0 === b.stun > 0 && a.wings > 0 === b.wings > 0 && a.boost > 0 === b.boost > 0 && a.section === b.section && a.finish === b.finish &&
   Math.abs(a.s - b.s) < 0.05 && Math.abs(a.vs - b.vs) < 0.2 && (a.f !== b.f ? false : Math.abs(a.x - b.x) < 0.05 && Math.abs(a.h - b.h) < 0.05);
 
 /** A race on the server. My own runner answers at once; the server's word is worked in when it differs. */
@@ -87,6 +96,8 @@ export class RemoteRace {
     this.send = send; // ({ n, e }) => void
     this.race = null;
     this.keys = 0;
+    this.tapped = 0;
+    this.resting = false; // The race is over: nobody moves and nothing is sent
     this.version = 0;
   }
 
@@ -94,6 +105,9 @@ export class RemoteRace {
   start(options, roster, startAt, { packs = {}, cracks = [], fx = [] } = {}) {
     this.race = createRace({ ...options, roster });
     this.heard = []; // What happened to others since the last picture
+    this.told = []; // { k, tick }: my own doings that were already shown
+    this.resting = false;
+    this.tapped = 0;
     this.startAt = startAt;
     this.version += 1;
     this.past = new Map(); // Step -> { keys, state after it }
@@ -134,11 +148,13 @@ export class RemoteRace {
   }
 
   setKeys(k) {
+    if (this.resting) return;
+    this.tapped |= k & ~this.keys;
     this.keys = k;
   }
 
   step(dt) {
-    if (!this.race) return [];
+    if (!this.race || this.resting) return [];
     const out = this.heard;
     this.heard = [];
     const fade = Math.exp(-9 * dt);
@@ -149,11 +165,18 @@ export class RemoteRace {
       if (now - me.tick > 240) this.past.clear(); // Away for long: the server has moved on without me
       let guard = 240;
       while (me.tick < now && guard--) {
-        if (this.keys !== me.keys) this.news.push(me.tick + 1, this.keys);
-        stepRunner(this.world, me, this.keys, out);
-        this.past.set(me.tick, { keys: this.keys, state: { ...me } });
+        const keys = this.keys | this.tapped;
+        this.tapped = 0;
+        if (keys !== me.keys) this.news.push(me.tick + 1, keys);
+        const from = out.length;
+        stepRunner(this.world, me, keys, out);
+        for (let i = from; i < out.length; i++) this.told.push({ k: out[i].k, tick: me.tick });
+        this.past.set(me.tick, { keys, state: { ...me } });
         this.past.delete(me.tick - KEEP);
       }
+      if (now < 0) this.tapped = 0;
+      const { fx } = this.world;
+      if (fx.length > 40) fx.splice(0, fx.length, ...fx.filter((e) => e.at > me.tick - KEEP));
       if (this.news.length || me.tick - this.sentTick >= 6) this._send(me.tick);
     }
     for (const r of this.race.runners) if (r !== me) this._guess(r, now);
@@ -162,7 +185,7 @@ export class RemoteRace {
 
   _send(n) {
     if (n <= this.sentTick && !this.news.length) return;
-    this.send({ n, e: this.news });
+    this.send({ n, e: this.news, s: this.race.options.seed });
     this.news = [];
     this.sentTick = n;
   }
@@ -205,9 +228,13 @@ export class RemoteRace {
         const t = this.world.cracks.get(e.p);
         if (t === undefined || e.t > t + 300 || e.t < t) this.world.cracks.set(e.p, e.t);
       } else if (e.k === 'fx') this.world.fx.push({ id: e.id, at: e.at, k: e.fx, v: e.v });
-      // My own doings were shown the moment they happened; what others do to me was not
-      if (e.id !== this.meId || e.k === 'fx') this.heard.push(e);
+      // My own doings were shown the moment they happened, unless the page had guessed wrong
+      const known = e.id === this.meId && e.k !== 'fx' ? this.told.findIndex((t) => t.k === e.k) : -1;
+      if (known >= 0) this.told.splice(known, 1);
+      else this.heard.push(e);
     }
+    const heardUpTo = packs[this.meId]?.[TICK_AT];
+    if (heardUpTo) this.told = this.told.filter((t) => t.tick > heardUpTo - 30);
     const now = Math.floor(this.clock);
     for (const r of this.race.runners) {
       const pack = packs[r.id];

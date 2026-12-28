@@ -141,6 +141,6 @@ export function loadGame() {
     Array.isArray(m.seen) && m.seen.every((k) => typeof k === 'string') && Array.isArray(m.banned) && m.banned.every((b) => Array.isArray(b)) &&
     Array.isArray(m.taken) && m.taken.length === 2 && m.taken.every((list) => Array.isArray(list) && list.every((p) => Number.isInteger(p) && p > 0 && p <= 16));
   if (!ok) return null;
-  const last = m.last && Number.isInteger(m.last.from) && Number.isInteger(m.last.to) && m.last.from < SQUARES && m.last.to < SQUARES ? m.last : null;
+  const last = m.last && Number.isInteger(m.last.from) && Number.isInteger(m.last.to) && m.last.from >= 0 && m.last.to >= 0 && m.last.from < SQUARES && m.last.to < SQUARES ? m.last : null;
   return { kind: g.kind, level: g.level ?? 0, mySide: g.mySide, helped: Boolean(g.helped), match: { ...createMatch(), ...m, last } };
 }

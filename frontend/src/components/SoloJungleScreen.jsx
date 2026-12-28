@@ -8,10 +8,10 @@ import { jungleMusic, playJungle, warmUpJungle } from '../utils/jungleAudio';
 import { FOE, FOES, LESSONS, ME, isOpen, loadGame, loadScore, packetOf, playLesson, saveGame, saveScore, starsFor } from '../utils/jungleSolo';
 import { buildJungleResult } from '../utils/jungleText';
 import { isUiFocused } from '../utils/uiFocus';
-import AudioControl from './AudioControl';
 import GameShell from './GameShell';
 import JungleRules from './JungleRules';
 import JungleTable from './JungleTable';
+import SoloBar from './SoloBar';
 import styles from './SoloJungleScreen.module.css';
 
 const HAND = [[0], [1]];
@@ -89,7 +89,7 @@ export default function SoloJungleScreen({ myName, myAvatar, onExit }) {
   const avatar = useMemo(() => sanitizeAvatar(myAvatar), [myAvatar]);
 
   useLayoutEffect(() => {
-    // Before the volume button starts the usual track (9 MB)
+    // Before the volume button starts the usual loop
     bgm.visit(jungleMusic);
     warmUpJungle();
     const { timers } = run.current;
@@ -186,7 +186,9 @@ export default function SoloJungleScreen({ myName, myAvatar, onExit }) {
   const afterMoveRef = useRef(afterMove);
   afterMoveRef.current = afterMove;
 
-  useEffect(() => saveScore(score), [score]);
+  useEffect(() => {
+    saveScore(score);
+  }, [score]);
 
   // ── Starting ──────────────────────────────────────────────────
   const open = useCallback((next, match = createMatch(), helped = false) => {
@@ -304,10 +306,7 @@ export default function SoloJungleScreen({ myName, myAvatar, onExit }) {
     const total = score.stars.reduce((a, b) => a + b, 0);
     return (
       <div className={styles.screen}>
-        <header className={styles.header}>
-          <button type="button" className={styles.quiet} onClick={onExit}>← Trang chủ</button>
-          <AudioControl compact />
-        </header>
+        <SoloBar onExit={onExit} />
         <main className={styles.menu}>
           <div className={styles.hero}>
             {[6, 8, 7].map((rank) => <img key={rank} src={animalIcon(rank, null, rank === 7 ? 'roar' : 'happy')} alt="" />)}
@@ -353,7 +352,6 @@ export default function SoloJungleScreen({ myName, myAvatar, onExit }) {
             <button type="button" className={styles.wood} onClick={() => setRules(true)}>Xem luật</button>
             {score.learned && <button type="button" className={styles.wood} onClick={() => learn(0)}>Học lại từ đầu</button>}
           </div>
-          <p className={styles.note}>Chơi online với bạn bè: ra Trang chủ, tạo phòng rồi chọn Cờ Thú.</p>
         </main>
         {rules && <JungleRules onClose={() => setRules(false)} />}
       </div>
@@ -377,7 +375,7 @@ export default function SoloJungleScreen({ myName, myAvatar, onExit }) {
   );
 
   return (
-    <GameShell title={lesson ? `Bài ${level + 1}/${LESSONS.length}` : kind === 'two' ? 'Cờ Thú • 2 người' : `Cờ Thú • ${FOES[level].name}`} solo onLeave={toMenu} canForfeit={false} compactLandscape>
+    <GameShell title={lesson ? `Bài ${level + 1}/${LESSONS.length}` : kind === 'two' ? 'Cờ Thú • 2 người' : `Cờ Thú • ${FOES[level].name}`} solo leaveSaved leaveFree={Boolean(lesson) || isOver || !jungle.packets.at(-1)?.view.n} onLeave={toMenu} canForfeit={false} compactLandscape>
       <JungleTable
         jungle={jungle}
         me={kind === 'two' ? '' : ME}
@@ -387,6 +385,7 @@ export default function SoloJungleScreen({ myName, myAvatar, onExit }) {
         tip={lesson ? (lessonDone ? '' : lesson.text) : ''}
         tools={tools}
         quiet={kind === 'learn'}
+        paused={Boolean(lessonDone || result)}
         onMove={onMove}
       >
         {lessonDone && (

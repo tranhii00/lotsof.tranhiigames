@@ -44,19 +44,15 @@ async function play(ids, settings = {}, before) {
 const sync = (ws, id) => gameReducer(createInitialState(), { type: 'ROOM_STATE_SYNC', myId: id, payload: ws.last(EVENTS.ROOM_STATE_SYNC) });
 
 describe('Rối Gỗ Bắn Cung trong phòng', () => {
-  it('mỗi người vào trận với đúng thế và tên mình chọn, đổi cài đặt không làm mất lựa chọn', async () => {
+  it('vào trận ai cũng cùng một loại tên đặc biệt, đổi cài đặt vẫn được giữ', async () => {
     const { gs, ws } = await play(['a', 'b'], {}, async (w) => {
-      await w.b.emit(EVENTS.ARCHER_PICK, { stance: 6 });
-      await w.b.emit(EVENTS.ARCHER_PICK, { special: 'loc' });
-      await w.a.emit(EVENTS.ARCHER_PICK, { stance: 99 });
-      await w.a.emit(EVENTS.UPDATE_SETTINGS, { gameType: TYPE, settings: { targetScore: 5, picks: { b: { stance: 1 } } } });
+      await w.a.emit(EVENTS.UPDATE_SETTINGS, { gameType: TYPE, settings: { targetScore: 5 } });
     });
-    expect(gs().roster.find((r) => r.id === 'b')).toMatchObject({ stance: 6, special: 'loc' });
-    expect(gs().roster.find((r) => r.id === 'a')).toMatchObject({ stance: 0 });
     expect(gs().targetScore).toBe(5);
-    expect(DEFAULT_SETTINGS[TYPE].picks).toEqual({});
     const match = ws.a.last(EVENTS.ARCHER_MATCH);
     expect(match.setup.roster.map((r) => r.id)).toEqual(['a', 'b']);
+    expect(match.setup.special).toBeGreaterThan(0);
+    expect(match.setup.roster.map((r) => r.special)).toEqual([match.setup.special, match.setup.special]);
     expect(unpackArchers(match.state).puppets).toHaveLength(2);
   });
 
@@ -75,7 +71,7 @@ describe('Rối Gỗ Bắn Cung trong phòng', () => {
   });
 
   it('chỉ nhận dữ liệu điều khiển hợp lệ', () => {
-    expect(validateArcherInput({ k: 99, a: 'x', p: 900, s: 7, d: 1, x: true })).toEqual({ ok: true, input: { x: true } });
+    expect(validateArcherInput({ k: 99, a: 'x', p: 900, s: 1, d: 1, x: true })).toEqual({ ok: true, input: { x: true } });
     expect(validateArcherInput(null).ok).toBe(false);
     expect(validateArcherShot({ a: 1.5, p: 50 }).ok).toBe(false);
     expect(validateArcherShot({ a: 1500, p: 50 })).toEqual({ ok: true, a: 1.5, p: 0.5 });

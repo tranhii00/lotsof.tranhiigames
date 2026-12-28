@@ -13,10 +13,6 @@ const mayPlay = () => navigator.userActivation?.hasBeenActive !== false;
 
 /** Two layers that run in step: the forest, and drums for the tense moments. */
 class JungleMusic {
-  title = 'Rừng Xanh';
-
-  artist = 'Nhạc riêng của Cờ Thú';
-
   constructor() {
     this.volume = loadVolume('bgmVolume', 30) / 100;
     this.tension = 0;

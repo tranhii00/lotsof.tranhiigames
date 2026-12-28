@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BLESSINGS } from '../../shared/archerData.js';
+import { ARROWS, BLESSINGS } from '../../shared/archerData.js';
 import { EVENTS, PLAYER_COLORS, TEAM_COLORS, TEAM_LABELS, sanitizeAvatar } from '../constants';
 import { socket } from '../socket';
 import { RemoteSource } from '../utils/archerSource';
@@ -61,12 +61,14 @@ export default function ArcherScreen({ roomId, archers, players, playersList = [
   const onSetup = (next, view) => {
     setSetup(next);
     if (view?.phase !== 'ready') return; // Back in the middle of a round
-    setOffers(null);
-    flash(coop ? `Đợt ${next.wave}` : 'Sẵn sàng...');
+    const arrow = ARROWS[next.special];
+    flash(`${coop ? `Đợt ${next.wave}` : 'Sẵn sàng'}: ${arrow.icon} ${arrow.name}`);
   };
 
   const onEvent = (e) => {
-    if (e.k === 'go') flash('BẮN!', { big: true, ms: CUE_MS.go });
+    // In the order of the events: the last choice may be reported in the very step that starts the next wave
+    if (e.k === 'setup') setOffers(null);
+    else if (e.k === 'go') flash('BẮN!', { big: true, ms: CUE_MS.go });
     else if (e.k === 'flood') flash('Nước đang dâng!', { ms: CUE_MS.flood });
     else if (e.k === 'roundEnd') {
       setScores(e.scores);
@@ -127,6 +129,11 @@ export default function ArcherScreen({ roomId, archers, players, playersList = [
           <div className={styles.middle}>
             <strong>{coop ? `Đợt ${setup?.wave ?? 1}` : `Đích ${archers.targetScore}`}</strong>
             {coop && <span className="tabular-nums">{points.toLocaleString('vi-VN')} điểm</span>}
+            {setup ? (
+              <span title={ARROWS[setup.special].hint}>
+                {ARROWS[setup.special].icon} {ARROWS[setup.special].name}
+              </span>
+            ) : null}
             {setup?.wind ? (
               <span>
                 Gió {setup.wind > 0 ? '→' : '←'} {Math.abs(setup.wind)}

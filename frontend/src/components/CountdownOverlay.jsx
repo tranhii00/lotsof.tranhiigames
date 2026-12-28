@@ -20,7 +20,7 @@ export default function CountdownOverlay({
       style={{ '--val-dur': `${durationMs}ms` }}
       role="status"
       aria-live="assertive"
-      aria-label={`Match Found - ${modeTitle}`}
+      aria-label={`Vào trận: ${modeTitle}`}
     >
       <div className={styles.gridBackdrop} aria-hidden="true" />
       <div className={styles.flashLayer} aria-hidden="true" />
@@ -33,10 +33,10 @@ export default function CountdownOverlay({
           <div className={styles.cornerBR} aria-hidden="true" />
 
           <div className={styles.eyebrow}>
-            {isRematch ? 'TÁI ĐẤU • REMATCH' : 'TRẬN ĐẤU ĐÃ SẴN SÀNG'}
+            {isRematch ? 'ĐẤU LẠI' : 'TRẬN ĐẤU ĐÃ SẴN SÀNG'}
           </div>
 
-          <div className={styles.headline}>MATCH FOUND</div>
+          <div className={styles.headline}>VÀO TRẬN!</div>
 
           <div className={styles.accentBar} aria-hidden="true" />
 

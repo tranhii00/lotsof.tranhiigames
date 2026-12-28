@@ -100,6 +100,7 @@ export default function IceCreamScreen({
   onLeave,
   link = socket,
   solo = false,
+  onPause = null, // solo: stop the clock
   children = null,
 }) {
   const wrapRef = useRef(null);
@@ -169,7 +170,9 @@ export default function IceCreamScreen({
   }, [readMove]);
 
   const tryIce = useCallback(() => {
-    if (!isLive()) return;
+    if (!isLive() || link.paused) return;
+    // Catchers wait for the head start, with their hammer too
+    if (predictorRef.current.me?.role === 'catch' && link.getServerNow() < latest.current.ice.fightAt + ICE_CONFIG.HUNT_HEAD_START_MS) return;
     const inp = inputRef.current;
     const line = predictorRef.current.useIce(performance.now(), inp.seq + 1, readMove().d);
     if (!line) return;
@@ -178,7 +181,7 @@ export default function IceCreamScreen({
     if (line.make) sfx.playIceMake(line.cells.length);
     else sfx.playIceBreak(line.cells.length);
     latest.current.onUseIce({ d: line.d, c: line.c, r: line.r, seq: inp.seq });
-  }, [isLive, readMove]);
+  }, [isLive, link, readMove]);
 
   // ── Canvas + render loop ───────────────────────────────────────
   useEffect(() => {
@@ -243,7 +246,7 @@ export default function IceCreamScreen({
       const catchAt = fightAt + ICE_CONFIG.HUNT_HEAD_START_MS;
 
       syncInput();
-      if (running) {
+      if (running && !link.paused) {
         const { d, d2 } = readMove();
         const held = predictor.me?.role === 'catch' && serverNow < catchAt;
         const fruit = predictor.step(now, dt, d, d2, held);
@@ -317,6 +320,11 @@ export default function IceCreamScreen({
 
     const inp = inputRef.current;
     const me = world.players[socketId];
+    // The stick was still held when the last board went away and nobody told it to let go
+    if (inp.joy && !joyBaseRef.current?.hasPointerCapture?.(inp.joy.pointerId)) {
+      inp.joy = null;
+      if (joyKnobRef.current) joyKnobRef.current.style.transform = '';
+    }
     // The server resets steering every stage; after F5 it may also be ahead of our sequence counter
     inp.seq = Math.max(inp.seq, me?.seq ?? 0);
     inp.sentD = me?.d ?? 0;
@@ -336,13 +344,17 @@ export default function IceCreamScreen({
       return undefined;
     }
     setCue('ready');
-    const go = setTimeout(() => {
+    // By the clock of the match, which stands still during a pause
+    let clear = 0;
+    const go = setInterval(() => {
+      if (link.getServerNow() < fightAt) return;
+      clearInterval(go);
       setCue('go');
       sfx.playCountdownBeep(true);
-    }, msToFight);
-    const clear = setTimeout(() => setCue((c) => (c === 'go' ? null : c)), msToFight + 750);
+      clear = setTimeout(() => setCue((c) => (c === 'go' ? null : c)), 750);
+    }, 40);
     return () => {
-      clearTimeout(go);
+      clearInterval(go);
       clearTimeout(clear);
     };
     // syncToken changes exactly when a new authoritative stage arrives
@@ -538,6 +550,12 @@ export default function IceCreamScreen({
   const end = phase === 'stage_end' && ice.stageEnd ? stageEndText(ice, nameOf) : null;
   const iQuit = Boolean(ice.quit[socketId]);
   const iceLabel = myRole === 'catch' ? 'ĐẬP' : 'BĂNG';
+  const hasControls = touchUi && !iQuit && phase !== 'game_over'; // The result card has buttons of its own
+  useEffect(() => {
+    if (hasControls) return;
+    inputRef.current.joy = null; // Gone from under the thumb, so no "up" will follow
+    syncInput();
+  }, [hasControls, syncInput]);
 
   const readyText =
     mode === 'hunt'
@@ -599,6 +617,11 @@ export default function IceCreamScreen({
               </span>
             )}
             <span ref={clockRef} className={`${styles.clock} tabular-nums`} data-testid="ice-clock" />
+            {onPause && phase !== 'game_over' && (
+              <button type="button" className={styles.touchToggle} onClick={onPause} title="Tạm dừng (phím P)">
+                Tạm dừng
+              </button>
+            )}
             {isHybrid && (
               <button
                 type="button"
@@ -717,7 +740,7 @@ export default function IceCreamScreen({
             {children}
           </div>
 
-          {touchUi && !iQuit && (
+          {hasControls && (
             <div className={styles.controls}>
               <div
                 ref={joyBaseRef}

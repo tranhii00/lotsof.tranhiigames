@@ -99,7 +99,10 @@ export function createIceWorld({
     if (count === 1 && kinds.length > 1) kinds = kinds.slice(0, -1);
     kinds = [...kinds, ...info.more.slice(0, Math.max(0, count - 2))];
   }
-  const homes = mode === 'ffa' ? middleCells(grid) : spots.m;
+  // Together against monsters: they come from the corners farthest away from where people start
+  const used0 = starts.slice(0, count);
+  const away = ([x, y]) => Math.min(...used0.map(([a, b]) => Math.abs(a - x) + Math.abs(b - y)));
+  const homes = mode === 'ffa' ? middleCells(grid) : [...spots.m].sort((a, b) => away(b) - away(a));
   const fightAt = now + C.READY_MS;
   const world = {
     mode,
@@ -109,7 +112,7 @@ export function createIceWorld({
     hot,
     players,
     mobs: kinds.map((kind, i) => {
-      const [x, y] = homes[(i * 2 + (i * 2 >= homes.length ? 1 : 0)) % homes.length];
+      const [x, y] = homes[(mode === 'ffa' ? i * 2 + (i * 2 >= homes.length ? 1 : 0) : i) % homes.length];
       return { id: i + 1, kind, x, y, to: null, d: 3, state: 'walk', until: 0, restAt: fightAt + 6_000 };
     }),
     fruits: [], // { id, kind, c, r, hopAt }
@@ -174,20 +177,28 @@ function putFruit(world, kind, c, r, now, rng) {
 function addFruit(world, now, rng) {
   const kind = pick(rng() < 0.25 ? MOVING_FRUITS : STILL_FRUITS, rng);
   const moving = MOVING_FRUITS.includes(kind);
-  const cells = fruitCells(world, moving, 3);
-  if (cells.length > 0) putFruit(world, kind, ...pick(cells, rng), now, rng);
+  // Everything full of ice: closer to people, at last inside the ice
+  const cells = [[moving, 3], [moving, 1], [false, 1]].reduce((found, [free, gap]) => (found.length > 0 ? found : fruitCells(world, free, gap)), []);
+  if (cells.length === 0) return false;
+  putFruit(world, kind, ...pick(cells, rng), now, rng);
+  return true;
 }
 
 function nextWave(world, now, rng) {
   const [kind, n] = world.waves[world.wave];
   world.wave += 1;
-  const cells = shuffled(fruitCells(world, MOVING_FRUITS.includes(kind), 3), rng);
-  const free = new Set(cells.map(([c, r]) => cellIndex(c, r)));
-  // Mirrored pairs look laid out on purpose instead of thrown around
-  for (const [c, r] of cells) {
-    for (const cc of [c, COLS - 1 - c]) {
-      if (world.fruits.length >= n || !free.delete(cellIndex(cc, r))) continue;
-      putFruit(world, kind, cc, r, now, rng);
+  const moving = MOVING_FRUITS.includes(kind);
+  // A wave without a single fruit would be a level won for nothing: then closer to people, at last inside the ice
+  for (const [dry, gap] of [[moving, 3], [moving, 1], [false, 1]]) {
+    if (world.fruits.length > 0) break;
+    const cells = shuffled(fruitCells(world, dry, gap), rng);
+    const free = new Set(cells.map(([c, r]) => cellIndex(c, r)));
+    // Mirrored pairs look laid out on purpose instead of thrown around
+    for (const [c, r] of cells) {
+      for (const cc of [c, COLS - 1 - c]) {
+        if (world.fruits.length >= n || !free.delete(cellIndex(cc, r))) continue;
+        putFruit(world, kind, cc, r, now, rng);
+      }
     }
   }
 }
@@ -242,11 +253,14 @@ function collect(world, p, now, events) {
 export function useIce(world, id, now, at = null) {
   const p = world.players[id];
   if (!p || p.down || world.done || now < world.fightAt || now < p.iceAt - 60) return null; // Presses arrive a little unevenly
+  if (p.role === 'catch' && now < world.catchAt) return null; // Still waiting for the head start
   const d = at?.d || p.face;
-  let from = footCell(p, d);
-  if (at && Math.abs(at.c - p.x) + Math.abs(at.r - p.y) <= 1.3 && cellAt(world.grid, at.c, at.r) === FLOOR) from = at;
   const smash = p.role === 'catch';
-  const line = iceLine(world.grid, world.hot, isTaken(world), { c: from.c, r: from.r, d }, smash);
+  const lineFrom = ({ c, r }) => iceLine(world.grid, world.hot, isTaken(world), { c, r, d }, smash);
+  const seen = at && Math.abs(at.c - p.x) + Math.abs(at.r - p.y) <= 1.3 && cellAt(world.grid, at.c, at.r) === FLOOR;
+  let line = seen ? lineFrom(at) : null;
+  // Seen from a cell too far back, my own body is in the way: then from where I really am
+  if (!line?.cells.length) line = lineFrom(footCell(p, d));
   p.face = d;
   if (line.cells.length === 0) return null;
   p.iceAt = now + (smash ? C.SMASH_COOLDOWN_MS : C.ICE_COOLDOWN_MS);
@@ -489,13 +503,13 @@ export function stepIce(world, now, dtSec, rng = Math.random) {
     const held = p.role === 'catch' && now < world.catchAt;
     const walked = held ? 0 : walk(p, p.d, p.d2, speed * dtSec, world.grid, []);
     p.moving = walked > 0;
-    if (walked || p.d) p.face = walked || p.d;
+    if (!held && (walked || p.d)) p.face = walked || p.d;
     if (p.role === 'collect') collect(world, p, now, events);
   }
   hopFruits(world, now, rng);
   while (world.refill.length > 0 && now >= world.refill[0]) {
     world.refill.shift();
-    addFruit(world, now, rng);
+    if (!addFruit(world, now, rng)) world.refill.push(now + 500); // No room now is no reason to lose it
   }
   for (const m of world.mobs) stepMob(world, m, now, dtSec, rng, events);
   // The last fruit wins the level even if a monster arrives in the same instant

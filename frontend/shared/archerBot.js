@@ -1,6 +1,5 @@
 // Computer archers. They aim like people do: roughly at first, then closer with every miss.
-import { SPECIAL_IDS } from './archerData.js';
-import { HAND_BOW, HEAD, HIP, KEY_JUMP, KEY_LEFT, KEY_RIGHT, NECK, STEP_S, TUNE, arrowSpeed, bowPoint, setInput, shoot } from './archerRules.js';
+import { HAND_BOW, HEAD, HIP, KEY_JUMP, KEY_LEFT, KEY_RIGHT, NECK, STEP_S, TUNE, arrowSpeed, maxPull, setInput, shoot } from './archerRules.js';
 
 /** The flatter angle that carries an arrow from (0, 0) to (dx, dy), or null when it is out of reach. */
 export function aimAngle(dx, dy, speed, wind = 0) {
@@ -35,6 +34,15 @@ function chooseTarget(state, p) {
 export function playBot(state, p) {
   const m = p.memo;
   const skill = p.skill || { err: 0.05, react: 1 };
+  if (state.phase === 'fight' && p.state === 'down') {
+    // Lies there for a moment, then gets up like a person who has found the key
+    m.rise = (m.rise ?? 0.5 + state.rng() * 0.8 * Math.min(1.6, 0.4 + skill.react)) - STEP_S;
+    setInput(state, p.id, { d: false, k: m.rise <= 0 ? KEY_JUMP : 0 });
+    m.wait = Math.max(m.wait ?? 0, 0.3 + state.rng() * 0.3);
+    m.plan = null;
+    return;
+  }
+  m.rise = undefined;
   if (state.phase !== 'fight' || p.state !== 'up' || p.frozen > 0) {
     if (p.drawing) setInput(state, p.id, { d: false, k: 0 });
     m.wait = Math.max(m.wait ?? 0, 0.35 + state.rng() * 0.5);
@@ -79,11 +87,10 @@ export function playBot(state, p) {
     m.wait = 0.2;
     return;
   }
-  const from = bowPoint(p.stance);
-  const speed = arrowSpeed(plan.pull, p.stance, plan.special ? p.special : 0);
+  const speed = arrowSpeed(Math.min(plan.pull, maxPull(p)), plan.special ? p.special : 0);
   const at = plan.high ? HEAD : NECK;
-  const sx = p.p[from * 2];
-  const sy = p.p[from * 2 + 1];
+  const sx = p.p[HAND_BOW * 2];
+  const sy = p.p[HAND_BOW * 2 + 1];
   let tx = target.p[at * 2];
   let ty = target.p[at * 2 + 1] - (plan.high ? 0 : 0.2);
   // Leads a target that is being carried along
@@ -95,7 +102,7 @@ export function playBot(state, p) {
   const angle = aimAngle(tx - sx, ty - sy, speed, state.wind) ?? (tx > sx ? 0.75 : Math.PI - 0.75);
   const aim = angle + plan.miss;
   setInput(state, p.id, { k: keys, a: aim, p: plan.pull, d: true, x: plan.special });
-  if (p.pull >= Math.min(plan.pull, 0.4 + p.stamina / 30) - 0.01) plan.hold -= STEP_S;
+  if (p.pull >= Math.min(plan.pull, maxPull(p)) - 0.01) plan.hold -= STEP_S;
   if (plan.hold <= 0 && p.nock <= 0) {
     shoot(state, p.id, aim, 1);
     m.plan = null;
@@ -104,6 +111,3 @@ export function playBot(state, p) {
 }
 
 const clampLead = (v) => Math.max(-3, Math.min(3, v));
-
-export const randomSpecial = (rng) => SPECIAL_IDS[Math.floor(rng() * SPECIAL_IDS.length)];
-export { HAND_BOW };

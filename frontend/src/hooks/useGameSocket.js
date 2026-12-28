@@ -4,9 +4,10 @@ import { EVENTS, GAME_TYPES, sanitizeAvatar } from '../constants';
 import { buildResultModal, createInitialState, gameReducer } from '../state/gameReducer';
 import { seatFor } from '../state/roomInfo';
 import { resultDelayMs } from '../../shared/protocol.js';
-import { loadProfile, saveProfile } from '../utils/profile';
+import { displayName, loadProfile, saveProfile } from '../utils/profile';
 import { forgetRoom, rememberRoom } from '../utils/recentRooms';
 import { sfx } from '../utils/sfx';
+import { voice } from '../utils/voice';
 
 function readInviteRoomFromUrl() {
   try {
@@ -35,6 +36,16 @@ export function useGameSocket() {
   const [inviteRoomId, setInviteRoomId] = useState(readInviteRoomFromUrl);
   const [myName, setMyName] = useState(() => loadProfile().name);
   const [myAvatar, setMyAvatar] = useState(() => loadProfile().avatar);
+  const [resuming, setResuming] = useState(() => Boolean(socket.activeSession)); // F5 inside a room
+
+  // Me on the first seat, for a room that only exists on this device
+  const meRef = useRef(null);
+  meRef.current = { id: socket.id, name: displayName(myName, myAvatar), avatar: sanitizeAvatar(myAvatar), role: 'host', slotIndex: 0, score: 0 };
+  const aloneRef = useRef(false);
+  aloneRef.current =
+    ['waiting', 'rules_ready'].includes(state.screen) &&
+    Object.keys(state.players).length < 2 &&
+    Object.keys(state.spectators).length === 0;
 
   const timersRef = useRef(new Set());
   const caroSymbolRef = useRef(null);
@@ -51,6 +62,11 @@ export function useGameSocket() {
     const others = Object.values({ ...state.players, ...state.spectators }).filter((p) => p.id !== socket.id);
     rememberRoom(state.roomId, others.map((p) => p.name));
   }, [state.roomId, state.players, state.spectators]);
+
+  const inRoom = state.screen !== 'menu';
+  useEffect(() => {
+    voice.sync({ room: inRoom ? state.roomId : '', me: socket.id, states: state.voice, online: state.connStatus === 'connected' });
+  }, [inRoom, state.roomId, state.voice, state.connStatus]);
 
   const scheduleTimeout = useCallback((fn, ms) => {
     const id = setTimeout(() => {
@@ -108,14 +124,16 @@ export function useGameSocket() {
     });
 
     socket.on(EVENTS.JOIN_ERROR, (msg) => {
-      dispatch({ type: 'SET_JOIN_ERROR', error: msg });
+      dispatch({ type: 'SET_JOIN_ERROR', error: msg, me: meRef.current });
     });
+    socket.on('resume_failed', () => setResuming(false));
 
     socket.on(EVENTS.ROOM_READY, (payload) => {
       clearAllTimers();
       clearInviteQueryParam();
       setInviteRoomId('');
       dispatch({ type: 'ROOM_READY', payload, myId });
+      if (aloneRef.current) sfx.playChat(); // My friend is here
     });
 
     socket.on(EVENTS.PLAYER_JOINED, (payload) => {
@@ -125,6 +143,8 @@ export function useGameSocket() {
 
     socket.on(EVENTS.ROOM_MEMBERS, (payload) => dispatch({ type: 'ROOM_MEMBERS', payload, myId }));
     socket.on(EVENTS.CHOICE_UPDATE, (payload) => dispatch({ type: 'CHOICE_UPDATE', payload }));
+    socket.on(EVENTS.VOICE_SIGNAL, (payload) => voice.signal(payload));
+    voice.send = (kind, payload) => socket.emit(kind === 'state' ? EVENTS.VOICE_STATE : EVENTS.VOICE_SIGNAL, payload);
 
     socket.on(EVENTS.REMOVED_FROM_ROOM, ({ reason, roomId } = {}) => {
       clearAllTimers();
@@ -157,6 +177,7 @@ export function useGameSocket() {
       clearAllTimers();
       clearInviteQueryParam();
       setInviteRoomId('');
+      setResuming(false);
       dispatch({ type: 'ROOM_STATE_SYNC', payload, myId });
     });
 
@@ -176,7 +197,6 @@ export function useGameSocket() {
     socket.on(EVENTS.START_COUNTDOWN, ({ gameType, durationMs = 2400, isRematch = false } = {}) => {
       clearAllTimers();
       dispatch({ type: 'COUNTDOWN_START', gameType, durationMs, isRematch });
-      sfx.playMatchFound();
 
       scheduleTimeout(() => {
         dispatch({ type: 'COUNTDOWN_END' });
@@ -458,6 +478,13 @@ export function useGameSocket() {
       showResult(GAME_TYPES.JUNGLE, payload);
     });
 
+    // ── CỜ CHẶN TƯỜNG ─────────────────────────────────────────
+    socket.on(EVENTS.WALL_STATE, (payload) => dispatch({ type: 'WALL_PACKET', payload }));
+    socket.on(EVENTS.WALL_GAME_OVER, (payload) => {
+      dispatch({ type: 'WALL_PACKET', payload }); // The table plays its own fanfare
+      showResult(GAME_TYPES.WALL_CHESS, payload);
+    });
+
     // ── SHARED / CHAT / RECONNECT ─────────────────────────────
     socket.on(EVENTS.CHAT_MSG, (data) => {
       const isMine = data.senderId === myId;
@@ -484,6 +511,12 @@ export function useGameSocket() {
       clearAllTimers();
       dispatch({ type: 'OPPONENT_RECONNECTED' });
       dispatch({ type: 'TURN_TIMER', payload: null });
+      setResuming(false);
+      if (aloneRef.current && payload?.reason !== 'replaced') {
+        // Nobody else was there to miss: simply open the next room
+        dispatch({ type: 'LOCAL_ROOM', me: meRef.current, renewed: true });
+        return;
+      }
       const msg =
         payload?.reason === 'replaced'
           ? 'Bạn đang chơi phòng này ở một tab khác. Hãy chơi tiếp ở tab đó.'
@@ -503,10 +536,11 @@ export function useGameSocket() {
 
   // ── Actions ───────────────────────────────────────────────────
   const rememberMe = useCallback((name, avatar) => {
-    const me = { playerName: String(name || '').trim() || 'Người chơi', avatar: sanitizeAvatar(avatar) };
-    setMyName(me.playerName);
+    const me = { playerName: displayName(name, avatar), avatar: sanitizeAvatar(avatar) };
+    const typed = String(name || '').trim();
+    setMyName(typed);
     setMyAvatar(me.avatar);
-    saveProfile(me.playerName, me.avatar);
+    saveProfile(typed, me.avatar);
     return me;
   }, []);
 
@@ -518,6 +552,21 @@ export function useGameSocket() {
     },
     [rememberMe]
   );
+
+  // The room on this device gets its code once the server answers (and once more right after a failure)
+  const { screen, roomId, connStatus } = state;
+  useEffect(() => {
+    if (screen === 'waiting' && !roomId && connStatus === 'connected') createRoom(myName, myAvatar);
+    // Name and character cannot change while in a room
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [screen, roomId, connStatus, createRoom]);
+
+  // A room that takes this long to come back must not keep anybody from the front door
+  useEffect(() => {
+    if (!resuming) return undefined;
+    const timer = setTimeout(() => setResuming(false), 5000);
+    return () => clearTimeout(timer);
+  }, [resuming]);
 
   const joinRoom = useCallback(
     (name, rid, avatar) => {
@@ -547,12 +596,6 @@ export function useGameSocket() {
     setInviteRoomId('');
   }, []);
 
-  const cancelWait = useCallback(() => {
-    clearAllTimers();
-    socket.emit(EVENTS.CANCEL_ROOM);
-    dispatch({ type: 'RESET_TO_MENU' });
-  }, [clearAllTimers]);
-
   const leaveRoom = useCallback(() => {
     clearAllTimers();
     socket.emit(EVENTS.LEAVE_ROOM);
@@ -560,6 +603,7 @@ export function useGameSocket() {
   }, [clearAllTimers]);
 
   const selectGame = useCallback((gameType) => socket.emit(EVENTS.SELECT_GAME, { gameType }), []);
+  const tellSolo = useCallback((game) => socket.emit(EVENTS.SOLO_PLAY, { game }), []);
   const cancelGameSelect = useCallback(() => socket.emit(EVENTS.CANCEL_GAME_SELECT), []);
   const updateSettings = useCallback(
     (gameType, settings) => socket.emit(EVENTS.UPDATE_SETTINGS, { gameType, settings }),
@@ -599,12 +643,12 @@ export function useGameSocket() {
   const pickBlessing = useCallback((id) => sendLive(EVENTS.ARCHER_BLESS, { id }), [sendLive]);
   const sendTunnelInput = useCallback((input) => sendLive(EVENTS.TUNNEL_INPUT, input), [sendLive]);
   const pickShoes = useCallback((pick) => socket.emit(EVENTS.TUNNEL_PICK, pick), []);
-  const pickArcher = useCallback((pick) => socket.emit(EVENTS.ARCHER_PICK, pick), []);
   const sendPoolAim = useCallback((aim) => socket.emit(EVENTS.POOL_AIM, aim), []);
   const shootPool = useCallback((shot) => socket.emit(EVENTS.POOL_SHOOT, shot), []);
   const playUno = useCallback((action) => sendLive(EVENTS.UNO_ACTION, action), [sendLive]);
   const playLudo = useCallback((action) => sendLive(EVENTS.LUDO_ACTION, action), [sendLive]);
   const playJungle = useCallback((from, to) => sendLive(EVENTS.JUNGLE_MOVE, { from, to }), [sendLive]);
+  const playWall = useCallback((action) => sendLive(EVENTS.WALL_ACTION, action), [sendLive]);
   const sendChat = useCallback((message) => socket.emit(EVENTS.CHAT_MSG, { message }), []);
   const requestRematch = useCallback(() => socket.emit(EVENTS.REQUEST_REMATCH), []);
   const requestLobby = useCallback(() => socket.emit(EVENTS.REQUEST_LOBBY), []);
@@ -628,6 +672,7 @@ export function useGameSocket() {
     socketId: viewerId,
     room: {
       roomId: state.roomId,
+      inside: state.screen !== 'menu',
       me: socket.id,
       players: playersList,
       spectators: Object.values(state.spectators),
@@ -642,6 +687,7 @@ export function useGameSocket() {
     myAvatar,
     setMyAvatar,
     inviteRoomId,
+    resuming,
     playersList,
     mePlayer,
     oppPlayer,
@@ -651,9 +697,9 @@ export function useGameSocket() {
       rejoinRoom,
       clearJoinError,
       dismissInvite,
-      cancelWait,
       leaveRoom,
       selectGame,
+      tellSolo,
       cancelGameSelect,
       updateSettings,
       toggleReady,
@@ -681,14 +727,14 @@ export function useGameSocket() {
       sendArcherInput,
       shootArrow,
       pickBlessing,
-      pickArcher,
-      sendTunnelInput,
+        sendTunnelInput,
       pickShoes,
       sendPoolAim,
       shootPool,
       playUno,
       playLudo,
       playJungle,
+      playWall,
       sendChat,
       requestRematch,
       requestLobby,

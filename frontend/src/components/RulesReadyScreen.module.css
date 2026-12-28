@@ -50,26 +50,17 @@
   gap: 10px;
 }
 
-.backBtn {
-  min-height: 40px;
-  padding: 0 14px;
-  border-radius: var(--r-md);
-  background: var(--surface);
-  border: 1px solid var(--border-strong);
-  font-size: 0.86rem;
-  font-weight: 800;
-  color: var(--text);
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.backBtn:hover {
-  background: var(--surface-2);
-  border-color: var(--game-accent, var(--cyan));
+.topRow .hostNote {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .badge {
+  flex: none;
+  max-width: 100%;
+  white-space: nowrap;
   font-size: 0.74rem;
   font-weight: 800;
   letter-spacing: 0.06em;
@@ -229,6 +220,12 @@
   color: var(--text-secondary);
 }
 
+@media (pointer: coarse) {
+  .optBtn {
+    min-height: 44px;
+  }
+}
+
 .optBtn:hover:not(:disabled) {
   background: var(--surface-2);
   color: var(--text);
@@ -248,7 +245,7 @@
 
 .readyGrid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
 
@@ -305,11 +302,19 @@
   color: var(--muted);
 }
 
+/* Always in sight, however many settings a game has */
 .ctaRow {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
   display: flex;
   align-items: stretch;
   gap: 10px;
-  width: 100%;
+  margin: 0 -22px -22px;
+  padding: 12px 22px max(14px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 var(--r-xl) var(--r-xl);
+  background: var(--bg-elevated);
 }
 
 .switchGameBtn {
@@ -348,6 +353,26 @@
   cursor: not-allowed;
 }
 
+.invite {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.emptySeat {
+  justify-content: center;
+  min-height: 66px;
+  border-style: dashed;
+  border-color: var(--border-strong);
+  background: none;
+  font-size: 0.86rem;
+  font-weight: 600;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
 .watchers {
   text-align: center;
   font-size: 0.82rem;
@@ -372,8 +397,14 @@
     padding: 16px;
   }
 
+  .ctaRow {
+    margin: 0 -16px -16px;
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
   .readyGrid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

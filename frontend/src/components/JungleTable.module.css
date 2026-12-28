@@ -430,16 +430,15 @@ img.face {
   }
 }
 
-@container (max-width: 310px) {
+/* Four buttons side by side on a small phone: words only */
+@container (max-width: 345px) {
   .tools > button {
-    padding: 0 6px;
-    gap: 4px;
+    padding: 0 7px;
     font-size: 0.76rem;
   }
 
   .tools > button i {
-    width: 17px;
-    height: 17px;
+    display: none;
   }
 }
 

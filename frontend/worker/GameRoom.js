@@ -13,6 +13,7 @@ import {
   RECONNECT_GRACE_MS,
   RESULT_CHOICE_MS,
   resultDelayMs,
+  soloGame,
   WAITING_GRACE_MS,
 } from '../shared/protocol.js';
 import { TEAMS, TEAM_MODE_GAMES, balanceTeams, pickTeam, teamProblem, usesTeams } from '../shared/teams.js';
@@ -22,6 +23,7 @@ import {
   validateCreateRoom,
   validateGameType,
   validateJoinRoom,
+  validateVoiceSignal,
 } from './validators.js';
 import { forfeitCaro, handleCaroAlarm, handleCaroEvent, initCaro } from './games/caro.js';
 import {
@@ -97,13 +99,11 @@ import {
   startTunnelRace,
 } from './games/lanternRun.js';
 import {
-  applyArcherPick,
   buildArcherClientSnapshot,
   eliminateArcher,
   forfeitPuppetArchers,
   handleArcherEvent,
   initPuppetArchers,
-  refreshArcherPicks,
   startArcherMatch,
 } from './games/puppetArchers.js';
 import {
@@ -125,12 +125,12 @@ import {
 } from './games/iceCream.js';
 import { buildJungleClientSnapshot, eliminateJunglePlayer, forfeitJungle, handleJungleAlarm, handleJungleEvent, initJungle } from './games/jungle.js';
 import { buildLudoClientSnapshot, eliminateLudoPlayer, forfeitLudo, handleLudoAlarm, handleLudoEvent, initLudo } from './games/ludo.js';
+import { buildWallClientSnapshot, eliminateWallPlayer, forfeitWallChess, handleWallAlarm, handleWallEvent, initWallChess } from './games/wallChess.js';
 import { buildUnoClientSnapshot, eliminateUnoPlayer, forfeitUno, handleUnoAlarm, handleUnoEvent, initUno } from './games/uno.js';
 
 // Games where everybody picks something of their own on the rules screen
 const REFRESH_PICKS = {
   [GAME_TYPES.HEAD_SOCCER]: refreshSoccerPicks,
-  [GAME_TYPES.PUPPET_ARCHERS]: refreshArcherPicks,
   [GAME_TYPES.LANTERN_RUN]: refreshTunnelPicks,
 };
 
@@ -162,6 +162,7 @@ function defaultAllSettings() {
     [GAME_TYPES.UNO]: { ...DEFAULT_SETTINGS.uno },
     [GAME_TYPES.LUDO]: { ...DEFAULT_SETTINGS.ludo },
     [GAME_TYPES.JUNGLE]: { ...DEFAULT_SETTINGS.jungle },
+    [GAME_TYPES.WALL_CHESS]: { ...DEFAULT_SETTINGS.wall_chess },
   };
 }
 
@@ -390,6 +391,7 @@ export class GameRoom extends DurableObject {
       spectators: room.spectators || {},
       teams: room.teams || {},
       locked: Boolean(room.locked),
+      voice: room.voice || {},
     };
   }
 
@@ -504,6 +506,8 @@ export class GameRoom extends DurableObject {
       gameSnapshot = buildLudoClientSnapshot(room);
     } else if (gs && room.selectedGame === GAME_TYPES.JUNGLE) {
       gameSnapshot = buildJungleClientSnapshot(room);
+    } else if (gs && room.selectedGame === GAME_TYPES.WALL_CHESS) {
+      gameSnapshot = buildWallClientSnapshot(room);
     }
 
     const finishedInfo =
@@ -612,6 +616,8 @@ export class GameRoom extends DurableObject {
       await initLudo(this, room);
     } else if (room.selectedGame === GAME_TYPES.JUNGLE) {
       await initJungle(this, room);
+    } else if (room.selectedGame === GAME_TYPES.WALL_CHESS) {
+      await initWallChess(this, room);
     }
   }
 
@@ -822,6 +828,7 @@ export class GameRoom extends DurableObject {
     if (room.readyStatus) delete room.readyStatus[id];
     if (room.disconnectedPlayers) delete room.disconnectedPlayers[id];
     if (room.choice) delete room.choice.votes[id];
+    if (room.voice) delete room.voice[id];
     await this.clearNamedTimer(`reconnect:${id}`);
 
     if (player?.role === 'host') {
@@ -927,6 +934,7 @@ export class GameRoom extends DurableObject {
         [GAME_TYPES.UNO]: eliminateUnoPlayer,
         [GAME_TYPES.LUDO]: eliminateLudoPlayer,
         [GAME_TYPES.JUNGLE]: eliminateJunglePlayer,
+        [GAME_TYPES.WALL_CHESS]: eliminateWallPlayer,
       }[room.selectedGame];
       await eliminate?.(this, room, leavingId, reason === 'timeout' ? 'timeout' : 'left');
     } else if (room.status === 'finished') {
@@ -1012,6 +1020,8 @@ export class GameRoom extends DurableObject {
         await handleLudoAlarm(this, room, meta);
       } else if (room.selectedGame === GAME_TYPES.JUNGLE) {
         await handleJungleAlarm(this, room, meta);
+      } else if (room.selectedGame === GAME_TYPES.WALL_CHESS) {
+        await handleWallAlarm(this, room, meta);
       }
     }
   }
@@ -1088,6 +1098,7 @@ export class GameRoom extends DurableObject {
         roomId,
         role: 'host',
         sessionToken,
+        ...this.memberInfo(newRoom),
         settings: newRoom.settings,
       });
       return;
@@ -1272,6 +1283,24 @@ export class GameRoom extends DurableObject {
       return;
     }
 
+    // ── VOICE CHAT: who talks and listens; the sound itself never comes through here ──
+    if (event === EVENTS.VOICE_STATE) {
+      const state = { mic: payload.mic === true, ear: payload.ear === true };
+      room.voice = { ...room.voice };
+      if (state.mic || state.ear) room.voice[clientId] = state;
+      else delete room.voice[clientId];
+      this.publishMembers(room);
+      return;
+    }
+    if (event === EVENTS.VOICE_SIGNAL) {
+      const to = String(payload.to || '');
+      const data = validateVoiceSignal(payload.data);
+      if (data && to !== clientId && room.voice?.[clientId] && Object.hasOwn(room.voice, to)) {
+        this.sendTo(to, EVENTS.VOICE_SIGNAL, { from: clientId, data });
+      }
+      return;
+    }
+
     // ── TAKE A SEAT (Spectator -> player, now or after this match) ──
     if (event === EVENTS.TAKE_SEAT) {
       const spectator = room.spectators?.[clientId];
@@ -1308,7 +1337,7 @@ export class GameRoom extends DurableObject {
         await this.removeMember(room, targetId, 'kicked');
         return;
       }
-      if (!Object.hasOwn(room.players, targetId)) return;
+      if (!Object.hasOwn(room.players, targetId) || room.disconnectedPlayers?.[targetId]) return;
       room.players[clientId].role = 'guest';
       room.players[targetId].role = 'host';
       this.publishMembers(room);
@@ -1377,18 +1406,23 @@ export class GameRoom extends DurableObject {
       return;
     }
 
-    // ── PUPPET ARCHERS: pick my stance and special arrow ───────
-    if (event === EVENTS.ARCHER_PICK) {
-      if (room.status !== 'rules_ready' || room.selectedGame !== GAME_TYPES.PUPPET_ARCHERS || !room.players[clientId]) return;
-      applyArcherPick(room, clientId, payload);
-      this.publishPicks(room);
+    // ── PLAYING ALONE while the room stays open ────────────────
+    if (event === EVENTS.SOLO_PLAY) {
+      const player = room.players[clientId];
+      const solo = soloGame(payload?.game)?.id;
+      if (!player || player.solo === solo) return;
+      if (solo) player.solo = solo;
+      else delete player.solo;
+      this.publishMembers(room);
       return;
     }
 
-    // ── SELECT GAME ────────────────────────────────────────────
+    // ── SELECT GAME (host only) ────────────────────────────────
     if (event === EVENTS.SELECT_GAME) {
       const { gameType } = payload;
-      if (room.status !== 'lobby' || !validateGameType(gameType)) return;
+      if (room.players[clientId].role !== 'host') return;
+      // Somebody still alone may choose too: whoever opens the invite link then lands right in that game
+      if (!['waiting', 'lobby'].includes(room.status) || !validateGameType(gameType)) return;
 
       const playerCount = Object.keys(room.players).length;
       const meta = GAME_META[gameType];
@@ -1406,9 +1440,9 @@ export class GameRoom extends DurableObject {
       return;
     }
 
-    // ── CANCEL GAME SELECT (Back to Lobby from RulesReady) ─────
+    // ── CANCEL GAME SELECT (host only, back to the menu from the rules) ──
     if (event === EVENTS.CANCEL_GAME_SELECT) {
-      if (room.status !== 'rules_ready') return;
+      if (room.status !== 'rules_ready' || room.players[clientId].role !== 'host') return;
       await this.backToLobby(room);
       return;
     }
@@ -1475,6 +1509,10 @@ export class GameRoom extends DurableObject {
         await forfeitLudo(this, room, clientId);
         return;
       }
+      if (room.selectedGame === GAME_TYPES.WALL_CHESS) {
+        await forfeitWallChess(this, room, clientId);
+        return;
+      }
       await this.clearAlarm();
       if (room.selectedGame === GAME_TYPES.CARO) forfeitCaro(this, room, clientId);
       else if (room.selectedGame === GAME_TYPES.OTHELLO) forfeitOthello(this, room, clientId);
@@ -1518,6 +1556,8 @@ export class GameRoom extends DurableObject {
         if (await handleLudoEvent(this, room, clientId, event, payload)) return;
       } else if (room.selectedGame === GAME_TYPES.JUNGLE) {
         if (await handleJungleEvent(this, room, clientId, event, payload)) return;
+      } else if (room.selectedGame === GAME_TYPES.WALL_CHESS) {
+        if (await handleWallEvent(this, room, clientId, event, payload)) return;
       }
     }
 
@@ -1543,8 +1583,13 @@ export class GameRoom extends DurableObject {
     if (hasNewerSocket) return;
 
     // Start a grace period instead of instantly destroying the room!
-    const graceMs = room.status === 'waiting' ? WAITING_GRACE_MS : RECONNECT_GRACE_MS;
+    const alone = Object.keys(room.players).length < 2;
+    const graceMs = alone ? WAITING_GRACE_MS : RECONNECT_GRACE_MS;
     room.disconnectedPlayers = { ...(room.disconnectedPlayers || {}), [clientId]: Date.now() + graceMs };
+    if (room.voice?.[clientId]) {
+      delete room.voice[clientId];
+      this.publishMembers(room);
+    }
     this.saveRoom(room);
 
     if (room.players[clientId]) {

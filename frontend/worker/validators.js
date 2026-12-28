@@ -1,7 +1,6 @@
 import { BOARD_SIZE, BOMB_CONFIG, DEFAULT_SETTINGS, GAME_TYPES, ICE_CONFIG, sanitizeAvatar } from '../shared/protocol.js';
 import { AIM_UNIT, POWER_UNIT, SPIN_UNIT } from '../shared/poolPhysics.js';
 import { POOL_MODES } from '../shared/poolRules.js';
-import { STANCES } from '../shared/archerData.js';
 import { ALL_KEYS as ARCHER_KEYS, isPerch } from '../shared/archerRules.js';
 import { ALL_KEYS } from '../shared/soccerRules.js';
 import { ALL_KEYS as TUNNEL_KEYS, SHAPES } from '../shared/tunnelRules.js';
@@ -9,6 +8,7 @@ import { clampInput } from '../shared/sumoPhysics.js';
 import { ICE_MODES } from '../shared/iceRules.js';
 import { SQUARES as JUNGLE_SQUARES } from '../shared/jungleRules.js';
 import { LUDO_MODES, SKILLS } from '../shared/ludoRules.js';
+import { WALL_MODES, WALL_SIZES, fenceCount } from '../shared/wallRules.js';
 import { UNO_COLORS, UNO_MODES } from '../shared/unoRules.js';
 
 function err(msg) {
@@ -133,6 +133,12 @@ export function sanitizeSettings(gameType, incoming = {}) {
     if (typeof incoming.quick === 'boolean') base.quick = incoming.quick;
     if (['ffa', '2v2'].includes(incoming.teamMode)) base.teamMode = incoming.teamMode;
     if ([10_000, 15_000, 25_000].includes(incoming.turnMs)) base.turnMs = incoming.turnMs;
+  } else if (gameType === GAME_TYPES.WALL_CHESS) {
+    if (WALL_MODES.includes(incoming.mode)) base.mode = incoming.mode;
+    if (WALL_SIZES.includes(incoming.size)) base.size = incoming.size;
+    if (['ffa', '2v2'].includes(incoming.teamMode)) base.teamMode = incoming.teamMode;
+    for (const key of ['hammer', 'guide']) if (typeof incoming[key] === 'boolean') base[key] = incoming[key];
+    if ([20_000, 45_000, 90_000].includes(incoming.turnMs)) base.turnMs = incoming.turnMs;
   }
   return base;
 }
@@ -187,26 +193,25 @@ const isStep = (n) => Number.isInteger(n) && n >= 0 && n <= 1e6;
 
 /** n: the last step the page has run; e: [step, keys, step, keys, ...] for every change of the keys since the last message. */
 export function validateTunnelInput(payload) {
-  const { n, e } = payload || {};
+  const { n, e, s } = payload || {};
   if (!isStep(n) || !Array.isArray(e) || e.length > 80 || e.length % 2) return err('Dữ liệu điều khiển không hợp lệ');
   const keys = [];
   for (let i = 0; i < e.length; i += 2) {
     if (!isStep(e[i]) || !Number.isInteger(e[i + 1]) || e[i + 1] < 0 || e[i + 1] > TUNNEL_KEYS) return err('Dữ liệu điều khiển không hợp lệ');
     keys.push([e[i], e[i + 1]]);
   }
-  return { ok: true, n, keys };
+  return { ok: true, n, keys, race: Number.isInteger(s) ? s : null };
 }
 
-/** Only what changed: k keys, a aim in thousandths of a radian, p power 0..100, d drawing, s stance, x special arrow. */
+/** Only what changed: k keys, a aim in thousandths of a radian, p power 0..100, d drawing, x special arrow. */
 export function validateArcherInput(payload) {
   if (!payload || typeof payload !== 'object') return err('Dữ liệu điều khiển không hợp lệ');
-  const { k, a, p, d, s, x } = payload;
+  const { k, a, p, d, x } = payload;
   const input = {};
   if (Number.isInteger(k) && k >= 0 && k <= ARCHER_KEYS) input.k = k;
   if (isAim(a)) input.a = a / 1000;
   if (isShare(p)) input.p = p / 100;
   if (typeof d === 'boolean') input.d = d;
-  if (Number.isInteger(s) && STANCES[s]) input.s = s;
   if (typeof x === 'boolean') input.x = x;
   return { ok: true, input };
 }
@@ -233,6 +238,23 @@ export function validatePoolShot(payload) {
   if (!v.ok || v.aim.p < 1 || !Number.isInteger(payload.n)) return err('Cú đánh không hợp lệ');
   const { x, y, ...shot } = v.aim;
   return { ok: true, shot, place: x === undefined ? null : { x, y } };
+}
+
+const MAX_SDP = 20_000;
+
+/** What two devices tell each other to connect for the voice chat. Null for anything else. */
+export function validateVoiceSignal(data) {
+  if (!Number.isSafeInteger(data?.s)) return null;
+  const { k, s, sdp, c } = data;
+  if (k === 'again') return { k, s };
+  if (k === 'offer' || k === 'answer') return typeof sdp === 'string' && sdp.length <= MAX_SDP ? { k, s, sdp } : null;
+  if (k !== 'ice' || typeof c?.candidate !== 'string' || c.candidate.length > 1000) return null;
+  const { candidate, sdpMid, sdpMLineIndex } = c;
+  return {
+    k,
+    s,
+    c: { candidate, sdpMid: typeof sdpMid === 'string' ? sdpMid.slice(0, 20) : null, sdpMLineIndex: Number.isInteger(sdpMLineIndex) ? sdpMLineIndex : null },
+  };
 }
 
 const UNO_ACTIONS = ['play', 'draw', 'keep', 'challenge', 'color', 'uno', 'catch'];
@@ -263,6 +285,15 @@ export function validateLudoAction(payload) {
   if (action.t !== 'skill' || !SKILLS.includes(payload.skill)) return null;
   if (payload.skill === 'shield' && action.i === undefined) return null;
   return { ...action, skill: payload.skill, die: payload.die };
+}
+
+/** Keeps only the known fields; the rules decide whether the move is allowed. */
+export function validateWallAction(payload) {
+  const { t, to, id } = payload || {};
+  const isNumber = (v, max) => Number.isInteger(v) && v >= 0 && v < max;
+  if (t === 'move') return isNumber(to, 81) ? { t, to } : null;
+  if (t === 'fence' || t === 'smash') return isNumber(id, fenceCount(9)) ? { t, id } : null;
+  return null;
 }
 
 export function validateBombInput(payload) {

@@ -1,0 +1,448 @@
+.container {
+  width: 100%;
+  max-width: 920px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding-bottom: 20px;
+  animation: come 260ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+@keyframes come {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+/* ── The four seats, on the same purple stage as the front door ── */
+.stage {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 18px 16px;
+  border-radius: var(--r-xl);
+  background: radial-gradient(ellipse 70% 90% at 50% 0%, #4a2f8a 0%, #271a55 52%, #1a1240 100%);
+}
+
+.seats {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.seat,
+.emptySeat {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.emptySeat {
+  width: 100%;
+  border-radius: var(--r-lg);
+}
+
+.emptySeat:disabled {
+  opacity: 0.6;
+}
+
+/* The character stands on a pad in its seat color */
+.figure {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 94px;
+  width: 100%;
+  margin-bottom: 8px;
+}
+
+.figure::before {
+  content: '';
+  position: absolute;
+  bottom: -7px;
+  width: min(96px, 92%);
+  height: 24px;
+  border-radius: 50%;
+  background: var(--seat);
+  box-shadow: 0 5px 0 color-mix(in srgb, var(--seat) 55%, #12092e);
+}
+
+.figure canvas {
+  position: relative;
+}
+
+.emptySeat .figure::before {
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: none;
+  border: 2px dashed color-mix(in srgb, var(--seat) 70%, transparent);
+}
+
+.plus {
+  position: relative;
+  margin-bottom: 16px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.1);
+  font-size: 1.4rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.emptySeat:hover:not(:disabled) .plus {
+  background: var(--seat);
+  color: #12092e;
+}
+
+.away .figure canvas {
+  opacity: 0.35;
+}
+
+.seatName {
+  max-width: 100%;
+  margin-top: 4px;
+  font-size: 0.9rem;
+  font-weight: 800;
+  line-height: 1.25;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.emptySeat .seatName {
+  font-weight: 600;
+  color: #bdb0e6;
+}
+
+.seatStatus {
+  max-width: 100%;
+  font-size: 0.76rem;
+  line-height: 1.3;
+  color: #cfc4f2;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.seatStatus span + span::before {
+  content: '•';
+  margin: 0 5px;
+}
+
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: rgba(255, 210, 63, 0.14);
+  color: #ffe9a8;
+  font-size: 0.88rem;
+}
+
+.notice button {
+  flex: none;
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: var(--r-md);
+  background: var(--key);
+  color: var(--key-ink);
+  font-size: 0.84rem;
+  font-weight: 800;
+}
+
+/* Kick and hand over, right where the person sits */
+.manage {
+  position: absolute;
+  top: -6px;
+  right: max(0px, calc(50% - 62px));
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+}
+
+.manage svg {
+  box-sizing: content-box;
+  padding: 11px 5px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+
+.manage:hover svg {
+  background: #6b46c9;
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.members {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: var(--r-md);
+  background: rgba(255, 255, 255, 0.1);
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #efe9ff;
+}
+
+.members:hover {
+  background: rgba(255, 255, 255, 0.18);
+  color: var(--text);
+}
+
+/* ── Games ── */
+.section {
+  container: games / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.sectionHead h2 {
+  font-size: 1.3rem;
+  font-weight: 900;
+  line-height: 1.25;
+}
+
+.sectionHead p {
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+}
+
+.categories {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px 12px;
+}
+
+.category {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.category h3 {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--card-accent);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.gameCard {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  border-radius: var(--r-lg);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+/* Somebody else chooses: nothing jumps at the mouse, but the pictures stay worth looking at */
+.readOnly {
+  cursor: default;
+}
+
+.gameCard:hover:not(:disabled, .readOnly) {
+  transform: translateY(-3px);
+  background: var(--surface);
+  border-color: var(--card-accent);
+}
+
+.accent_cyan {
+  --card-accent: var(--cyan);
+}
+
+.accent_amber {
+  --card-accent: var(--amber-soft);
+}
+
+.accent_emerald {
+  --card-accent: #34d399;
+}
+
+.accent_rose {
+  --card-accent: var(--rose);
+}
+
+.accent_violet {
+  --card-accent: #c08bfa;
+}
+
+.gameCardLocked {
+  opacity: 0.55;
+}
+
+.gameCardLocked .cover {
+  filter: grayscale(0.85);
+}
+
+.coverWrap {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: var(--surface);
+}
+
+.cover {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.people {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  padding: 2px 9px;
+  border-radius: var(--r-pill);
+  background: rgba(8, 11, 20, 0.82);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.told {
+  background: var(--key);
+  color: var(--key-ink);
+}
+
+.cardBody {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px 12px;
+}
+
+.gameTitle {
+  font-size: 0.98rem;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.gameDesc {
+  display: none;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.settingChip {
+  margin-top: auto;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.aside {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  font-size: 0.86rem;
+  color: var(--text-secondary);
+}
+
+.aside .notice {
+  flex-basis: 100%;
+}
+
+.aside button {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.aside button:hover {
+  background: var(--surface-2);
+}
+
+/* The chat column takes room too, so measure this section instead of the window */
+@container games (min-width: 640px) {
+  .grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .soloGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  /* Two short groups share a row */
+  .categories {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .category {
+    grid-column: span var(--n);
+  }
+
+  .category .grid {
+    grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  }
+
+  .gameDesc {
+    display: block;
+  }
+}
+
+@media (max-width: 520px) {
+  .container {
+    gap: 24px;
+  }
+
+  .stage {
+    padding: 12px 10px 12px;
+  }
+
+  .seats {
+    gap: 4px;
+  }
+
+  .figure {
+    height: 86px;
+  }
+
+  .seatName {
+    font-size: 0.82rem;
+  }
+
+  /* One below the other, without a dot at the start of a line */
+  .seatStatus {
+    flex-direction: column;
+    font-size: 0.72rem;
+  }
+
+  .seatStatus span + span::before {
+    content: none;
+  }
+}

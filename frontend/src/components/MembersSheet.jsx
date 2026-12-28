@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { MAX_PLAYERS, sanitizeAvatar } from '../constants';
 import { useRoom } from '../state/RoomContext';
+import { useInvite } from '../utils/invite';
+import Dialog from './Dialog';
 import styles from './MembersSheet.module.css';
 
 const SURE_MS = 3000; // The second tap must follow soon, so nobody is removed by accident
@@ -28,8 +30,8 @@ function Person({ person, away, tag, children }) {
 /** Everybody in the room. The host can remove people, hand the room over and lock it. */
 export default function MembersSheet({ onClose }) {
   const { roomId, me, players, spectators, awayIds, isHost, locked, actions } = useRoom();
-  const [sure, setSure] = useState(null); // id of the person whose "remove" was tapped once
-  const [copied, setCopied] = useState(false);
+  const [sure, setSure] = useState(null); // The button that was tapped once: 'kick:id' or 'host:id'
+  const { done, copyLink } = useInvite(roomId);
 
   useEffect(() => {
     if (!sure) return undefined;
@@ -37,36 +39,21 @@ export default function MembersSheet({ onClose }) {
     return () => clearTimeout(t);
   }, [sure]);
 
-  useEffect(() => {
-    const onKey = (e) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
-  const kick = (id) => {
-    if (sure === id) {
+  const twice = (key, act) => {
+    if (sure === key) {
       setSure(null);
-      actions.kickMember(id);
-    } else setSure(id);
-  };
-  const copyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(`${window.location.origin}/?room=${roomId}`);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
-    } catch {
-      // The code is still visible in the title
-    }
+      act();
+    } else setSure(key);
   };
   const kickBtn = (id) => (
-    <button type="button" className={`${styles.btn} ${styles.kick}`} onClick={() => kick(id)}>
-      {sure === id ? 'Chắc chưa?' : 'Đá'}
+    <button type="button" className={`${styles.btn} ${styles.kick}`} onClick={() => twice(`kick:${id}`, () => actions.kickMember(id))}>
+      {sure === `kick:${id}` ? 'Chắc chưa?' : 'Mời ra'}
     </button>
   );
 
   return (
-    <div className={styles.backdrop} onClick={onClose} role="dialog" aria-modal="true" aria-label="Người trong phòng">
-      <div className={styles.sheet} onClick={(e) => e.stopPropagation()}>
+    <Dialog className={styles.backdrop} onClose={onClose} aria-label="Người trong phòng">
+      <div className={styles.sheet}>
         <div className={styles.head}>
           <span className={styles.title}>
             Phòng {roomId} • {players.length}/{MAX_PLAYERS} người chơi
@@ -81,9 +68,11 @@ export default function MembersSheet({ onClose }) {
             <Person key={p.id} person={p} away={awayIds.includes(p.id)} tag={p.role === 'host' ? '👑 Chủ phòng' : 'Người chơi'}>
               {isHost && p.id !== me && (
                 <span className={styles.btns}>
-                  <button type="button" className={styles.btn} onClick={() => actions.transferHost(p.id)}>
-                    Đưa chủ phòng
-                  </button>
+                  {!awayIds.includes(p.id) && (
+                    <button type="button" className={`${styles.btn} ${styles.crown}`} onClick={() => twice(`host:${p.id}`, () => actions.transferHost(p.id))}>
+                      {sure === `host:${p.id}` ? 'Chắc chưa?' : 'Đưa chủ phòng'}
+                    </button>
+                  )}
                   {kickBtn(p.id)}
                 </span>
               )}
@@ -96,9 +85,11 @@ export default function MembersSheet({ onClose }) {
           ))}
         </ul>
 
+        {isHost && players.length + spectators.length < 2 && <p className={styles.lockNote}>Có người vào thì bạn mời ra hoặc đưa chủ phòng cho họ ở đây.</p>}
+
         <div className={styles.foot}>
           <button type="button" className={styles.footBtn} onClick={copyLink}>
-            {copied ? 'Đã chép link' : 'Chép link mời'}
+            {done === 'link' ? 'Đã chép link' : done === 'failed' ? 'Không chép được' : 'Chép link mời'}
           </button>
           {isHost ? (
             <button
@@ -114,6 +105,6 @@ export default function MembersSheet({ onClose }) {
           )}
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 }

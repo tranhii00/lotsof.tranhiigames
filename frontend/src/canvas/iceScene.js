@@ -173,6 +173,7 @@ export class IceScene {
 
   /** view: { players, mobs, grid, fruits, myId, live, serverNow, catchAt, hunt } */
   update(dt, view) {
+    if (!this.background) return; // No size yet, so there is nothing to draw on
     this.time += dt;
     this.shake *= Math.exp(-9 * dt);
     if (view.grid) this._setGrid(view.grid);

@@ -1,0 +1,199 @@
+/* The switches: in the room and in the little window of the game bar */
+.bar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.switches {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.switch {
+  min-height: 44px;
+  min-width: 132px;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: var(--r-md);
+  background: rgba(255, 255, 255, 0.1);
+  color: #efe9ff;
+  font-size: 0.88rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.switch:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.switch.on,
+.switch.on:hover:not(:disabled) {
+  background: var(--green);
+  color: #032015;
+}
+
+/* Somebody talks and I cannot hear it yet */
+.call {
+  box-shadow: 0 0 0 2px var(--amber-soft);
+}
+
+.loud {
+  box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.6);
+}
+
+.speakers {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.speakers li {
+  max-width: 180px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, 0.1);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.speakers svg {
+  flex: none;
+}
+
+.speakers span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.speakers small {
+  flex: none;
+  font-weight: 500;
+}
+
+.note,
+.warn {
+  max-width: 330px;
+  text-align: center;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: #cfc4f2;
+}
+
+.warn {
+  color: #ffe9a8;
+}
+
+.warn button {
+  min-height: 32px;
+  padding: 0 8px;
+  font-weight: 800;
+  color: inherit;
+  text-decoration: underline;
+}
+
+/* The button in the game bar; its window hangs on the bar itself, so it never leaves a narrow screen */
+.wrap {
+  display: inline-flex;
+}
+
+.button {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+}
+
+.button::after {
+  content: '';
+  position: absolute;
+  inset: -7px 0; /* Only up and down: sideways it would count as text that does not fit */
+}
+
+.button:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.button.hearing {
+  color: var(--cyan);
+  border-color: var(--cyan-ring);
+}
+
+.button.on {
+  background: var(--green);
+  border-color: var(--green);
+  color: #032015;
+}
+
+.dot {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--amber-soft);
+}
+
+.popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 10px;
+  z-index: 800;
+  max-width: calc(100% - 20px);
+  padding: 12px;
+  border-radius: var(--r-lg);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-float);
+}
+
+@media (max-width: 640px) {
+  .button {
+    width: 36px;
+    height: 36px;
+  }
+}
+
+@media (max-width: 560px) {
+  .button {
+    width: 32px;
+    height: 32px;
+  }
+}
+
+@media (max-width: 359px) {
+  .button {
+    width: 29px;
+  }
+
+  .button::after {
+    inset: -6px 0;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 560px) {
+  .button {
+    width: 32px;
+    height: 28px;
+    border-radius: var(--r-pill);
+  }
+}

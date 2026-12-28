@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
-import { bgm, BGM_TRACKS } from '../utils/bgm';
+import { bgm } from '../utils/bgm';
 import { sfx } from '../utils/sfx';
 import { loadVolume } from '../utils/volume';
+import { MusicIcon, SpeakerIcon } from './Icons';
 import styles from './AudioControl.module.css';
 
 export default function AudioControl({ compact = false }) {
@@ -25,9 +26,7 @@ export default function AudioControl({ compact = false }) {
     sfx.setVolume(sfxVolume / 100);
 
     const unlock = () => {
-      if (playingRef.current && bgm.audio.paused) {
-        bgm.play();
-      }
+      if (playingRef.current) bgm.play(); // Browsers keep a page silent until the first touch
     };
 
     if (playingRef.current) bgm.play();
@@ -83,21 +82,17 @@ export default function AudioControl({ compact = false }) {
     sfx.setVolume(v / 100);
   };
 
-  const track = bgm.guest || BGM_TRACKS[0];
-
   return (
-    <div className={styles.wrap} ref={wrapRef}>
+    <div className={`${styles.wrap} ${compact ? styles.compact : ''}`} ref={wrapRef}>
       <div className={styles.pill}>
         <button
           type="button"
           className={`${styles.playToggle} ${playing ? styles.isPlaying : ''}`}
           onClick={togglePlay}
-          aria-label={playing ? 'Tạm dừng nhạc nền' : 'Phát nhạc nền'}
-          title={playing ? 'Tạm dừng nhạc nền' : 'Phát nhạc nền'}
+          aria-label={playing ? 'Tắt nhạc nền' : 'Bật nhạc nền'}
+          title={playing ? 'Tắt nhạc nền' : 'Bật nhạc nền'}
         >
-          <span className={styles.pillLabel}>
-            {compact ? (playing ? 'Nhạc' : 'Tắt') : playing ? 'Nhạc: Bật' : 'Nhạc: Tắt'}
-          </span>
+          <MusicIcon off={!playing} />
         </button>
 
         <button
@@ -111,17 +106,12 @@ export default function AudioControl({ compact = false }) {
           aria-expanded={open}
           title="Chỉnh âm lượng nhạc nền & hiệu ứng"
         >
-          {compact ? 'Loa' : 'Âm lượng'}
+          <SpeakerIcon level={Math.max(bgmVolume, sfxVolume)} />
         </button>
       </div>
 
       {open && (
         <div className={styles.popover} role="dialog" aria-label="Cài đặt âm thanh">
-          <div className={styles.trackHeader}>
-            <span className={styles.trackTitle}>{track.title}</span>
-            <span className={styles.trackArtist}>{track.artist}</span>
-          </div>
-
           <label className={styles.sliderRow}>
             <span className={styles.sliderLabel}>Nhạc nền</span>
             <input

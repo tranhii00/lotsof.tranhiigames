@@ -47,6 +47,11 @@
   --violet-dim: rgba(168, 85, 247, 0.16);
   --violet-ring: rgba(168, 85, 247, 0.4);
 
+  /* The one big yellow key on a screen */
+  --key: #ffd23f;
+  --key-edge: #d99a12;
+  --key-ink: #2a2140;
+
   /* Fonts */
   --font-sans: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;

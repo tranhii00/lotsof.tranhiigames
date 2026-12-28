@@ -12,7 +12,7 @@ export default function ChatPanel({
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }, [messages.length]);
+  }, [messages.at(-1)?.seq ?? messages.length]);
 
   const handleSubmit = (e) => {
     e.preventDefault();

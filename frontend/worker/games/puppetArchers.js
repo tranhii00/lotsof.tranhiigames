@@ -1,5 +1,5 @@
 import { AVATARS, DEFAULT_SETTINGS, EVENTS, GAME_TYPES } from '../../shared/protocol.js';
-import { MAPS, normalizeArcherPicks } from '../../shared/archerData.js';
+import { MAPS } from '../../shared/archerData.js';
 import {
   STEP_S,
   createArcherState,
@@ -27,19 +27,6 @@ function seatOrder(room) {
     .map((p) => p.id);
 }
 
-/** Settings with a stance and a special arrow for exactly the people in the room. */
-export function refreshArcherPicks(room) {
-  const settings = { ...DEFAULT_SETTINGS[TYPE], ...(room.settings?.[TYPE] || {}) };
-  settings.picks = normalizeArcherPicks(seatOrder(room), settings.picks);
-  room.settings = { ...room.settings, [TYPE]: settings };
-  return settings;
-}
-
-export function applyArcherPick(room, clientId, payload) {
-  const settings = refreshArcherPicks(room);
-  settings.picks = normalizeArcherPicks(seatOrder(room), { ...settings.picks, [clientId]: { ...settings.picks[clientId], ...payload } });
-}
-
 const isCoop = (gs) => gs.settings.teamMode === 'coop';
 const isPlaying = (gs, room, id) => !gs.quit[id] && Boolean(room.players[id]);
 
@@ -65,7 +52,7 @@ export async function initPuppetArchers(ctx, room) {
   ctx.stopTankLoop();
   await ctx.clearAlarm();
 
-  const settings = refreshArcherPicks(room);
+  const settings = { ...DEFAULT_SETTINGS[TYPE], ...(room.settings?.[TYPE] || {}) };
   const ids = seatOrder(room);
   if (settings.teamMode === '2v2' && ids.length !== 4) settings.teamMode = 'ffa';
   const sides = settings.teamMode === '2v2' ? balanceTeams(ids, room.teams) : null;
@@ -75,7 +62,6 @@ export async function initPuppetArchers(ctx, room) {
     name: room.players[id].name,
     avatar: room.players[id].avatar?.id || AVATARS[0].id,
     slot: room.players[id].slotIndex ?? 0,
-    ...settings.picks[id],
   }));
   room.gameState = {
     targetScore: settings.targetScore,

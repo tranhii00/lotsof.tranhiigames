@@ -3,7 +3,7 @@ import { GOAL, SIZE, isWaiting, keepPlaying, move, newGame } from '../utils/rule
 import { loadBest, loadGame, saveGame } from '../utils/store2048';
 import { isUiFocused } from '../utils/uiFocus';
 import { sfx } from '../utils/sfx';
-import AudioControl from './AudioControl';
+import SoloBar from './SoloBar';
 import styles from './Solo2048Screen.module.css';
 
 // Physical keys, so WASD also works while a Vietnamese input method is on
@@ -155,12 +155,7 @@ export default function Solo2048Screen({ onExit }) {
 
   return (
     <div className={styles.screen}>
-      <header className={styles.header}>
-        <button type="button" className={styles.quiet} onClick={onExit}>
-          ← Trang chủ
-        </button>
-        <AudioControl compact />
-      </header>
+      <SoloBar className={styles.header} onExit={onExit} />
 
       <main className={styles.play} ref={playRef}>
         <div className={styles.info}>

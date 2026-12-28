@@ -20,15 +20,6 @@
   background: radial-gradient(ellipse 90% 60% at 50% 0%, #3f8a56 0%, #1a4f3d 50%, #0a2626 100%);
 }
 
-.header {
-  position: relative;
-  z-index: 5;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
 .menu {
   display: flex;
   flex-direction: column;

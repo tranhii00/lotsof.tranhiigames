@@ -46,7 +46,7 @@ export class IcePredictor {
     const speed = me.role === 'catch' ? C.CATCHER_SPEED : C.SPEED;
     const walked = held ? 0 : walk(me, d, d2, speed * dt, this.grid, []);
     me.moving = walked > 0;
-    if (walked || d) me.face = walked || d;
+    if (!held && (walked || d)) me.face = walked || d;
   }
 
   /** Advance one rendered frame. held: catchers wait a moment at the start. Returns a fruit I just reached, or null. */

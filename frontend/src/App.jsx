@@ -1,13 +1,14 @@
-import { Fragment, Suspense, lazy, useEffect, useMemo } from 'react';
-import { GAME_TYPES } from './constants';
+import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { GAME_TYPES, SOLO_GAMES } from './constants';
+import { createSoloLoader } from './utils/soloLoad';
 import { useGameSocket } from './hooks/useGameSocket';
 import { useSoloGame } from './hooks/useSoloGame';
 import { RoomContext } from './state/RoomContext';
 import ConnectionBanner from './components/ConnectionBanner';
 import AudioControl from './components/AudioControl';
-import MenuScreen from './components/MenuScreen';
-import WaitingScreen from './components/WaitingScreen';
-import LobbyScreen from './components/LobbyScreen';
+import FrontDoor from './components/FrontDoor';
+import RoomScreen from './components/RoomScreen';
+import RoomCall from './components/RoomCall';
 import RulesReadyScreen from './components/RulesReadyScreen';
 import GameScreen from './components/GameScreen';
 import OthelloScreen from './components/OthelloScreen';
@@ -27,7 +28,8 @@ const loadBombArena = () => import('./components/BombArenaScreen');
 const BombArenaScreen = lazy(loadBombArena);
 const loadIceCream = () => import('./components/IceCreamScreen');
 const IceCreamScreen = lazy(loadIceCream);
-const SoloIceScreen = lazy(() => import('./components/SoloIceScreen'));
+const loadSoloIce = () => import('./components/SoloIceScreen');
+const SoloIceScreen = lazy(loadSoloIce);
 const loadSoccer = () => import('./components/SoccerScreen');
 const SoccerScreen = lazy(loadSoccer);
 const loadPool = () => import('./components/PoolScreen');
@@ -40,22 +42,35 @@ const loadSoloArcher = () => import('./components/SoloArcherScreen');
 const SoloArcherScreen = lazy(loadSoloArcher);
 const loadTunnel = () => import('./components/TunnelScreen');
 const TunnelScreen = lazy(loadTunnel);
-const SoloTunnelScreen = lazy(() => import('./components/SoloTunnelScreen'));
 const loadJungle = () => import('./components/JungleScreen');
 const JungleScreen = lazy(loadJungle);
-const SoloJungleScreen = lazy(() => import('./components/SoloJungleScreen'));
+const loadSoloJungle = () => import('./components/SoloJungleScreen');
+const SoloJungleScreen = lazy(loadSoloJungle);
+const loadSoloTunnel = () => import('./components/SoloTunnelScreen');
+const SoloTunnelScreen = lazy(loadSoloTunnel);
 const loadLudo = () => import('./components/LudoScreen');
 const LudoScreen = lazy(loadLudo);
+const loadWalls = () => import('./components/WallScreen');
+const WallScreen = lazy(loadWalls);
+const loadSoloWalls = () => import('./components/SoloWallScreen');
+const SoloWallScreen = lazy(loadSoloWalls);
+
+const soloLoader = createSoloLoader(
+  { kem: loadSoloIce, archers: loadSoloArcher, lantern: loadSoloTunnel, walls: loadSoloWalls, jungle: loadSoloJungle }, // 2048 is part of the page
+  {
+    isOffline: () => navigator.onLine === false,
+    isReachable: () => fetch('/', { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout?.(5000) }).then((r) => r.ok, () => false),
+  }
+);
 
 export default function App() {
   const {
     connStatus,
     screen,
     myName,
-    setMyName,
     myAvatar,
-    setMyAvatar,
     inviteRoomId,
+    resuming,
     roomId,
     players,
     playersList,
@@ -86,6 +101,7 @@ export default function App() {
     uno,
     ludo,
     jungle,
+    walls,
     chatMsgs,
     modal,
     reviewingBoard,
@@ -96,12 +112,20 @@ export default function App() {
     reconnectingPlayers,
     actions,
   } = useGameSocket();
-  const roomValue = useMemo(() => ({ ...room, actions }), [room, actions]);
 
-  // AudioControl lives in GameShell header on Lobby/Rules/Games, and floats cleanly top-right on Menu/Waiting
-  const solo = useSoloGame(screen !== 'menu');
+  // Playing alone goes on inside the room, until a match with the others begins
+  const inRoom = ['waiting', 'lobby', 'rules_ready'].includes(screen);
+  const solo = useSoloGame(showCountdown || !(screen === 'menu' || inRoom));
   const playingSolo = Boolean(solo.game);
-  const showFloatingAudio = (screen === 'menu' && !playingSolo) || screen === 'waiting';
+  const covered = showCountdown || (Boolean(modal) && !playingSolo); // A result or the countdown lies over the screen
+  const roomValue = useMemo(() => ({ ...room, actions, covered }), [room, actions, covered]);
+
+  // The others in the room see that I am busy. Asked again after a reconnect, in case the server forgot.
+  const toldSolo = room.players.find((p) => p.id === room.me)?.solo || null;
+  const { tellSolo } = actions;
+  useEffect(() => {
+    if (roomId && screen !== 'menu' && connStatus === 'connected' && !room.spectating && toldSolo !== solo.game) tellSolo(solo.game);
+  }, [roomId, screen, connStatus, room.spectating, toldSolo, solo.game, tellSolo]);
 
   // Fetch the game's bundle while players read the rules so round 1 starts instantly
   useEffect(() => {
@@ -115,15 +139,44 @@ export default function App() {
     if (rulesGameType === GAME_TYPES.UNO) loadUno().catch(() => {});
     if (rulesGameType === GAME_TYPES.LUDO) loadLudo().catch(() => {});
     if (rulesGameType === GAME_TYPES.JUNGLE) loadJungle().catch(() => {});
+    if (rulesGameType === GAME_TYPES.WALL_CHESS) loadWalls().catch(() => {});
   }, [rulesGameType]);
+
+  // Fetched while I look around in the room, so they still open when the network goes away
+  const waitingRoom = screen === 'waiting';
+  useEffect(() => {
+    if (!waitingRoom || !roomId) return undefined;
+    const timer = setTimeout(() => soloLoader.prefetch(), 1500);
+    return () => clearTimeout(timer);
+  }, [waitingRoom, roomId]);
+
+  const [soloProblem, setSoloProblem] = useState('');
+  const openingSolo = useRef(false);
+  const playSolo = async (id) => {
+    if (openingSolo.current) return; // The second tap of a double tap, or another game while this one loads
+    openingSolo.current = true;
+    setSoloProblem('');
+    const result = await soloLoader.open(id).finally(() => (openingSolo.current = false));
+    if (result === 'open') solo.start(id);
+    else if (result === 'offline') setSoloProblem('Game này chưa tải xong mà đang mất mạng. Chơi 2048 trước nha, có mạng lại là mở được.');
+    else {
+      window.history.replaceState({}, '', SOLO_GAMES.find((s) => s.id === id).hash); // The fresh page opens the game, still in this room
+      window.location.reload();
+    }
+  };
+
+  // Every screen begins at its top, wherever the one before was scrolled to
+  useEffect(() => {
+    window.scrollTo(0, 0); // Newer browsers return a promise, which React would take for the clean-up
+  }, [screen, solo.game]);
 
   return (
     <RoomContext.Provider value={roomValue}>
     <div className={styles.appContainer}>
       {/* Single-player games need no server, so losing it is not worth a warning there */}
-      {!playingSolo && <ConnectionBanner status={connStatus} reconnectingPlayers={reconnectingPlayers} />}
+      {!playingSolo && !(inRoom && !roomId) && <ConnectionBanner status={connStatus} reconnectingPlayers={reconnectingPlayers} />}
 
-      {showFloatingAudio && (
+      {screen === 'menu' && !playingSolo && (
         <div className={styles.floatingAudioSlot}>
           <AudioControl />
         </div>
@@ -165,8 +218,30 @@ export default function App() {
         </Suspense>
       )}
 
-      {screen === 'menu' && !playingSolo && (
-        <MenuScreen
+      {solo.game === 'walls' && (
+        <Suspense fallback={<div className={styles.loading3d}>Đang lát sân gạch...</div>}>
+          <SoloWallScreen myName={myName} myAvatar={myAvatar} onExit={solo.exit} />
+        </Suspense>
+      )}
+
+      {playingSolo && inRoom && (
+        <RoomCall
+          key={solo.game}
+          solo={solo.game}
+          screen={screen}
+          rulesGameType={rulesGameType}
+          chatMsgs={chatMsgs}
+          onJoin={(gameType) => {
+            solo.exit();
+            if (gameType) actions.selectGame(gameType);
+          }}
+        />
+      )}
+
+      {screen === 'menu' && !playingSolo && (resuming ? (
+        <div className={styles.loading3d}>Đang vào lại phòng...</div>
+      ) : (
+        <FrontDoor
           myName={myName}
           myAvatar={myAvatar}
           inviteRoomId={inviteRoomId}
@@ -176,41 +251,30 @@ export default function App() {
           onJoinRoom={actions.joinRoom}
           onClearError={actions.clearJoinError}
           onDismissInvite={actions.dismissInvite}
-          onPlaySolo={(game, name, avatar) => {
-            // The menu goes away: keep what was typed there
-            setMyName(name);
-            setMyAvatar(avatar);
-            solo.start(game);
-          }}
         />
-      )}
+      ))}
 
-      {screen === 'waiting' && (
-        <WaitingScreen
-          myName={mePlayer?.name || myName}
-          myAvatar={mePlayer?.avatar || myAvatar}
-          roomId={roomId}
-          notice={notice}
-          onCancel={actions.cancelWait}
-        />
-      )}
-
-      {screen === 'lobby' && (
-        <LobbyScreen
+      {(screen === 'waiting' || screen === 'lobby') && !playingSolo && (
+        <RoomScreen
           roomId={roomId}
           playersList={playersList}
           mePlayer={mePlayer}
           oppPlayer={oppPlayer}
           socketId={socketId}
           settings={settings}
+          notice={notice}
+          connecting={pendingAction === 'create'}
           chatMsgs={chatMsgs}
           onSelectGame={actions.selectGame}
+          soloProblem={soloProblem}
+          onPlaySolo={playSolo}
+          onRetry={() => actions.createRoom(myName, myAvatar)}
           onChat={actions.sendChat}
           onLeave={actions.leaveRoom}
         />
       )}
 
-      {screen === 'rules_ready' && rulesGameType && (
+      {screen === 'rules_ready' && rulesGameType && !playingSolo && (
         <RulesReadyScreen
           roomId={roomId}
           gameType={rulesGameType}
@@ -226,7 +290,6 @@ export default function App() {
           onToggleReady={actions.toggleReady}
           onUpdateSettings={actions.updateSettings}
           onPickSoccer={actions.pickSoccer}
-          onPickArcher={actions.pickArcher}
           onPickShoes={actions.pickShoes}
           onPickTeam={actions.pickTeam}
           onBackToLobby={actions.cancelGameSelect}
@@ -537,9 +600,30 @@ export default function App() {
         </Suspense>
       )}
 
+      {screen === 'wall_chess' && (
+        <Suspense fallback={<div className={styles.loading3d}>Đang lát sân gạch...</div>}>
+          <WallScreen
+            roomId={roomId}
+            walls={walls}
+            players={players}
+            playersList={playersList}
+            mePlayer={mePlayer}
+            oppPlayer={oppPlayer}
+            socketId={socketId}
+            chatMsgs={chatMsgs}
+            reviewing={reviewingBoard}
+            onAction={actions.playWall}
+            onChat={actions.sendChat}
+            onForfeit={actions.forfeitGame}
+            onLeave={actions.leaveRoom}
+          />
+        </Suspense>
+      )}
+
       </Fragment>
 
-      {modal && (
+      {/* News about the room waits until I am done playing alone */}
+      {modal && !playingSolo && (
         <Modal
           title={modal.title}
           msg={modal.msg}

@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BLESSINGS, FOES, MAPS, PERCHES, STANCES } from '../../shared/archerData.js';
-import { HEIGHTS, LEVELS, STAR_HINTS, customScript, scriptOf, starsFor } from '../utils/archerLevels';
+import { ARROWS, BLESSINGS, FOES, MAPS, PERCHES } from '../../shared/archerData.js';
+import { HEIGHTS, LEVELS, STAR_HINTS, customScript, heightsFor, scriptOf, starsFor } from '../utils/archerLevels';
 import { LocalSource } from '../utils/archerSource';
 import { loadArcher, saveArcher } from '../utils/archerStore';
 import { sfx } from '../utils/sfx';
 import ArcherBlessings from './ArcherBlessings';
-import ArcherPicks from './ArcherPicks';
 import ArcherStage from './ArcherStage';
 import AudioControl from './AudioControl';
+import SoloBar from './SoloBar';
 import styles from './SoloArcherScreen.module.css';
 
 const ME = 'me';
@@ -25,17 +25,17 @@ export default function SoloArcherScreen({ avatar, onExit }) {
     return next < 0 ? 0 : next;
   });
 
+  const kept = useRef(data);
   const change = useCallback((patch) => {
-    setData((old) => {
-      const next = { ...old, ...(typeof patch === 'function' ? patch(old) : patch) };
-      saveArcher(next);
-      return next;
-    });
+    const old = kept.current;
+    kept.current = { ...old, ...(typeof patch === 'function' ? patch(old) : patch) };
+    saveArcher(kept.current);
+    setData(kept.current);
   }, []);
 
   const start = useCallback(
     (mode, n = 0) => {
-      const roster = [{ id: ME, team: 'P', name: 'Bạn', avatar, stance: data.loadout.stance, special: data.loadout.special }];
+      const roster = [{ id: ME, team: 'P', name: 'Bạn', avatar }];
       const base = { seed: seed(), roster, scores: {} };
       const options = {
         journey: { ...base, mode: 'stage', map: LEVELS[n].map, script: scriptOf(n), gifts: n > 0 },
@@ -45,7 +45,7 @@ export default function SoloArcherScreen({ avatar, onExit }) {
       if (mode === 'journey') setLevel(n);
       setMatch({ mode, level: n, source: new LocalSource(options, ME), key: seed() });
     },
-    [avatar, data.custom, data.loadout]
+    [avatar, data.custom]
   );
 
   const finish = useCallback(
@@ -80,17 +80,8 @@ export default function SoloArcherScreen({ avatar, onExit }) {
 
   return (
     <div className={styles.home}>
-      <header className={styles.header}>
-        <button type="button" className={styles.quiet} onClick={onExit}>
-          ← Trang chủ
-        </button>
-        <AudioControl compact />
-      </header>
+      <SoloBar onExit={onExit} />
       <h1 className={styles.title}>Rối Gỗ Bắn Cung</h1>
-
-      <section className={styles.panel}>
-        <ArcherPicks avatar={avatar} color={ROBE} {...data.loadout} onPick={(pick) => change((old) => ({ loadout: { ...old.loadout, ...pick } }))} />
-      </section>
 
       <div className={styles.tabs} role="tablist" aria-label="Kiểu chơi">
         {[['journey', 'Hành trình'], ['endless', 'Vô tận'], ['custom', 'Tùy chỉnh']].map(([id, name]) => (
@@ -158,12 +149,11 @@ export default function SoloArcherScreen({ avatar, onExit }) {
           <div className={styles.fields}>
             <Choice label="Cảnh" value={data.custom.map} onChange={(map) => setCustom({ map })} options={MAPS.map((m, i) => [i, `${m.icon} ${m.name}`])} />
             <Choice label="Chỗ bạn đứng" value={data.custom.perch} onChange={(perch) => setCustom({ perch })} options={perchOptions} />
-            <Choice label="Bạn đứng cao cỡ nào" value={data.custom.height} onChange={(height) => setCustom({ height })} options={HEIGHTS.map((h) => [h.id, h.name])} />
+            <Choice label="Bạn đứng cao cỡ nào" value={data.custom.height} onChange={(height) => setCustom({ height })} options={heightOptions(data.custom.perch)} />
             <Choice label="Đối thủ" value={data.custom.foe} onChange={(foe) => setCustom({ foe })} options={Object.entries(FOES).map(([id, f]) => [id, f.name])} />
             <Choice label="Mấy đối thủ" value={data.custom.count} onChange={(count) => setCustom({ count })} options={[1, 2, 3].map((n) => [n, `${n}`])} />
-            <Choice label="Thế đứng của đối thủ" value={data.custom.foeStance} onChange={(foeStance) => setCustom({ foeStance })} options={STANCES.map((s, i) => [i, `${s.icon} ${s.name}`])} />
             <Choice label="Chỗ đối thủ đứng" value={data.custom.foePerch} onChange={(foePerch) => setCustom({ foePerch })} options={perchOptions} />
-            <Choice label="Đối thủ đứng cao cỡ nào" value={data.custom.foeHeight} onChange={(foeHeight) => setCustom({ foeHeight })} options={HEIGHTS.map((h) => [h.id, h.name])} />
+            <Choice label="Đối thủ đứng cao cỡ nào" value={data.custom.foeHeight} onChange={(foeHeight) => setCustom({ foeHeight })} options={heightOptions(data.custom.foePerch)} />
             <Choice label="Gió" value={data.custom.wind} onChange={(wind) => setCustom({ wind })} options={[[0, 'Lặng'], [2, 'Thổi qua phải →'], [-2, '← Thổi qua trái']]} />
           </div>
           <p className={styles.note}>Bè Tre và Lưng Rùa luôn nằm trên mặt nước, Mây Trôi luôn ở cao.</p>
@@ -178,6 +168,7 @@ export default function SoloArcherScreen({ avatar, onExit }) {
   );
 }
 
+const heightOptions = (perch) => HEIGHTS.map((h) => [h.id, h.name, !heightsFor(perch).includes(h.id)]);
 const perchOptions = Object.entries(PERCHES).map(([id, p]) => [id, `${p.icon} ${p.name}`]);
 
 function Choice({ label, value, options, onChange }) {
@@ -185,8 +176,8 @@ function Choice({ label, value, options, onChange }) {
     <div className={styles.field} role="radiogroup" aria-label={label}>
       <span>{label}</span>
       <div>
-        {options.map(([id, name]) => (
-          <button key={id} type="button" role="radio" aria-checked={value === id} className={`${styles.pill} ${value === id ? styles.pillOn : ''}`} onClick={() => onChange(id)}>
+        {options.map(([id, name, off = false]) => (
+          <button key={id} type="button" role="radio" disabled={off} aria-checked={value === id && !off} className={`${styles.pill} ${value === id && !off ? styles.pillOn : ''}`} onClick={() => onChange(id)}>
             {name}
           </button>
         ))}
@@ -223,7 +214,7 @@ function Match({ match, best, onFinish, onHome, onAgain, onNext }) {
 
   useEffect(() => {
     const onKey = (e) => {
-      if (e.code !== 'KeyP' || e.repeat || result) return;
+      if (e.code !== 'KeyP' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || result) return;
       setPaused((v) => !v);
     };
     const hide = () => document.hidden && !done.current && setPaused(true);
@@ -236,7 +227,8 @@ function Match({ match, best, onFinish, onHome, onAgain, onNext }) {
   }, [result]);
 
   const onEvent = (e) => {
-    if (e.k === 'go') setCue('go');
+    if (e.k === 'setup') setOffer(null); // After an 'offers' of the same step, not before it
+    else if (e.k === 'go') setCue('go');
     else if (e.k === 'death') {
       const { puppets } = source.state;
       const last = !['P', 'E'].every((t) => puppets.some((p) => p.team === t && p.state !== 'dead'));
@@ -267,7 +259,6 @@ function Match({ match, best, onFinish, onHome, onAgain, onNext }) {
 
   const onSetup = (next) => {
     setSetup(next);
-    setOffer(null);
     setCue('ready');
   };
 
@@ -289,6 +280,9 @@ function Match({ match, best, onFinish, onHome, onAgain, onNext }) {
         <strong className={styles.matchTitle}>{title}</strong>
         {setup.waves > 1 && <span className={styles.chip}>Đợt {setup.wave}/{setup.waves}</span>}
         {mode === 'endless' && <span className={`${styles.chip} tabular-nums`}>{number(points)} điểm</span>}
+        <span className={styles.chip} title={ARROWS[setup.special].hint}>
+          {ARROWS[setup.special].icon} {ARROWS[setup.special].name}
+        </span>
         {setup.wind !== 0 && (
           <span className={styles.chip}>
             Gió {setup.wind > 0 ? '→' : '←'} {Math.abs(setup.wind)}
@@ -352,7 +346,7 @@ function Match({ match, best, onFinish, onHome, onAgain, onNext }) {
                 Chơi lại
               </button>
               <button type="button" className={styles.quiet} onClick={onHome}>
-                Đổi thế, đổi ải
+                {mode === 'journey' ? 'Chọn ải khác' : 'Về danh sách'}
               </button>
             </div>
           </div>

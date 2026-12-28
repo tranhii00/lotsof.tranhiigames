@@ -4,12 +4,12 @@
 
 ---
 
-## 🕹️ 16 Trò Chơi Đối Kháng Real-time
+## 🕹️ 17 Trò Chơi Đối Kháng Real-time
 
 ### ⚡ Hành động & Thể thao (2–4 người)
 
 1. **🏮 Đèn Kéo Quân (3D):** Chạy đua bên trong lồng đèn khổng lồ, rẽ lên vách là vách thành sàn. 3 loại đèn (vuông, lục giác, bát giác), 4 đôi hài, ô nứt, ô băng, thùng gỗ, quạt gió và 5 món đồ. Hai kiểu: **Đua về đích** hoặc **Ai trụ lâu nhất**. Đường đua sinh ngẫu nhiên từ một con số nên mỗi trận một khác.
-2. **🏹 Rối Gỗ Bắn Cung:** Rối gỗ khớp nối bắn nhau trên chòi, xích đu, lưng rùa, cọn nước... 7 thế đứng (có cả nằm sấp và trồng chuối), 6 loại tên đặc biệt, gió, nước dâng. Chơi tự do, `2v2` hoặc cả nhóm vượt đợt.
+2. **🏹 Rối Gỗ Bắn Cung:** Rối gỗ khớp nối bắn nhau trên chòi, xích đu, lưng rùa, cọn nước... Trúng đâu đau đó: trúng tay thì tay rũ, trúng chân thì sụm, trúng đầu thì ngã ngửa choáng váng; nằm vẫn bắn được, bấm **Đứng lên** để dậy. Mỗi ván một loại tên đặc biệt ngẫu nhiên, ai cũng như ai. Có gió, nước dâng. Chơi tự do, `2v2` hoặc cả nhóm vượt đợt.
 3. **🍦 Kem Băng:** Cây kem đi hái trái cây, bấm một nút để dựng hoặc phá cả hàng băng. 3 kiểu: **Vượt ải** cùng nhau (`4` / `8` ải, 5 loại quái, đồng đội chạm vào để cứu), **Hái & Bắt** (một đội hái, một đội bắt, đổi vai mỗi 60 giây, thiếu người thì máy chơi cùng) và **Tranh trái cây** (3 sân, ai hái nhiều nhất thắng). Luật ở `shared/iceRules.js`, `iceWorld.js`, bản đồ và ải ở `iceLevels.js`.
 4. **🎱 Bida (3D / nhìn từ trên):** 4 kiểu chơi: **8 bi**, **Bida Bài** (giữ bài bí mật, bi số mấy rơi thì bỏ lá đó), **9 bi** và **3 băng**. Bi lăn, xoáy, dội băng tính theo vật lý thật; máy chủ tính và chốt mọi cú đánh. Bóp lực, chọn điểm chạm trên bi cái, đường ngắm dài / ngắn / tắt.
 5. **⚽ Bóng Đá Đầu To:** Đá bóng nhìn ngang với 2 gôn, đánh đầu, sút và 6 skill (Sút Lửa, Đóng Băng, Khổng Lồ, Dịch Chuyển, Nam Châm, Tường Chắn). Đá `1v1`, `2v1` hoặc `2v2`, thiếu người thì máy đá cùng. Hòa thì đá hiệp phụ với gôn to hơn. 3 sân vận động.
@@ -19,6 +19,7 @@
 
 ### 🃏 Bài & Cờ vui (2–4 người)
 
+* **Cờ Chặn Tường (3D):** cùng ý tưởng với board game Quoridor. Mỗi lượt đi 1 ô hoặc cắm 1 hàng rào tre dài 2 ô, ai tới bờ bên kia trước là thắng; rào không bao giờ được bịt kín đường (dò đường bằng BFS). Kiểu **Chạy sang bờ kia** hoặc **Giành vương miện** ở giữa, bàn `9×9` / `7×7`, búa phá rào, `2v2`, hiện số bước còn lại, xem lại ván từng nước. Luật ở `shared/wallRules.js`, máy chơi ở `shared/wallBot.js`, cảnh 3D ở `src/three/wallScene.js`, nhạc tự soạn bằng `scripts/make-wall-music.mjs`.
 * **UNO:** luật thường hoặc No Mercy (168 lá), chơi tự do hoặc `2v2`.
 * **Cờ Cá Ngựa:** bản nhanh 2 ngựa hoặc đủ ngựa, có kiểu nhặt phép, chơi tự do hoặc `2v2`.
 
@@ -34,16 +35,24 @@
 13. **🔗 Nối Từ Tiếng Anh (Word Chain):** Từ điển offline **369.652 từ (DWYL)** chia 26 gói trên Cloudflare Assets, tùy chỉnh `10s/15s/20s`, `3/5 HP` và Chế độ Khó.
 14. **🔤 Tạo Từ Tiếng Anh (Make a Word):** Bí mật đặt chữ ĐẦU & CUỐI, thanh đếm ngược Skip 2 vùng, tự gợi ý từ hợp lệ khi kết thúc vòng bỏ qua.
 
-### 🧍 Chơi một mình (không cần phòng)
+### 🧍 Chơi một mình (phòng vẫn mở, bạn vào lúc nào cũng được)
 
-* **🔢 2048:** mở từ mục **Chơi một mình** ở trang chủ hoặc thẳng link `/#2048`. Vuốt, kéo chuột, phím mũi tên hoặc `WASD`; tự lưu ván đang chơi và kỷ lục trên máy. Mở trang rồi thì mất mạng vẫn chơi tiếp được. Luật, màu ô và nhịp chuyển động theo [bản gốc của Gabriele Cirulli](https://github.com/gabrielecirulli/2048) (giấy phép MIT), mã viết lại. Luật ở `src/utils/rules2048.js`.
+Bấm **Mở phòng** rồi chọn trong mục **Chơi ngay một mình**. Đang chơi mà có bạn vào hoặc chọn game thì có báo trên màn hình, bấm một cái là qua chơi chung. Mất mạng vẫn chơi tiếp được; có mạng lại thì phòng tự có mã.
+
+* **🔢 2048:** mở trong phòng hoặc thẳng link `/#2048`. Vuốt, kéo chuột, phím mũi tên hoặc `WASD`; tự lưu ván đang chơi và kỷ lục trên máy. Mở trang rồi thì mất mạng vẫn chơi tiếp được. Luật, màu ô và nhịp chuyển động theo [bản gốc của Gabriele Cirulli](https://github.com/gabrielecirulli/2048) (giấy phép MIT), mã viết lại. Luật ở `src/utils/rules2048.js`.
 * **🍦 Kem Băng:** link `/#kem`. Vượt 8 ải (nhớ ải đã mở trên máy) hoặc Hái & Bắt 2 đấu 2 với máy. Chạy đúng mã của máy chủ ngay trong trình duyệt (`src/utils/localIce.js`).
 * **🏮 Đèn Kéo Quân:** `/#denkeoquan`. Đua 12 đường với 3 máy (khó dần) hoặc chạy vô tận.
 * **🦁 Cờ Thú:** `/#cothu`. 8 đối thủ từ Chuột Nhắt tới Voi Thần, 7 bài học ngắn, hoặc 2 người một máy. Có gợi ý, đi lại, tự lưu ván dở.
-* **🏹 Rối Gỗ Bắn Cung:** `/#bancung`. Vượt ải, có trùm, chọn thế đứng và tên.
+* **🏹 Rối Gỗ Bắn Cung:** `/#bancung`. Vượt ải, có trùm.
+* **🎋 Cờ Chặn Tường:** `/#chantuong`. 8 đối thủ từ dễ tới rất khó (máy nghĩ trong Web Worker), tự bày ván với 1–3 máy hoặc hai người một máy, 4 bài học ngắn, 24 thế **Xây mê cung** (sinh bằng `scripts/make-mazes.mjs`). Tự lưu ván dở.
 
 ### ✨ Tính năng phòng chơi Online
 
+* **Intro mở màn** khoảng 8 giây ở lần đầu vào trang (chạm để bắt đầu, chạm nữa để bỏ qua; muốn xem lại thì mở `/#intro`). Vẽ bằng Canvas trong `src/canvas/introScene.js`.
+* **Nhạc nền riêng của trang**, tự soạn và tự tạo bằng `node scripts/make-music.mjs` (cần ffmpeg): `nhac-intro.mp3` nối liền vào `nhac-nen.mp3`, bài này lặp không có chỗ ngắt.
+* **Chủ phòng** chọn game, mời người khác ra, đưa chủ phòng cho người khác, khóa phòng, xếp đội. Chủ phòng rời đi thì người kế lên thay.
+* **Trò chuyện bằng giọng nói:** nút mic và loa ở phòng và trong mọi trận, người xem cũng dùng được. Tiếng đi thẳng giữa các máy (WebRTC, `src/utils/voice.js`), máy chủ chỉ giúp nối; vài mạng chặn kiểu nối này thì không nghe được nhau.
+* **Một màn phòng duy nhất** (`RoomScreen`): ghế ngồi, link mời và chọn game ở cùng một chỗ, một mình hay đủ bạn đều vậy. Chọn game trước rồi gửi link thì bạn tới thẳng game đó.
 * **Tự động kết nối lại (Reconnect 25s):** Bấm F5 hoặc rớt mạng ngắn sẽ tự khôi phục đúng trạng thái ván đấu đang chơi.
 * **Mời bạn bè siêu nhanh:** Copy Mã phòng / Copy Link / Chia sẻ nhanh / Quét mã QR.
 * **Nhớ tên và nhân vật** trên từng máy; trong một phòng không ai bị trùng nhân vật.
@@ -85,7 +94,7 @@ Toàn bộ mã nguồn nằm trong `frontend/`:
 | --- | --- |
 | `src/` | Giao diện React 18 + Vite 7, CSS Modules, Web Audio API |
 | `src/canvas/` | Cảnh 2D, nhân vật và hiệu ứng của Bóng Đá Đầu To, Đặt Bom và Rối Gỗ Bắn Cung (Canvas) |
-| `src/three/` | Cảnh 3D của Bida, Sumo Rớt Đài và Đèn Kéo Quân (Three.js) |
+| `src/three/` | Cảnh 3D của Bida, Sumo Rớt Đài, Đèn Kéo Quân và Cờ Chặn Tường (Three.js) |
 | `worker/` | Cloudflare Worker, phòng chơi `GameRoom` (SQLite Durable Object + WebSocket) |
 | `worker/games/` | Engine của từng game, chạy phía server |
 | `shared/` | Protocol, luật chơi và vật lý dùng chung giữa Worker và Client |

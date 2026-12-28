@@ -15,6 +15,7 @@ export class LocalIceGame {
     this.time = Date.now();
     this.at = performance.now();
     this.paused = false;
+    this.dead = true; // Stopped from outside: whatever is still on its way is dropped
     this.loop = null;
     this.alarm = null;
     this.timer = null;
@@ -49,11 +50,14 @@ export class LocalIceGame {
   }
 
   send(event, payload) {
+    if (this.dead || (this.paused && event === EVENTS.ICE_USE)) return;
     handleIceEvent(this, this.room, LOCAL_ID, event, payload);
   }
 
   start(settings) {
     this.stop();
+    this.dead = false;
+    this.paused = false;
     this.room.status = 'playing';
     this.room.settings = { [GAME_TYPES.ICE_CREAM]: { ...DEFAULT_SETTINGS.ice_cream, ...settings } };
     this.at = performance.now();
@@ -62,6 +66,11 @@ export class LocalIceGame {
   }
 
   stop() {
+    this.dead = true;
+    this._rest();
+  }
+
+  _rest() {
     clearInterval(this.timer);
     this.timer = null;
     this.loop = null;
@@ -80,7 +89,7 @@ export class LocalIceGame {
       handleIceAlarm(this, this.room, meta);
     }
     this.loop?.();
-    if (this.room.status === 'finished') this.stop();
+    if (this.room.status === 'finished') this._rest();
   }
 
   // ── What the match code expects from a room ────────────────────
@@ -102,7 +111,7 @@ export class LocalIceGame {
   }
 
   startTankLoop(fn) {
-    this.loop = fn;
+    if (!this.dead) this.loop = fn;
   }
 
   stopTankLoop() {
@@ -114,11 +123,12 @@ export class LocalIceGame {
   }
 
   async scheduleAlarm(ms, meta) {
+    if (this.dead) return;
     this.alarm = { at: this.now() + ms, meta };
   }
 
   broadcast(event, payload) {
-    if (event === EVENTS.SYSTEM_MSG) return;
+    if (this.dead || event === EVENTS.SYSTEM_MSG) return;
     for (const fn of this.listeners.get(event) || []) fn(payload);
   }
 }
