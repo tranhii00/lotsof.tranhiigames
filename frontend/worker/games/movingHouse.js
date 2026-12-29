@@ -90,9 +90,13 @@ export function startMovingStage(ctx, room) {
   ctx.startTankLoop(() => runMovingTick(ctx), MOVING.TICK_MS);
 }
 
+const withHouse = (scores, world) => Object.fromEntries(Object.entries(scores).map(([id, n]) => [id, n + (world.score[id] || 0)]));
+
 function finishMoving(ctx, room, { won, reason = 'win' }) {
   const gs = room.gameState;
   if (!gs || room.status !== 'playing') return;
+  // The evening ends in the middle of a house: what is on the truck by now still counts
+  if (!won && gs.phase === 'fighting' && ctx.movingRuntime) gs.scores = withHouse(gs.scores, ctx.movingRuntime.world);
   ctx.stopTankLoop();
   ctx.movingRuntime = null;
   room.status = 'finished';
@@ -125,7 +129,7 @@ async function concludeStage(ctx, room, world, now) {
     gs.stars = [...gs.stars, stars];
     gs.broken += world.broken;
     // A house that is started again does not count twice
-    gs.scores = Object.fromEntries(Object.entries(gs.scores).map(([id, n]) => [id, n + (world.score[id] || 0)]));
+    gs.scores = withHouse(gs.scores, world);
   } else {
     gs.tries -= 1;
     if (gs.tries <= 0) {

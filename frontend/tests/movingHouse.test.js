@@ -548,6 +548,34 @@ describe('In a room', () => {
     expect(buildResultModal({ ...over, gameType: TYPE, myId: 'a' })).toMatchObject({ type: 'lose' });
   });
 
+  const loadOne = async (env) => {
+    const { world } = env.room.movingRuntime;
+    vi.setSystemTime(Math.max(Date.now(), world.fightAt + 1000));
+    Object.assign(world.things[0], { x: world.plan.truck.x0 + 1, y: world.plan.truck.y0 + 1, last: 'a' });
+    await env.tick();
+  };
+
+  it('the things of a house that ends the evening count, those of a house started again do not', async () => {
+    const env = await start();
+    for (let left = 2; left >= 0; left--) {
+      await loadOne(env);
+      vi.setSystemTime(env.room.movingRuntime.world.endAt + 10);
+      await env.tick();
+      if (left === 0) break;
+      expect(env.a.last(EVENTS.MOVING_STAGE_END).scores).toEqual({ a: 0, b: 0 });
+      await env.advance(MOVING.PAUSE_MS + 50);
+    }
+    expect(env.a.last(EVENTS.MOVING_GAME_OVER).scores).toEqual({ a: 1, b: 0 });
+  });
+
+  it('when everybody gives up, what is on the truck counts', async () => {
+    const env = await start();
+    await loadOne(env);
+    await env.b.emit(EVENTS.FORFEIT_GAME);
+    await env.a.emit(EVENTS.FORFEIT_GAME);
+    expect(env.a.last(EVENTS.MOVING_GAME_OVER).scores).toEqual({ a: 1, b: 0 });
+  });
+
   it('coming back shows the house as it is, also between two houses', async () => {
     const env = await start();
     await env.b.drop();

@@ -346,7 +346,10 @@ export default function MovingScreen({
         if (over) {
           const half = targetRef.current.offsetWidth / 2 + 2;
           const h = targetRef.current.offsetHeight;
-          for (const o of [...placed].sort((a, b) => b.y - a.y)) if (Math.abs(o.x - over.x) < o.half + half && over.y > o.y - o.h && over.y - h < o.y) over.y = o.y - o.h - 1;
+          const near = placed.filter((o) => Math.abs(o.x - over.x) < o.half + half).sort((a, b) => b.y - a.y);
+          for (const o of near) if (over.y > o.y - o.h && over.y - h < o.y) over.y = o.y - o.h - 1;
+          // No room left above them at the top of the picture: below them then
+          if (over.y < h + 3 && near.length) over.y = near[0].y + h + 1;
         }
         putTag(targetRef.current, over);
       }
