@@ -280,13 +280,22 @@ function walk(world, p, dt) {
   if (p.stun <= 0 && Math.hypot(p.mx, p.my) > 0.15) p.face = Math.atan2(p.my, p.mx);
   for (const it of world.things) {
     if (!it.heavy || (it.state !== FLOOR && it.state !== PAIR)) continue;
-    for (const [x, y] of partsOf(world, it)) {
-      const d = Math.hypot(p.x - x, p.y - y);
-      const gap = MOVING.BODY_R + MOVING.PART_R - d;
-      if (gap <= 0 || d < 1e-6) continue;
-      p.x += ((p.x - x) / d) * gap;
-      p.y += ((p.y - y) / d) * gap;
-    }
+    // Each circle and the stretch to its neighbour: between two circles alone a body sinks right into the fridge
+    const parts = partsOf(world, it);
+    parts.forEach(([ax, ay], i) => {
+      for (const [bx, by] of parts.slice(i)) {
+        const long = (bx - ax) ** 2 + (by - ay) ** 2;
+        if (long > 1) continue; // Cells that are not side by side
+        const along = long > 0 ? clamp(((p.x - ax) * (bx - ax) + (p.y - ay) * (by - ay)) / long, 0, 1) : 0;
+        const x = ax + (bx - ax) * along;
+        const y = ay + (by - ay) * along;
+        const d = Math.hypot(p.x - x, p.y - y);
+        const gap = MOVING.BODY_R + MOVING.PART_R - d;
+        if (gap <= 0 || d < 1e-6) continue;
+        p.x += ((p.x - x) / d) * gap;
+        p.y += ((p.y - y) / d) * gap;
+      }
+    });
   }
   settle(world, p, MOVING.BODY_R, 'walk');
 }

@@ -83,7 +83,11 @@ function porter(world, id) {
   const { truck } = world.plan;
   const steer = (x, y) => {
     const d = Math.hypot(x - p.x, y - p.y) || 1;
-    Object.assign(p, { mx: (x - p.x) / d, my: (y - p.y) / d });
+    let [mx, my] = [(x - p.x) / d, (y - p.y) / d];
+    // Two robots meeting head on would push against each other for ever: each steps to its own side, as people do
+    const inTheWay = Object.values(world.players).some((o) => o !== p && Math.hypot(o.x - p.x, o.y - p.y) < 0.75 && (o.x - p.x) * mx + (o.y - p.y) * my > 0);
+    if (inTheWay) [mx, my] = [(mx - my) / Math.SQRT2, (mx + my) / Math.SQRT2];
+    Object.assign(p, { mx, my });
   };
   const follow = (goal) => {
     const way = walkTo(world, p, goal);
@@ -109,7 +113,7 @@ function porter(world, id) {
     Object.assign(p, { mx: 0, my: 0 });
     return;
   }
-  if (Math.hypot(it.x - p.x, it.y - p.y) < 0.9) {
+  if (Math.hypot(it.x - p.x, it.y - p.y) < 1.1) { // Within reach (MOVING.REACH): from the next cell
     p.face = Math.atan2(it.y - p.y, it.x - p.x);
     takeThing(world, id);
   } else if (!follow((c, r) => Math.abs(c + 0.5 - it.x) + Math.abs(r + 0.5 - it.y) < 1.02)) steer(it.x, it.y);
@@ -220,8 +224,10 @@ describe('Carrying', () => {
       const fridge = Object.assign(find(world, 'tu-lanh'), { x: 14, y: 9.2 }); // Out in the yard
       put(world, 'a', fridge.x - 1.6, fridge.y);
       put(world, 'b', fridge.x + 1.6, fridge.y);
+      for (const it of world.things) if (it !== fridge) it.state = DONE; // A pot in the yard would be the nearer thing to take
       for (const id of hands) expect(takeThing(world, id)).toBe(true);
       expect(fridge.state).toBe(PAIR);
+      for (const id of hands) expect(world.players[id].hold).toBe(fridge.n);
       const from = [fridge.x, fridge.y];
       run(world, 0.6, () => hands.forEach((id) => Object.assign(world.players[id], { mx: 0, my: -1 })));
       return Math.hypot(fridge.x - from[0], fridge.y - from[1]);
