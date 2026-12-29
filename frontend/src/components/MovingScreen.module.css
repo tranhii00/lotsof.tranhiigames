@@ -1,0 +1,779 @@
+.wrap {
+  /* The space left next to the chat decides the layout, not the window: see the @container rules */
+  container: arena-page / inline-size;
+  width: 100%;
+  max-width: 1400px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.hud {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--r-lg);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+}
+
+.hudInfo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.badge,
+.clock,
+.count {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  font-weight: 800;
+  padding: 3px 10px;
+  border-radius: var(--r-pill);
+  white-space: nowrap;
+}
+
+.badge {
+  color: var(--amber-soft);
+  background: rgba(245, 158, 11, 0.13);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+.count {
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.clock {
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.clock:empty {
+  display: none;
+}
+
+.clock[data-urgent='true'] {
+  color: #fff;
+  background: var(--rose-strong);
+  border-color: transparent;
+}
+
+.tries {
+  display: inline-flex;
+  gap: 2px;
+  font-size: 0.95rem;
+  line-height: 1;
+  color: #fb5f7c;
+}
+
+.tryLost {
+  color: var(--muted);
+  opacity: 0.45;
+}
+
+.touchToggle {
+  padding: 4px 11px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.scoreRow {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.chip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 4px 10px 4px 5px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.chipSelf {
+  border-color: var(--p-col);
+}
+
+.chipOut {
+  opacity: 0.4;
+}
+
+.chipEmoji {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.82rem;
+}
+
+.chipName {
+  font-size: 0.8rem;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chipScore {
+  font-family: var(--font-mono);
+  font-size: 1rem;
+  color: var(--p-col);
+}
+
+/* ── The house ──────────────────────────────────────────────── */
+.stage {
+  position: relative;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.arena {
+  container: moving-board / inline-size;
+  position: relative;
+  /* --arena-h is the measured free height, set by MovingScreen.jsx. A house is about twice as wide as high */
+  width: min(100%, calc(var(--arena-h, 360px) * 2.3));
+  height: min(var(--arena-h, 360px), 115cqi);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  background: #7fb8a4;
+  box-shadow: var(--shadow-float), 0 0 0 1.5px var(--border-strong);
+}
+
+.viewport {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+}
+
+.viewport canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.fatal {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  text-align: center;
+  font-weight: 700;
+}
+
+.tagLayer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.tag,
+.targetTag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  opacity: 0;
+  padding: 0 7px;
+  white-space: nowrap;
+  font-size: 0.7rem;
+  font-weight: 800;
+  line-height: 1.5;
+  color: #fff;
+  border-radius: var(--r-pill);
+  background: rgba(8, 11, 20, 0.68);
+  will-change: transform;
+}
+
+.tag {
+  max-width: 100px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: inset 0 -2px 0 var(--p-col);
+}
+
+.targetTag {
+  padding: 1px 10px;
+  color: #3a2408;
+  background: #ffd76a;
+}
+
+.truckTag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  opacity: 0;
+  font-size: 1.1rem;
+  background: rgba(8, 11, 20, 0.72);
+  border: 2px solid #ffd23f;
+}
+
+.truckArrow {
+  position: absolute;
+  font-size: 0.8rem;
+  color: #ffd23f;
+  transform: rotate(var(--turn, 0rad)) translateX(26px);
+}
+
+.feed {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  pointer-events: none;
+}
+
+.feedItem {
+  padding: 4px 12px;
+  border-radius: var(--r-pill);
+  background: rgba(8, 11, 20, 0.8);
+  font-size: 0.78rem;
+  font-weight: 700;
+  animation: feedIn 180ms ease-out;
+}
+
+.feedBad {
+  box-shadow: inset 0 0 0 1.5px #ff8a7a;
+}
+
+@keyframes feedIn {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+}
+
+.intro,
+.stageEnd {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+  max-width: min(92%, 460px);
+  padding: 12px 24px;
+  border-radius: var(--r-lg);
+  background: rgba(8, 11, 20, 0.84);
+  border: 1px solid var(--border-strong);
+  text-align: center;
+  pointer-events: none;
+}
+
+.intro strong,
+.stageEnd strong {
+  font-size: clamp(1.05rem, 3.4vw, 1.7rem);
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+.intro strong {
+  color: var(--amber-soft);
+}
+
+.intro span,
+.stageEnd span {
+  font-size: 0.86rem;
+  color: var(--text-secondary);
+}
+
+.stageEndBad {
+  border-color: var(--rose);
+}
+
+.stageEnd .stars {
+  font-size: 1.9rem;
+  line-height: 1.1;
+}
+
+.stageEnd .starOn,
+.starOn {
+  font-size: inherit;
+  color: #ffd23f;
+}
+
+.stageEnd .starOff,
+.starOff {
+  font-size: inherit;
+  color: var(--muted);
+  opacity: 0.4;
+}
+
+.cue {
+  position: absolute;
+  top: 34%;
+  left: 0;
+  right: 0;
+  padding: 0 12px;
+  text-align: center;
+  font-weight: 900;
+  text-shadow: 0 3px 0 rgba(8, 11, 20, 0.65), 0 0 22px rgba(8, 11, 20, 0.85);
+  pointer-events: none;
+}
+
+.cue_go {
+  font-size: clamp(2rem, 8vw, 4.2rem);
+  color: var(--amber-soft);
+  animation: cuePop 750ms cubic-bezier(0.2, 1.4, 0.4, 1) forwards;
+}
+
+.cue_last {
+  font-size: clamp(1.3rem, 5vw, 2.2rem);
+  color: #ffb4b4;
+  animation: cueBlink 520ms ease-in-out infinite alternate;
+}
+
+@keyframes cuePop {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  25%,
+  65% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.15);
+  }
+}
+
+@keyframes cueBlink {
+  to {
+    opacity: 0.55;
+  }
+}
+
+.outPill {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 14px;
+  border-radius: var(--r-pill);
+  background: rgba(8, 11, 20, 0.84);
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.hint {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.hint strong {
+  color: var(--text-secondary);
+}
+
+/* ── Touch controls ─────────────────────────────────────────── */
+.controls {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px;
+  margin-bottom: env(safe-area-inset-bottom);
+}
+
+.joyBase {
+  width: 132px;
+  height: 132px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(10, 15, 28, 0.6);
+  border: 2px solid var(--cyan-ring);
+  touch-action: none;
+}
+
+.joyKnob {
+  width: 43%;
+  height: 43%;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--cyan), var(--cyan-strong));
+  pointer-events: none;
+}
+
+.buttons {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.takeBtn,
+.throwBtn {
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 4px solid rgba(255, 255, 255, 0.24);
+  color: #fff;
+  font-weight: 900;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  opacity: 0.62;
+}
+
+.takeBtn {
+  width: 104px;
+  height: 104px;
+  font-size: 1.25rem;
+  background: radial-gradient(circle at 34% 28%, #ffd98a, #f59e0b 48%, #b45309);
+}
+
+.throwBtn {
+  width: 74px;
+  height: 74px;
+  margin-bottom: 26px;
+  font-size: 0.95rem;
+  background: radial-gradient(circle at 34% 28%, #a7f3e6, #14b8a6 48%, #0f766e);
+}
+
+.throwBtn:not([data-on='true']) {
+  opacity: 0.38;
+}
+
+.takeBtn[data-on='true'],
+.throwBtn[data-on='true'] {
+  opacity: 1;
+}
+
+.takeBtn:active,
+.throwBtn:active {
+  filter: brightness(1.15);
+  transform: scale(0.95);
+}
+
+/* ── Narrow space: phones, split windows, small laptops with the chat open ── */
+@container arena-page (max-width: 860px) {
+  .hud {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px 8px;
+  }
+
+  .hudInfo {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .scoreRow {
+    flex: 1 0 100%;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .chipScore {
+    margin-left: auto;
+  }
+}
+
+@container arena-page (max-width: 540px) {
+  .hudInfo {
+    gap: 5px;
+  }
+
+  .badge,
+  .clock,
+  .count {
+    padding: 3px 8px;
+    font-size: 0.74rem;
+  }
+
+  .touchToggle {
+    padding: 3px 8px;
+    font-size: 0.7rem;
+  }
+
+  .scoreRowMany .chip {
+    padding: 2px 7px 2px 3px;
+    gap: 4px;
+  }
+
+  /* Names stand above everybody already */
+  .scoreRowMany .chipName {
+    display: none;
+  }
+}
+
+@container arena-page (max-width: 340px) {
+  .badge,
+  .clock,
+  .count {
+    font-size: 0.68rem;
+    padding: 2px 6px;
+  }
+
+  .tries {
+    font-size: 0.78rem;
+    gap: 1px;
+  }
+}
+
+@container moving-board (max-width: 480px) {
+  .tag {
+    font-size: 0.6rem;
+    padding: 0 5px;
+    max-width: 74px;
+  }
+
+  .targetTag {
+    font-size: 0.64rem;
+    padding: 0 8px;
+  }
+
+  .feed {
+    top: 5px;
+    left: 5px;
+    max-width: calc(100% - 10px);
+  }
+
+  .feedItem {
+    max-width: 100%;
+    padding: 2px 9px;
+    font-size: 0.68rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .feedItem:not(:last-child) {
+    display: none;
+  }
+
+  .intro,
+  .stageEnd {
+    padding: 8px 14px;
+  }
+
+  .intro span,
+  .stageEnd span {
+    font-size: 0.76rem;
+  }
+
+  .stageEnd .stars {
+    font-size: 1.5rem;
+  }
+}
+
+/* Short phones (iPhone SE, or any phone with the browser bars visible): keep the controls on screen */
+@media (orientation: portrait) and (max-width: 480px) and (max-height: 720px) {
+  .wrap,
+  .stage {
+    gap: 5px;
+  }
+
+  .hud {
+    padding: 4px 8px;
+    gap: 4px;
+  }
+
+  .chip {
+    padding: 1px 8px 1px 3px;
+  }
+
+  .controls {
+    padding: 0 8px;
+  }
+
+  .joyBase {
+    width: 112px;
+    height: 112px;
+  }
+
+  .takeBtn {
+    width: 88px;
+    height: 88px;
+    font-size: 1.1rem;
+  }
+
+  .throwBtn {
+    width: 66px;
+    height: 66px;
+    margin-bottom: 20px;
+    font-size: 0.85rem;
+  }
+}
+
+@media (orientation: portrait) and (max-width: 340px) {
+  .buttons {
+    gap: 5px;
+  }
+
+  .joyBase {
+    width: 104px;
+    height: 104px;
+  }
+}
+
+/* Phone held sideways: the house takes the full height, the controls stand beside or over its edges */
+@media (orientation: landscape) and (max-height: 560px) {
+  .wrap {
+    max-width: none;
+    height: 100%;
+    min-height: 0;
+    gap: 4px;
+  }
+
+  .hud {
+    flex-wrap: nowrap;
+    padding: 2px 8px;
+  }
+
+  .hudInfo {
+    flex-wrap: nowrap;
+  }
+
+  .badge,
+  .clock,
+  .count {
+    font-size: 0.68rem;
+    padding: 2px 8px;
+  }
+
+  .tries {
+    font-size: 0.78rem;
+  }
+
+  .touchToggle {
+    padding: 2px 8px;
+    font-size: 0.68rem;
+  }
+
+  .scoreRow {
+    flex: 1 1 0;
+    display: flex;
+  }
+
+  .chip {
+    padding: 1px 8px 1px 3px;
+  }
+
+  .chipEmoji {
+    width: 19px;
+    height: 19px;
+    font-size: 0.68rem;
+  }
+
+  .chipName {
+    max-width: 80px;
+    font-size: 0.7rem;
+  }
+
+  .stage {
+    flex: 1;
+    min-height: 0;
+    flex-direction: row;
+    justify-content: center;
+  }
+
+  .arena {
+    width: auto;
+    height: 100%;
+    max-width: 100%;
+    aspect-ratio: 2.15;
+  }
+
+  .hint {
+    display: none;
+  }
+
+  .controls {
+    position: absolute;
+    inset: auto 0 0;
+    align-items: flex-end;
+    padding: 0 6px 8px;
+    margin-bottom: 0;
+    pointer-events: none;
+  }
+
+  .controls > * {
+    pointer-events: auto;
+  }
+
+  .joyBase {
+    width: min(118px, 37dvh);
+    height: min(118px, 37dvh);
+    background: rgba(10, 15, 28, 0.4);
+  }
+
+  /* One above the other: the truck stands at that side and must stay in sight */
+  .buttons {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+  }
+
+  .takeBtn {
+    width: min(86px, 26dvh);
+    height: min(86px, 26dvh);
+    font-size: 1rem;
+  }
+
+  .throwBtn {
+    width: min(64px, 20dvh);
+    height: min(64px, 20dvh);
+    margin-bottom: 0;
+    font-size: 0.78rem;
+  }
+
+  .intro,
+  .stageEnd {
+    padding: 7px 18px;
+  }
+
+  .stageEnd .stars {
+    font-size: 1.4rem;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 560px) and (max-width: 740px) {
+  .scoreRow .chipName {
+    display: none;
+  }
+}

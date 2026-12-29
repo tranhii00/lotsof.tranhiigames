@@ -28,6 +28,7 @@ const GAMES = {
   lantern: { stars: STARS, times: listOf(whole(1e6), faster), far: listOf(whole(1e6), more) },
   jungle: { stars: STARS, learned: one(yes, either) },
   walls: { stars: STARS, mazes: listOf(yes, either), learned: one(yes, either) },
+  moving: { stars: STARS },
 };
 
 /** Only known games and sensible values come back, always in the same order, so two results can be compared as text. */

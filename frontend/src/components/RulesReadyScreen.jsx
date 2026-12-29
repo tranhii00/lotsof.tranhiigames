@@ -5,6 +5,8 @@ import { LEVELS as ALLEYS } from '../../shared/alleyRules.js';
 import { PERCHES } from '../../shared/archerData.js';
 import { POOL_MODES, POOL_MODE_INFO } from '../../shared/poolRules.js';
 import { ALLEY_PACE } from '../../shared/protocol.js';
+import { HOUSES, HOUSE_COUNTS } from '../../shared/movingHouses.js';
+import { houseSeconds } from '../../shared/movingWorld.js';
 import { SOCCER_SKILLS, normalizePicks, usesBots } from '../../shared/soccerRules.js';
 import { teamCountOf, teamProblem } from '../../shared/teams.js';
 import { SHAPES, normalizeShoes } from '../../shared/tunnelRules.js';
@@ -392,6 +394,32 @@ function UnoSettings({ settings, patch, count }) {
   );
 }
 
+function MovingSettings({ settings, patch, count }) {
+  const left = HOUSES.length - settings.start; // Starting late leaves fewer houses
+  const seconds = (pace) => houseSeconds(HOUSES[settings.start], Math.max(2, count), pace);
+  return (
+    <>
+      <SettingGroup label="Bắt đầu từ" value={settings.start} onChange={(start) => patch({ start })} options={HOUSES.map((h, value) => ({ label: `${value + 1}. ${h.name}`, value }))} />
+      <SettingGroup
+        label="Số căn nhà"
+        value={HOUSE_COUNTS.find((n) => n >= Math.min(settings.houses, left)) ?? HOUSE_COUNTS[0]}
+        onChange={(houses) => patch({ houses })}
+        options={HOUSE_COUNTS.filter((n, i) => i === 0 || HOUSE_COUNTS[i - 1] < left).map((n) => ({ label: `${Math.min(n, left)} căn`, value: n }))}
+      />
+      <SettingGroup
+        label="Thời gian"
+        value={settings.pace}
+        onChange={(pace) => patch({ pace })}
+        options={[
+          { label: 'Thong thả', value: 'easy' },
+          { label: 'Vừa', value: 'normal' },
+          { label: 'Gấp rút', value: 'hard' },
+        ].map((o) => ({ ...o, title: `Căn đầu tiên: ${seconds(o.value)} giây` }))}
+      />
+    </>
+  );
+}
+
 function IceSettings({ settings, patch, count }) {
   return (
     <>
@@ -491,6 +519,7 @@ export default function RulesReadyScreen({
     gameType === GAME_TYPES.PUPPET_ARCHERS ||
     gameType === GAME_TYPES.LANTERN_RUN ||
     gameType === GAME_TYPES.TRAP_ALLEY ||
+    gameType === GAME_TYPES.MOVING_HOUSE ||
     gameType === GAME_TYPES.POOL ||
     gameType === GAME_TYPES.UNO ||
     gameType === GAME_TYPES.JUNGLE ||
@@ -731,6 +760,7 @@ export default function RulesReadyScreen({
 
                 {gameType === GAME_TYPES.LANTERN_RUN && <TunnelSettings settings={currentSettings} patch={patch} count={ids.length} />}
                 {gameType === GAME_TYPES.TRAP_ALLEY && <AlleySettings settings={currentSettings} patch={patch} />}
+                {gameType === GAME_TYPES.MOVING_HOUSE && <MovingSettings settings={currentSettings} patch={patch} count={ids.length} />}
                 {isArchers && <ArcherSettings settings={currentSettings} patch={patch} canUse2v2={canUse2v2} />}
                 {gameType === GAME_TYPES.JUNGLE && (
                   <SettingGroup

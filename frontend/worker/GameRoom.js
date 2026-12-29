@@ -135,6 +135,16 @@ import {
   initIceCream,
   startIceStage,
 } from './games/iceCream.js';
+import {
+  buildMovingClientSnapshot,
+  eliminateMover,
+  forfeitMovingHouse,
+  handleMovingAlarm,
+  handleMovingEvent,
+  initMovingHouse,
+  releaseMoving,
+  startMovingStage,
+} from './games/movingHouse.js';
 import { buildJungleClientSnapshot, eliminateJunglePlayer, forfeitJungle, handleJungleAlarm, handleJungleEvent, initJungle } from './games/jungle.js';
 import { buildLudoClientSnapshot, eliminateLudoPlayer, forfeitLudo, handleLudoAlarm, handleLudoEvent, initLudo } from './games/ludo.js';
 import { buildWallClientSnapshot, eliminateWallPlayer, forfeitWallChess, handleWallAlarm, handleWallEvent, initWallChess } from './games/wallChess.js';
@@ -177,6 +187,7 @@ function defaultAllSettings() {
     [GAME_TYPES.JUNGLE]: { ...DEFAULT_SETTINGS.jungle },
     [GAME_TYPES.WALL_CHESS]: { ...DEFAULT_SETTINGS.wall_chess },
     [GAME_TYPES.TRAP_ALLEY]: { ...DEFAULT_SETTINGS.trap_alley },
+    [GAME_TYPES.MOVING_HOUSE]: { ...DEFAULT_SETTINGS.moving_house },
   };
 }
 
@@ -192,6 +203,7 @@ export class GameRoom extends DurableObject {
     this.archerRuntime = null;
     this.tunnelRuntime = null;
     this.alleyRuntime = null;
+    this.movingRuntime = null;
     this.tankTickInterval = null;
     this.matchesDue = false;
     ctx.blockConcurrencyWhile(async () => {
@@ -303,6 +315,7 @@ export class GameRoom extends DurableObject {
     this.archerRuntime = null;
     this.tunnelRuntime = null;
     this.alleyRuntime = null;
+    this.movingRuntime = null;
   }
 
   async cleanupRoom() {
@@ -594,6 +607,8 @@ export class GameRoom extends DurableObject {
       gameSnapshot = buildTunnelClientSnapshot(this, room);
     } else if (gs && room.selectedGame === GAME_TYPES.TRAP_ALLEY) {
       gameSnapshot = buildAlleyClientSnapshot(this, room);
+    } else if (gs && room.selectedGame === GAME_TYPES.MOVING_HOUSE) {
+      gameSnapshot = buildMovingClientSnapshot(this, room);
     } else if (gs && room.selectedGame === GAME_TYPES.POOL) {
       gameSnapshot = buildPoolClientSnapshot(room, clientId);
     } else if (gs && room.selectedGame === GAME_TYPES.UNO) {
@@ -707,6 +722,8 @@ export class GameRoom extends DurableObject {
       await initLanternRun(this, room);
     } else if (room.selectedGame === GAME_TYPES.TRAP_ALLEY) {
       await initTrapAlley(this, room);
+    } else if (room.selectedGame === GAME_TYPES.MOVING_HOUSE) {
+      await initMovingHouse(this, room);
     } else if (room.selectedGame === GAME_TYPES.POOL) {
       await initPool(this, room);
     } else if (room.selectedGame === GAME_TYPES.UNO) {
@@ -1104,6 +1121,8 @@ export class GameRoom extends DurableObject {
       startTunnelRace(this, room);
     } else if (room.selectedGame === GAME_TYPES.TRAP_ALLEY && !this.alleyRuntime) {
       startAlleyMatch(this, room);
+    } else if (room.selectedGame === GAME_TYPES.MOVING_HOUSE && !this.movingRuntime) {
+      startMovingStage(this, room);
     } else if (room.selectedGame === GAME_TYPES.RICOCHET_TANKS && !this.tankRuntime) {
       await startTankRound(this, room);
     }
@@ -1164,6 +1183,7 @@ export class GameRoom extends DurableObject {
         [GAME_TYPES.PUPPET_ARCHERS]: eliminateArcher,
         [GAME_TYPES.LANTERN_RUN]: eliminateTunnel,
         [GAME_TYPES.TRAP_ALLEY]: eliminateAlley,
+        [GAME_TYPES.MOVING_HOUSE]: eliminateMover,
         [GAME_TYPES.POOL]: eliminatePoolPlayer,
         [GAME_TYPES.UNO]: eliminateUnoPlayer,
         [GAME_TYPES.LUDO]: eliminateLudoPlayer,
@@ -1247,6 +1267,8 @@ export class GameRoom extends DurableObject {
         await handleBombAlarm(this, room, meta);
       } else if (room.selectedGame === GAME_TYPES.ICE_CREAM) {
         await handleIceAlarm(this, room, meta);
+      } else if (room.selectedGame === GAME_TYPES.MOVING_HOUSE) {
+        await handleMovingAlarm(this, room, meta);
       } else if (room.selectedGame === GAME_TYPES.POOL) {
         await handlePoolAlarm(this, room, meta);
       } else if (room.selectedGame === GAME_TYPES.UNO) {
@@ -1486,6 +1508,7 @@ export class GameRoom extends DurableObject {
       if (this.archerRuntime) releaseInput(this.archerRuntime.state, clientId);
       releaseTunnel(this, clientId);
       releaseAlley(this, clientId);
+      releaseMoving(this, clientId);
 
       this.sendWs(ws, EVENTS.ROOM_STATE_SYNC, this.buildClientSnapshot(room, clientId));
       await this.restoreLostActionRound(room);
@@ -1832,6 +1855,10 @@ export class GameRoom extends DurableObject {
         await forfeitTrapAlley(this, room, clientId);
         return;
       }
+      if (room.selectedGame === GAME_TYPES.MOVING_HOUSE) {
+        await forfeitMovingHouse(this, room, clientId);
+        return;
+      }
       if (room.selectedGame === GAME_TYPES.POOL) {
         await forfeitPool(this, room, clientId);
         return;
@@ -1889,6 +1916,8 @@ export class GameRoom extends DurableObject {
         if (await handleTunnelEvent(this, room, clientId, event, payload)) return;
       } else if (room.selectedGame === GAME_TYPES.TRAP_ALLEY) {
         if (await handleAlleyEvent(this, room, clientId, event, payload)) return;
+      } else if (room.selectedGame === GAME_TYPES.MOVING_HOUSE) {
+        if (await handleMovingEvent(this, room, clientId, event, payload)) return;
       } else if (room.selectedGame === GAME_TYPES.POOL) {
         if (await handlePoolEvent(this, room, clientId, event, payload)) return;
       } else if (room.selectedGame === GAME_TYPES.UNO) {

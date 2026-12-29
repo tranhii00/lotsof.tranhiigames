@@ -18,6 +18,7 @@ Phòng chứa tối đa **12 người**. UNO, Đèn Kéo Quân và Sumo Rớt Đ
 6. **🧊 Sumo Rớt Đài (3D):** Thú tròn húc nhau trên đài băng trơn trượt, sàn rụng dần từ ngoài vào trong, ai trụ lại cuối cùng ghi điểm. Chơi tới `3` / `5` điểm. Từ 5 người tính điểm hạng 5-3-2-1 cộng 1 điểm mỗi lần húc rớt (hoặc chọn luật thường: trụ cuối +1); từ 8 người đài rộng 127 ô. Chia 2–5 đội, húc đồng đội chỉ đẩy nhẹ. Phần 3D (Three.js) chỉ tải khi mở game này.
 7. **💣 Đặt Bom:** Đặt bom phá thùng nhặt đồ (thêm bom, lửa xa, chạy nhanh, đá bom, khiên), né lửa chữ thập và nổ dây chuyền. Sau 75 giây đá rơi khép dần sân. 3 bản đồ, chơi tới `3` / `5` điểm.
 8. **🚀 Xe Tăng Nảy Đạn:** Bắn đạn nảy tường, vòng bo thu hẹp rồi khép hẳn, chơi tự do hoặc `2v2`.
+9. **📦 Chuyển Nhà Náo Loạn (3D):** Cả nhóm cùng dọn hết đồ trong nhà lên xe ba gác trước khi hết giờ. Đồ nhẹ một người bê hoặc ném, đồ nặng hai người khiêng; làm vỡ đồ mất 6 giây. 6 căn nhà, mỗi căn một kiểu quấy phá (mèo, gà, chó, xe giao đá, nước ngập, dây phơi, gió khép cửa), được hết giờ 3 lần, chấm tối đa 3 sao mỗi căn. Luật và chuyển động ở `shared/movingWorld.js`, bản đồ ở `shared/movingHouses.js`, phần phòng ở `worker/games/movingHouse.js`, đoán trước ở `src/utils/movingPredictor.js`, cảnh 3D ở `src/three/movingScene.js`.
 
 ### 🃏 Bài & Cờ vui (2–4 người)
 
@@ -49,6 +50,7 @@ Bấm **Mở phòng** rồi chọn trong mục **Chơi ngay một mình**. Đang
 * **🏹 Rối Gỗ Bắn Cung:** `/#bancung`. Vượt ải, có trùm.
 * **🎋 Cờ Chặn Tường:** `/#chantuong`. 8 đối thủ từ dễ tới rất khó (máy nghĩ trong Web Worker), tự bày ván với 1–3 máy hoặc hai người một máy, 4 bài học ngắn, 24 thế **Xây mê cung** (sinh bằng `scripts/make-mazes.mjs`). Tự lưu ván dở.
 * **Hẻm Lắm Bẫy:** `/#hem`. Đua với 1–3 máy (hiền hoặc lanh), hoặc 2 người chung bàn phím.
+* **📦 Chuyển Nhà Náo Loạn:** `/#chuyennha`. Dọn từng căn lấy sao, lưu trên máy. Chạy đúng mã của máy chủ trong trình duyệt (`src/utils/localMoving.js`).
 
 ### ✨ Tính năng phòng chơi Online
 

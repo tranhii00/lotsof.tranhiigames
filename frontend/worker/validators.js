@@ -7,6 +7,8 @@ import { ALL_KEYS as TUNNEL_KEYS, SHAPES } from '../shared/tunnelRules.js';
 import { clampInput } from '../shared/sumoPhysics.js';
 import { COLS as ALLEY_COLS, LEVELS as ALLEY_LEVELS, ROWS as ALLEY_ROWS } from '../shared/alleyRules.js';
 import { ICE_MODES } from '../shared/iceRules.js';
+import { HOUSES, HOUSE_COUNTS } from '../shared/movingHouses.js';
+import { PACES as MOVING_PACES } from '../shared/movingWorld.js';
 import { SQUARES as JUNGLE_SQUARES } from '../shared/jungleRules.js';
 import { LUDO_MODES, SKILLS } from '../shared/ludoRules.js';
 import { WALL_MODES, WALL_SIZES, fenceCount } from '../shared/wallRules.js';
@@ -125,6 +127,10 @@ export function sanitizeSettings(gameType, incoming = {}) {
     if (incoming.level === 'random' || (Number.isInteger(incoming.level) && ALLEY_LEVELS[incoming.level])) base.level = incoming.level;
     if ([12, 20, 30].includes(incoming.targetScore)) base.targetScore = incoming.targetScore;
     if (typeof incoming.pace === 'string' && Object.hasOwn(ALLEY_PACE, incoming.pace)) base.pace = incoming.pace;
+  } else if (gameType === GAME_TYPES.MOVING_HOUSE) {
+    if (Number.isInteger(incoming.start) && HOUSES[incoming.start]) base.start = incoming.start;
+    if (HOUSE_COUNTS.includes(incoming.houses)) base.houses = incoming.houses;
+    if (typeof incoming.pace === 'string' && Object.hasOwn(MOVING_PACES, incoming.pace)) base.pace = incoming.pace;
   } else if (gameType === GAME_TYPES.PUPPET_ARCHERS) {
     if (['ffa', '2v2', 'coop'].includes(incoming.teamMode)) base.teamMode = incoming.teamMode;
     if ([3, 5].includes(incoming.targetScore)) base.targetScore = incoming.targetScore;
@@ -205,6 +211,20 @@ export function validateSumoDash(payload) {
   if (!isValidSeq(payload?.seq)) return err('Dữ liệu điều khiển không hợp lệ');
   const { mx: dx, my: dy } = clampInput(payload.dx, payload.dy);
   return { ok: true, dx, dy, seq: payload.seq };
+}
+
+export function validateMovingInput(payload) {
+  if (!isValidSeq(payload?.seq)) return err('Dữ liệu điều khiển không hợp lệ');
+  return { ok: true, ...clampInput(payload.mx, payload.my), seq: payload.seq };
+}
+
+/** { a: 'take' | 'drop' } or { a: 'throw', dx, dy, p }, p: how hard, 0 to 1. */
+export function validateMovingAct(payload) {
+  const { a } = payload || {};
+  if (a === 'take' || a === 'drop') return { ok: true, a };
+  if (a !== 'throw' || !Number.isFinite(payload.p)) return err('Dữ liệu điều khiển không hợp lệ');
+  const { mx: dx, my: dy } = clampInput(payload.dx, payload.dy);
+  return { ok: true, a, dx, dy, p: Math.max(0, Math.min(1, payload.p)) };
 }
 
 export function validateSoccerInput(payload) {

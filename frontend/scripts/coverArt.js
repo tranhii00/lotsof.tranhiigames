@@ -12,9 +12,11 @@ import * as ice from '../src/canvas/iceArt.js';
 import { SIDE_COLORS, drawPiece } from '../src/canvas/jungleAnimals.js';
 import { boardLayout, paintBoard, paintJungle } from '../src/canvas/jungleBoard.js';
 import * as soccer from '../src/canvas/soccerArt.js';
+import { MovingScene } from '../src/three/movingScene.js';
 import { PoolScene } from '../src/three/poolScene.js';
 import { TunnelScene } from '../src/three/tunnelScene.js';
 import { WallScene } from '../src/three/wallScene.js';
+import { DONE, FLYING, HELD, PAIR, createMovingWorld, gripAt } from '../shared/movingWorld.js';
 import { createWallMatch, fenceId } from '../shared/wallRules.js';
 import { LocalRace } from '../src/utils/tunnelSource.js';
 
@@ -890,7 +892,42 @@ function alley(g) {
   g.fillRect(0, 0, W, H);
 }
 
+// The fridge on its way out, a rice cooker in the air and the cat in between
+function movingHouse(g) {
+  const box = document.createElement('div');
+  const scene = new MovingScene(box, { reducedMotion: true });
+  const ids = ['a', 'b', 'c', 'd'];
+  const world = createMovingWorld({ house: 1, ids, seconds: 100, fightAt: 0 });
+  scene.openHouse(1, [['a', 'fox', CYAN], ['b', 'panda', ROSE], ['c', 'frog', AMBER], ['d', 'dog', GREEN]].map(([id, avatar, color]) => ({ id, avatar, color })));
+  scene.resize(W, H);
+  const byId = (id) => world.things.find((it) => world.plan.house.things[it.n].id === id);
+  const fridge = Object.assign(byId('tu-lanh'), { state: PAIR, x: 11.7, y: 5.05, a: 0.1 });
+  const grips = world.plan.shapes[fridge.n].grips;
+  const side = (dir) => grips.findIndex(([x, y]) => Math.sign(x) === dir && Math.abs(x) > 1 && Math.abs(y) < 0.1);
+  Object.assign(world.players.a, gripAt(world, fridge, side(-1)), { hold: fridge.n });
+  Object.assign(world.players.b, gripAt(world, fridge, side(1)), { hold: fridge.n });
+  Object.assign(world.players.c, { x: 9.3, y: 7.3, face: -0.5 });
+  Object.assign(byId('noi-com'), { state: FLYING, x: 12.3, y: 6.9, z: 1.25 });
+  const tv = Object.assign(byId('tivi'), { state: HELD, x: 15.2, y: 7.2, a: -0.9 });
+  Object.assign(world.players.d, { x: 14.8, y: 7.4, face: -0.4, hold: tv.n });
+  ['giuong', 'thung-gao', 'hoa-giay', 'quat-cay', 'ghe-nhua'].forEach((id, spot) => Object.assign(byId(id), { state: DONE, spot }));
+  scene.home = [12.9, 5.2];
+  scene.dist = 12.6;
+  scene.tilt = 0.72;
+  scene.follows = false;
+  const view = { world, players: world.players, things: world.things };
+  for (let i = 0; i < 40; i++) scene.update(0.05, view);
+  scene.people.get('a').model.rotation.y = 1.1;
+  scene.people.get('b').model.rotation.y = -0.9;
+  scene.people.get('c').model.rotation.y = 0.9;
+  scene.people.get('d').model.rotation.y = 0.7;
+  scene.renderer.render(scene.scene, scene.camera);
+  g.drawImage(scene.renderer.domElement, 0, 0, W, H);
+  scene.dispose();
+}
+
 const COVERS = {
+  moving_house: movingHouse,
   trap_alley: alley,
   jungle,
   caro,

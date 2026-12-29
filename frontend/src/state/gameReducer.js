@@ -215,6 +215,26 @@ export const initialIceState = () => ({
   syncToken: 0,
 });
 
+export const initialMovingState = () => ({
+  house: 0, // An index of HOUSES in shared/movingHouses.js
+  stage: 0,
+  stages: 0,
+  tries: 0,
+  maxTries: 0,
+  stars: [], // Of the houses that are done
+  scores: {}, // Things brought to the truck, without the running house
+  roster: [], // [{ id, name, avatar, color }]
+  quit: {},
+  phase: 'fighting', // 'fighting' | 'stage_end' | 'game_over'
+  fightAt: 0,
+  world: null, // The whole house at the moment of (re)joining
+  stageEnd: null, // { clear, stars, broken, loaded, total, secondsLeft }
+  won: false,
+  syncToken: 0,
+});
+
+const movingFromPayload = (prev, p) => ({ ...initialMovingState(), ...p, syncToken: prev.syncToken + 1 });
+
 const iceFromPayload = (prev, p) => ({ ...initialIceState(), ...p, syncToken: prev.syncToken + 1 });
 
 export const initialTunnelState = () => ({
@@ -396,6 +416,7 @@ export function createInitialState() {
       [GAME_TYPES.JUNGLE]: { ...DEFAULT_SETTINGS.jungle },
       [GAME_TYPES.WALL_CHESS]: { ...DEFAULT_SETTINGS.wall_chess },
       [GAME_TYPES.TRAP_ALLEY]: { ...DEFAULT_SETTINGS.trap_alley },
+      [GAME_TYPES.MOVING_HOUSE]: { ...DEFAULT_SETTINGS.moving_house },
     },
     pendingAction: null, // 'create' | 'join' | null
     joinError: '',
@@ -417,6 +438,7 @@ export function createInitialState() {
     archers: initialArchersState(),
     tunnel: initialTunnelState(),
     alley: initialAlleyState(),
+    moving: initialMovingState(),
     pool: initialPoolState(),
     uno: initialPacketState(),
     ludo: initialPacketState(),
@@ -553,6 +575,16 @@ function buildIceResult({ stats, scores, teamMap, winnerId, winnerTeam, winnerNa
     detail,
     type: 'win',
   };
+}
+
+function buildMovingResult({ stats, scores, myId, reason }) {
+  const { won, stage, stages, stars = [], broken = 0, quit = {} } = stats || {};
+  const got = stars.reduce((a, b) => a + b, 0);
+  const detail = [stars.length ? `${got}/${stars.length * 3} sao` : null, scores?.[myId] ? `Bạn đưa lên xe ${scores[myId]} món` : null, won ? (broken ? `Vỡ ${broken} món` : 'Không vỡ món nào') : null].filter(Boolean).join(' • ') || null;
+  if (quit[myId]) return { title: 'Đã nghỉ khiêng', msg: 'Bạn đã rút khỏi ván này.', detail, type: 'lose' };
+  if (won) return { title: got === stars.length * 3 ? 'Dọn nhà thần tốc!' : 'Dọn xong hết rồi!', msg: stages > 1 ? `Cả nhóm đã dọn xong ${stages} căn nhà.` : 'Đồ đạc đã lên xe đầy đủ.', detail, type: 'win' };
+  if (reason !== 'timeout') return { title: 'Ván đã dừng', msg: 'Không còn ai khiêng đồ.', detail, type: 'lose' };
+  return { title: 'Hết giờ mất rồi!', msg: `Cả nhóm dừng ở căn ${stage}/${stages}. Làm lại ván nữa nha!`, detail, type: 'lose' };
 }
 
 function buildPoolResult({ stats, scores, teamMap, winnerName, winnerTeam, myId }) {
@@ -955,6 +987,7 @@ function buildOwnResult({
   if (gameType === GAME_TYPES.ICE_CREAM) {
     return buildIceResult({ stats, scores, teamMap, winnerId, winnerTeam, winnerName, reason, myId });
   }
+  if (gameType === GAME_TYPES.MOVING_HOUSE) return buildMovingResult({ stats, scores, myId, reason });
   if (gameType === GAME_TYPES.LUDO) return buildLudoResult({ stats, winnerName, winnerTeam, myId });
   if (gameType === GAME_TYPES.JUNGLE) return buildJungleResult({ winnerId, winnerName, reason, stats, myId });
   if (gameType === GAME_TYPES.WALL_CHESS) return buildWallResult({ stats, winnerName, winnerTeam, myId });
@@ -1016,6 +1049,7 @@ function resetPerMatchSlices(state) {
     archers: initialArchersState(),
     tunnel: initialTunnelState(),
     alley: freshAlley(state.alley),
+    moving: { ...initialMovingState(), syncToken: state.moving.syncToken + 1 },
     pool: initialPoolState(),
     uno: freshPackets(state.uno),
     ludo: freshPackets(state.ludo),
@@ -1315,6 +1349,7 @@ export function gameReducer(state, action) {
         };
       }
       if (p.gameType === GAME_TYPES.ICE_CREAM) return { ...base, screen: GAME_TYPES.ICE_CREAM };
+      if (p.gameType === GAME_TYPES.MOVING_HOUSE) return { ...base, screen: GAME_TYPES.MOVING_HOUSE };
       if (p.gameType === GAME_TYPES.POOL) {
         return { ...base, screen: GAME_TYPES.POOL, pool: { packet: null, syncToken: state.pool.syncToken + 1 } };
       }
@@ -1462,6 +1497,8 @@ export function gameReducer(state, action) {
           next.soccer = soccerFromPayload(state.soccer, gs);
         } else if (gs && snap.selectedGame === GAME_TYPES.ICE_CREAM) {
           next.ice = iceFromPayload(state.ice, gs);
+        } else if (gs && snap.selectedGame === GAME_TYPES.MOVING_HOUSE) {
+          next.moving = movingFromPayload(state.moving, gs);
         } else if (gs && snap.selectedGame === GAME_TYPES.PUPPET_ARCHERS) {
           next.archers = archersFromPayload(state.archers, gs);
         } else if (gs && snap.selectedGame === GAME_TYPES.LANTERN_RUN) {
@@ -1982,6 +2019,27 @@ export function gameReducer(state, action) {
           hearts: action.payload.stats?.won === false ? 0 : state.ice.hearts,
         },
       };
+
+    // ── Moving House (30Hz state goes straight to the 3D scene) ──
+    case 'MOVING_STAGE':
+      return { ...state, moving: movingFromPayload(state.moving, action.payload || {}) };
+
+    case 'MOVING_STAGE_END': {
+      const { scores, tries, allStars, ...stageEnd } = action.payload || {};
+      return { ...state, moving: { ...state.moving, phase: 'stage_end', scores: scores || state.moving.scores, tries: tries ?? state.moving.tries, stars: allStars || state.moving.stars, stageEnd } };
+    }
+
+    case 'MOVING_QUIT':
+      return { ...state, moving: { ...state.moving, quit: action.payload?.quit || {} } };
+
+    case 'MOVING_OVER_MARK': {
+      const { players, scores, stats } = action.payload;
+      return {
+        ...state,
+        players: players || state.players,
+        moving: { ...state.moving, phase: 'game_over', scores: scores || state.moving.scores, stars: stats?.stars || state.moving.stars, tries: stats?.won === false ? 0 : state.moving.tries, won: stats?.won === true },
+      };
+    }
 
     // ── Pool (every message carries the whole table) ───────────
     case 'POOL_MATCH':

@@ -409,6 +409,16 @@ export function useGameSocket() {
       showResult(GAME_TYPES.TRAP_ALLEY, payload);
     });
 
+    // ── MOVING HOUSE ──────────────────────────────────────────
+    socket.on(EVENTS.MOVING_STAGE_STARTED, (payload) => dispatch({ type: 'MOVING_STAGE', payload }));
+    socket.on(EVENTS.MOVING_STAGE_END, (payload) => dispatch({ type: 'MOVING_STAGE_END', payload }));
+    socket.on(EVENTS.MOVING_QUIT, (payload) => dispatch({ type: 'MOVING_QUIT', payload }));
+    socket.on(EVENTS.MOVING_GAME_OVER, (payload) => {
+      dispatch({ type: 'MOVING_OVER_MARK', payload });
+      playOutcome(payload.stats?.won === true && !payload.stats?.quit?.[myId], true);
+      showResult(GAME_TYPES.MOVING_HOUSE, payload);
+    });
+
     // ── PUPPET ARCHERS ────────────────────────────────────────
     socket.on(EVENTS.ARCHER_MATCH, (payload) => dispatch({ type: 'ARCHER_MATCH', payload }));
     socket.on(EVENTS.ARCHER_QUIT, (payload) => dispatch({ type: 'ARCHER_QUIT', payload }));
@@ -683,6 +693,8 @@ export function useGameSocket() {
   const sendTunnelInput = useCallback((input) => sendLive(EVENTS.TUNNEL_INPUT, input), [sendLive]);
   const sendAlleyInput = useCallback((input) => sendLive(EVENTS.ALLEY_INPUT, input), [sendLive]);
   const playAlley = useCallback((action) => sendLive(EVENTS.ALLEY_ACTION, action), [sendLive]);
+  const sendMovingInput = useCallback((mx, my, seq) => sendLive(EVENTS.MOVING_INPUT, { mx, my, seq }), [sendLive]);
+  const actMoving = useCallback((act) => sendLive(EVENTS.MOVING_ACT, act), [sendLive]);
   const pickShoes = useCallback((pick) => socket.emit(EVENTS.TUNNEL_PICK, pick), []);
   const sendPoolAim = useCallback((aim) => socket.emit(EVENTS.POOL_AIM, aim), []);
   const shootPool = useCallback((shot) => socket.emit(EVENTS.POOL_SHOOT, shot), []);
@@ -782,6 +794,8 @@ export function useGameSocket() {
       pickShoes,
       sendAlleyInput,
       playAlley,
+      sendMovingInput,
+      actMoving,
       sendPoolAim,
       shootPool,
       playUno,

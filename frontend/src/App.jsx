@@ -71,9 +71,13 @@ const loadAlley = () => import('./components/AlleyScreen');
 const AlleyScreen = lazy(loadAlley);
 const loadSoloAlley = () => import('./components/SoloAlleyScreen');
 const SoloAlleyScreen = lazy(loadSoloAlley);
+const loadMoving = () => import('./components/MovingScreen');
+const MovingScreen = lazy(loadMoving);
+const loadSoloMoving = () => import('./components/SoloMovingScreen');
+const SoloMovingScreen = lazy(loadSoloMoving);
 
 const soloLoader = createSoloLoader(
-  { kem: loadSoloIce, archers: loadSoloArcher, lantern: loadSoloTunnel, walls: loadSoloWalls, jungle: loadSoloJungle, alley: loadSoloAlley }, // 2048 is part of the page
+  { kem: loadSoloIce, archers: loadSoloArcher, lantern: loadSoloTunnel, walls: loadSoloWalls, jungle: loadSoloJungle, alley: loadSoloAlley, moving: loadSoloMoving }, // 2048 is part of the page
   {
     isOffline: () => navigator.onLine === false,
     isReachable: () => fetch('/', { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout?.(5000) }).then((r) => r.ok, () => false),
@@ -117,6 +121,7 @@ export default function App() {
     archers,
     tunnel,
     alley,
+    moving,
     pool,
     uno,
     ludo,
@@ -267,6 +272,7 @@ export default function App() {
     if (rulesGameType === GAME_TYPES.PUPPET_ARCHERS) loadArchers().catch(() => {});
     if (rulesGameType === GAME_TYPES.LANTERN_RUN) loadTunnel().catch(() => {});
     if (rulesGameType === GAME_TYPES.TRAP_ALLEY) loadAlley().catch(() => {});
+    if (rulesGameType === GAME_TYPES.MOVING_HOUSE) loadMoving().catch(() => {});
     if (rulesGameType === GAME_TYPES.POOL) loadPool().catch(() => {});
     if (rulesGameType === GAME_TYPES.UNO) loadUno().catch(() => {});
     if (rulesGameType === GAME_TYPES.LUDO) loadLudo().catch(() => {});
@@ -371,6 +377,12 @@ export default function App() {
       {solo.game === 'walls' && (
         <Suspense fallback={<div className={styles.loading3d}>Đang lát sân gạch...</div>}>
           <SoloWallScreen myName={myName} myAvatar={myAvatar} onExit={solo.exit} />
+        </Suspense>
+      )}
+
+      {solo.game === 'moving' && (
+        <Suspense fallback={<div className={styles.loading3d}>Xe ba gác đang tới...</div>}>
+          <SoloMovingScreen myName={myName} myAvatar={myAvatar} onExit={solo.exit} />
         </Suspense>
       )}
 
@@ -691,6 +703,25 @@ export default function App() {
             chatMsgs={chatMsgs}
             onInput={actions.sendAlleyInput}
             onAction={actions.playAlley}
+            onChat={actions.sendChat}
+            onForfeit={actions.forfeitGame}
+            onLeave={actions.leaveRoom}
+          />
+        </Suspense>
+      )}
+
+      {screen === 'moving_house' && (
+        <Suspense fallback={<div className={styles.loading3d}>Xe ba gác đang tới...</div>}>
+          <MovingScreen
+            roomId={roomId}
+            moving={moving}
+            playersList={playersList}
+            mePlayer={mePlayer}
+            oppPlayer={oppPlayer}
+            socketId={socketId}
+            chatMsgs={chatMsgs}
+            onSendInput={actions.sendMovingInput}
+            onAct={actions.actMoving}
             onChat={actions.sendChat}
             onForfeit={actions.forfeitGame}
             onLeave={actions.leaveRoom}

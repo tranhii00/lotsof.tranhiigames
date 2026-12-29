@@ -732,6 +732,55 @@ class SoundEngine {
     }
   }
 
+  // ── Chuyển Nhà Náo Loạn ──
+  playTake(heavy = false) {
+    this._sweep('triangle', heavy ? 130 : 260, heavy ? 210 : 470, 0.16, 0.1);
+    if (heavy) this._noise(500, 180, 0.12, 0.12);
+  }
+
+  playPutDown(heavy = false) {
+    this._sweep('sine', heavy ? 130 : 210, heavy ? 48 : 90, heavy ? 0.34 : 0.2, heavy ? 0.16 : 0.1);
+    this._noise(heavy ? 700 : 1200, 200, 0.08, 0.08);
+  }
+
+  playSmash() {
+    this._noise(9000, 1600, 0.32, 0.32);
+    [2100, 2900, 1700, 3400].forEach((f, i) => this._sweep('triangle', f, f * 0.72, 0.07, 0.16, i * 0.045));
+  }
+
+  /** left: how many things are still to come. */
+  playLoaded(left = 1) {
+    this._noise(600, 160, 0.16, 0.1);
+    const notes = left === 0 ? [523, 659, 784, 1047] : [587, 880];
+    notes.forEach((f, i) => this._sweep('triangle', f, f, 0.15, 0.16, 0.05 + i * 0.075));
+  }
+
+  playDoor(shut = true) {
+    this._noise(shut ? 1500 : 2600, 220, shut ? 0.3 : 0.1, shut ? 0.16 : 0.2);
+    this._sweep('sine', shut ? 120 : 240, shut ? 45 : 330, shut ? 0.32 : 0.06, 0.16);
+  }
+
+  playCritter(look) {
+    if (look === 'bike') {
+      for (const d of [0, 0.2]) {
+        this._sweep('square', 392, 392, 0.07, 0.14, d);
+        this._sweep('square', 494, 494, 0.05, 0.14, d);
+      }
+    } else if (look === 'dog') {
+      for (const d of [0, 0.19]) {
+        this._sweep('sawtooth', 430, 170, 0.14, 0.1, d);
+        this._noise(1500, 400, 0.08, 0.08, d);
+      }
+    } else if (look === 'rooster') {
+      [[620, 760, 0.1], [820, 900, 0.1], [900, 1180, 0.16], [1180, 700, 0.36]].forEach(([a, b, dur], i) => this._sweep('sawtooth', a, b, 0.07, dur, [0, 0.12, 0.25, 0.42][i]));
+    } else if (look === 'cat') {
+      this._sweep('sawtooth', 560, 980, 0.07, 0.16);
+      this._sweep('sawtooth', 980, 420, 0.07, 0.3, 0.15);
+    } else {
+      this._noise(3200, 700, 0.16, 0.6); // Water
+    }
+  }
+
   playOthelloPass() {
     if (!this._canPlay()) return;
     try {

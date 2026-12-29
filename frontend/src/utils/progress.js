@@ -38,6 +38,7 @@ const STORES = {
   lantern: { read: () => read('dtm_lantern'), write: (p) => put('dtm_lantern', p) },
   jungle: { read: () => read('cothu_thanh_tich'), write: (p) => put('cothu_thanh_tich', p) },
   walls: { read: () => read('chan_tuong'), write: (p) => put('chan_tuong', p) },
+  moving: { read: () => read('chuyen_nha'), write: (p) => put('chuyen_nha', p) },
 };
 
 /** Keeps whatever else the game stores under the same key. */
@@ -67,7 +68,7 @@ export function writeProgress(progress) {
 export const progressMark = () => progressText(readProgress());
 
 // Everything that belongs to a person rather than to the device, running games included
-const PERSONAL = ['dtm_2048', 'dtm_2048_best', 'kem_bang_level', 'dtm_archer', 'dtm_lantern', 'cothu_thanh_tich', 'cothu_van_do', 'chan_tuong', 'chan_tuong_van', 'dtm_profile'];
+const PERSONAL = ['dtm_2048', 'dtm_2048_best', 'kem_bang_level', 'dtm_archer', 'dtm_lantern', 'cothu_thanh_tich', 'cothu_van_do', 'chan_tuong', 'chan_tuong_van', 'chuyen_nha', 'dtm_profile'];
 const shelf = (owner) => `dtm_kept_${owner}`;
 
 /** Clears the games for the next person. keepFor: put everything aside for this account until it signs in here again. */

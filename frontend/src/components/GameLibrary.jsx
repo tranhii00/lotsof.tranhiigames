@@ -2,10 +2,12 @@ import { useMemo } from 'react';
 import { GAME_META, GAME_TYPES, SOLO_GAMES } from '../constants';
 import { ITEM_IDS, LEVELS as ALLEYS } from '../../shared/alleyRules.js';
 import { LEVELS } from '../../shared/iceLevels.js';
+import { HOUSES } from '../../shared/movingHouses.js';
 import { POOL_MODE_INFO } from '../../shared/poolRules.js';
 import { useAccount } from '../utils/account';
 import { FOES as ANIMALS, LESSONS, loadScore } from '../utils/jungleSolo';
 import { loadArcher } from '../utils/archerStore';
+import { loadMoving } from '../utils/movingStore';
 import { loadBest } from '../utils/store2048';
 import { TRACKS, loadLantern } from '../utils/tunnelStore';
 import { FOES, loadWalls } from '../utils/wallStore';
@@ -43,6 +45,8 @@ export function summarizeSettings(gameType, s) {
       return `${s.mode === 'last' ? `${s.targetScore} vòng • Ai trụ lâu nhất` : `${s.targetScore} đường đua`}${s.teamMode === 'teams' ? ` • ${s.teamCount} đội` : s.items && s.mode !== 'last' ? ' • 5 loại đồ' : ''}`;
     case GAME_TYPES.TRAP_ALLEY:
       return `Đích ${s.targetScore} xu • ${ITEM_IDS.length - 1} món đồ`;
+    case GAME_TYPES.MOVING_HOUSE:
+      return `${Math.min(s.houses, HOUSES.length - s.start)} căn nhà • Từ căn ${s.start + 1}`;
     case GAME_TYPES.PUPPET_ARCHERS:
       return s.teamMode === 'coop' ? 'Cả nhóm vượt đợt' : `Đích ${s.targetScore} round${s.teamMode === '2v2' ? ' • Đội 2v2' : ''}`;
     case GAME_TYPES.POOL:
@@ -69,7 +73,9 @@ function soloInfo() {
   const best = loadBest();
   const walls = sum(loadWalls().stars);
   const jungle = sum(loadScore().stars);
+  const moving = sum(loadMoving().stars);
   return {
+    moving: { cover: GAME_TYPES.MOVING_HOUSE, accent: 'amber', text: 'Khiêng đồ, ném đồ lên xe ba gác trước khi hết giờ.', chip: moving ? `${moving}/${HOUSES.length * 3} sao` : `${HOUSES.length} căn nhà` },
     alley: { cover: GAME_TYPES.TRAP_ALLEY, accent: 'amber', text: 'Đặt bẫy vào hẻm rồi đua với máy, hoặc 2 người chung bàn phím.', chip: `${ALLEYS.length} màn, ${ITEM_IDS.length - 1} món đồ` },
     walls: { cover: GAME_TYPES.WALL_CHESS, accent: 'emerald', text: 'Đấu trí với 8 con thú, cắm rào bẻ đường, giải thế mê cung.', chip: walls ? `${walls}/${FOES.length * 3} sao` : `${FOES.length} đối thủ, từ dễ tới rất khó` },
     jungle: { cover: GAME_TYPES.JUNGLE, accent: 'emerald', text: 'Voi, Sư Tử, Hổ... và Chuột ăn được Voi. Vượt sông, vào hang là thắng.', chip: jungle ? `${jungle}/${ANIMALS.length * 3} sao` : `${ANIMALS.length} đối thủ và ${LESSONS.length} bài học` },

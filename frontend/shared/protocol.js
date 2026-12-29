@@ -247,10 +247,12 @@ export const GAME_TYPES = {
   JUNGLE: 'jungle',
   WALL_CHESS: 'wall_chess',
   TRAP_ALLEY: 'trap_alley',
+  MOVING_HOUSE: 'moving_house',
 };
 
 /** Games for one person. They run on the device itself, so they also work without a network. gameType: the same game with friends. */
 export const SOLO_GAMES = [
+  { id: 'moving', hash: '#chuyennha', title: 'Chuyển Nhà Náo Loạn', gameType: GAME_TYPES.MOVING_HOUSE },
   { id: 'alley', hash: '#hem', title: 'Hẻm Lắm Bẫy', gameType: GAME_TYPES.TRAP_ALLEY },
   { id: 'walls', hash: '#chantuong', title: 'Cờ Chặn Tường', gameType: GAME_TYPES.WALL_CHESS },
   { id: 'jungle', hash: '#cothu', title: 'Cờ Thú', gameType: GAME_TYPES.JUNGLE },
@@ -359,6 +361,11 @@ export const DEFAULT_SETTINGS = {
     targetScore: 20, // Coins to win
     pace: 'normal', // A key of ALLEY_PACE
   },
+  [GAME_TYPES.MOVING_HOUSE]: {
+    start: 0, // An index of HOUSES in movingHouses.js
+    houses: 3, // How many houses in a row: 1, 3 or 6, as far as there are any
+    pace: 'normal', // A key of PACES in movingWorld.js
+  },
   [GAME_TYPES.POOL]: {
     mode: 'eight', // 'eight' | 'cards' | 'nine' | 'carom'
     racks: 1, // Racks to win (all modes except carom)
@@ -420,7 +427,7 @@ export const GAME_CATEGORIES = [
     title: 'Hành Động & Thể Thao',
     subtitle: '2–10 người chơi',
     accent: 'violet',
-    games: [GAME_TYPES.TRAP_ALLEY, GAME_TYPES.LANTERN_RUN, GAME_TYPES.PUPPET_ARCHERS, GAME_TYPES.ICE_CREAM, GAME_TYPES.POOL, GAME_TYPES.HEAD_SOCCER, GAME_TYPES.BOMB_ARENA, GAME_TYPES.SUMO_ARENA, GAME_TYPES.RICOCHET_TANKS],
+    games: [GAME_TYPES.MOVING_HOUSE, GAME_TYPES.TRAP_ALLEY, GAME_TYPES.LANTERN_RUN, GAME_TYPES.PUPPET_ARCHERS, GAME_TYPES.ICE_CREAM, GAME_TYPES.POOL, GAME_TYPES.HEAD_SOCCER, GAME_TYPES.BOMB_ARENA, GAME_TYPES.SUMO_ARENA, GAME_TYPES.RICOCHET_TANKS],
   },
   {
     id: 'english',
@@ -623,6 +630,20 @@ GAME_META[GAME_TYPES.TRAP_ALLEY] = {
   ],
 };
 
+GAME_META[GAME_TYPES.MOVING_HOUSE] = {
+  id: GAME_TYPES.MOVING_HOUSE,
+  title: 'Chuyển Nhà Náo Loạn',
+  badge: '2–4 NGƯỜI • CÙNG PHE',
+  tagline: 'Khiêng tủ lạnh, ném nồi cơm, né mèo với xe đá. Cả nhóm dọn hết đồ lên xe ba gác trước khi hết giờ!',
+  accent: 'amber',
+  minPlayers: 2,
+  maxPlayers: 4,
+  getRules: (s = DEFAULT_SETTINGS.moving_house) => [
+    'Tới gần đồ rồi bấm Bê, đem chạm vào xe là xong. Đồ nhẹ ném được cho nhau, qua cửa sổ hay thẳng lên xe. Đồ nặng cần hai người khiêng, đi cùng hướng mới nhanh.',
+    `Đồ dễ vỡ mà rơi là mất 6 giây. Hết giờ thì dọn lại căn đó, cả nhóm có 3 lượt. ${s.houses > 1 ? 'Nhà sau khó hơn nhà trước.' : 'Dọn nhanh, không vỡ gì là được 3 sao.'}`,
+  ],
+};
+
 GAME_META[GAME_TYPES.PUPPET_ARCHERS] = {
   id: GAME_TYPES.PUPPET_ARCHERS,
   title: 'Rối Gỗ Bắn Cung',
@@ -769,6 +790,8 @@ export function resultDelayMs(gameType, reason) {
     case GAME_TYPES.BOMB_ARENA:
     case GAME_TYPES.ICE_CREAM:
       return 1_500;
+    case GAME_TYPES.MOVING_HOUSE:
+      return reason === 'win' ? 2_600 : 1_200; // Time to see the truck drive off
     case GAME_TYPES.HEAD_SOCCER:
     case GAME_TYPES.PUPPET_ARCHERS:
       return 1_600;
@@ -847,6 +870,8 @@ export const EVENTS = {
   TUNNEL_INPUT: 'tunnel_input',
   ALLEY_INPUT: 'alley_input',
   ALLEY_ACTION: 'alley_action', // Pick a thing, place it, or place nothing
+  MOVING_INPUT: 'moving_input',
+  MOVING_ACT: 'moving_act', // Take, drop or throw a thing
   ARCHER_INPUT: 'archer_input',
   ARCHER_SHOOT: 'archer_shoot',
   ARCHER_BLESS: 'archer_bless',
@@ -957,6 +982,13 @@ export const EVENTS = {
   ALLEY_VIEW: 'alley_view', // The whole match, after any change but the running itself
   ALLEY_STATE: 'alley_state',
   ALLEY_GAME_OVER: 'alley_game_over',
+
+  // Moving House Server -> Client
+  MOVING_STAGE_STARTED: 'moving_stage_started',
+  MOVING_STATE: 'moving_state',
+  MOVING_STAGE_END: 'moving_stage_end',
+  MOVING_QUIT: 'moving_quit',
+  MOVING_GAME_OVER: 'moving_game_over',
 
   // Puppet Archers Server -> Client
   ARCHER_MATCH: 'archer_match',
