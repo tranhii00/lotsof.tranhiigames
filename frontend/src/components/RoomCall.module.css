@@ -103,6 +103,23 @@
     max-width: calc(100% - 44px); /* The face stays on their row */
     -webkit-line-clamp: 4;
   }
+
+  /* Kem Băng while playing: the rink grows with the height of the window. Under its score bar, beside the rink */
+  :global(body:has([data-solo-rink])) .beside {
+    top: 142px;
+    max-width: max(220px, min(420px, calc(50vw - 56.5vh + 85px)));
+  }
+}
+
+/* Little room beside the column: without the face a short name and the buttons still fit on one row */
+@media (min-width: 1200px) and (max-width: 1439px) {
+  .beside .face {
+    display: none;
+  }
+
+  .beside .text {
+    max-width: 100%;
+  }
 }
 
 /* The same on phones held upright */

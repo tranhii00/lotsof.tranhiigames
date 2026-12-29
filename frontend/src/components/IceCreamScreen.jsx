@@ -599,6 +599,7 @@ export default function IceCreamScreen({
         className={`${styles.wrap} ${touchUi ? styles.wrapTouch : ''}`}
         style={{ '--ratio': WORLD_W / WORLD_H }}
         data-mode={mode}
+        data-solo-rink={solo || undefined} // The note about my room keeps off the rink, see RoomCall.module.css
       >
         <div className={styles.hud}>
           <div className={styles.hudInfo}>

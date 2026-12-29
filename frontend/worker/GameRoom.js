@@ -1013,6 +1013,7 @@ export class GameRoom extends DurableObject {
     if (room.voiceOk) delete room.voiceOk[id];
     if (room.accounts) delete room.accounts[id];
     if (room.wantedAvatars) delete room.wantedAvatars[id];
+    if (room.heldNotes) delete room.heldNotes[id];
     await this.clearNamedTimer(`reconnect:${id}`);
 
     this.passHostOn(room);
@@ -1374,6 +1375,11 @@ export class GameRoom extends DurableObject {
       }
 
       const wasWaiting = room.status === 'waiting';
+      // A new tab is a stranger until LINK_ACCOUNT proves the account. While a signed-in seat of the same name waits
+      // for its connection, what would be said about a newcomer is held back, see takeOldSeats()
+      const maybeBack =
+        ['waiting', 'lobby', 'rules_ready'].includes(room.status) &&
+        Object.keys(room.disconnectedPlayers || {}).some((o) => room.accounts?.[o] && room.players[o]?.name === v.playerName);
       const avatar = pickFreeAvatar(v.avatar, inside);
       const sessionToken = crypto.randomUUID();
       room.tokens = { ...(room.tokens || {}), [clientId]: sessionToken };
@@ -1423,21 +1429,19 @@ export class GameRoom extends DurableObject {
           timeoutMs: Math.max(0, deadline - Date.now()),
         });
       }
-      this.broadcast(
-        EVENTS.SYSTEM_MSG,
-        this.sysMsg(
-          canPlay
-            ? `${v.playerName} đã tham gia phòng (${Object.keys(room.players).length}/${this.seatLimit(room)}).`
-            : `${v.playerName} vào xem.`
-        )
-      );
-      if (avatar.id !== v.avatar.id) {
-        this.sendTo(
-          clientId,
-          EVENTS.SYSTEM_MSG,
-          this.sysMsg(`${v.avatar.name} đã có người chọn, bạn chơi bằng ${avatar.name} nha.`)
-        );
+      const notes = {
+        joined: canPlay
+          ? `${v.playerName} đã tham gia phòng (${Object.keys(room.players).length}/${this.seatLimit(room)}).`
+          : `${v.playerName} vào xem.`,
+        taken: avatar.id !== v.avatar.id ? `${v.avatar.name} đã có người chọn, bạn chơi bằng ${avatar.name} nha.` : null,
+      };
+      if (maybeBack) {
+        room.heldNotes = { ...room.heldNotes, [clientId]: notes };
+        this.saveRoom(room);
+        return;
       }
+      this.broadcast(EVENTS.SYSTEM_MSG, this.sysMsg(notes.joined));
+      if (notes.taken) this.sendTo(clientId, EVENTS.SYSTEM_MSG, this.sysMsg(notes.taken));
       return;
     }
 
@@ -1537,7 +1541,18 @@ export class GameRoom extends DurableObject {
         delete now.accounts[clientId];
         delete person.acc;
       }
-      if (!(account && (await this.takeOldSeats(now, clientId)))) this.publishMembers(now);
+      const held = now.heldNotes?.[clientId];
+      if (held) delete now.heldNotes[clientId];
+      const back = Boolean(account && (await this.takeOldSeats(now, clientId)));
+      if (!back) this.publishMembers(now);
+      if (!held) return;
+      this.saveRoom(now);
+      if (!back) this.broadcast(EVENTS.SYSTEM_MSG, this.sysMsg(held.joined));
+      // Back in their own seat they may have their own character again; if not, they are still told why
+      const me = now.players[clientId] || now.spectators[clientId];
+      if (held.taken && (!back || me.avatar.id !== now.wantedAvatars?.[clientId])) {
+        this.sendTo(clientId, EVENTS.SYSTEM_MSG, this.sysMsg(held.taken));
+      }
       return;
     }
 

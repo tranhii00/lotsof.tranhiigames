@@ -110,7 +110,7 @@ export default function FriendCalls({ quiet, inMatch, solo, onExitSolo, name, av
   return (
     <>
       {call && (
-        <aside className={`${styles.call} ${place}`} role="status" data-ui>
+        <aside className={`${styles.call} ${place}`} role="status" data-ui data-beside={(playingSolo && noteBeside(solo)) || undefined}>
           <Critter kind={sanitizeAvatar({ id: face?.avatar }).id} color="#6b46c9" size={34} head className={styles.face} />
           <p className={styles.text}>
             <strong>{words.who}</strong> {words.text}

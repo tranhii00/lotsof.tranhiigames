@@ -990,6 +990,9 @@ function membersFrom(state, p, myId) {
   };
 }
 
+/** The "lost connection" bars of those who still have a seat. */
+const stillSeated = (away, players) => Object.fromEntries(Object.entries(away).filter(([id]) => players[id]));
+
 /** Server clocks and mine differ, so only the remaining time travels. */
 const choiceFrom = (c) => (c ? { votes: c.votes || {}, endsAt: Date.now() + c.msLeft, totalMs: c.totalMs } : null);
 
@@ -1109,15 +1112,20 @@ export function gameReducer(state, action) {
         countdownInfo: null,
         pendingAction: null,
         joinError: '',
-        reconnectingPlayers: Object.fromEntries(
-          Object.entries(state.reconnectingPlayers).filter(([id]) => members.players[id])
-        ),
+        reconnectingPlayers: stillSeated(state.reconnectingPlayers, members.players),
         chatMsgs: action.type === 'ROOM_READY' ? [] : state.chatMsgs,
       };
     }
 
-    case 'ROOM_MEMBERS':
-      return { ...state, ...membersFrom(state, action.payload, action.myId) };
+    case 'ROOM_MEMBERS': {
+      const members = membersFrom(state, action.payload, action.myId);
+      return {
+        ...state,
+        ...members,
+        // Nobody waits for a seat that is gone, e.g. the old tab of somebody who came back in a new one
+        reconnectingPlayers: stillSeated(state.reconnectingPlayers, members.players),
+      };
+    }
 
     case 'CHOICE_UPDATE':
       return { ...state, choice: choiceFrom(action.payload) };

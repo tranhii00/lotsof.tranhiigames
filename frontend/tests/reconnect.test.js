@@ -49,6 +49,15 @@ describe('Host waiting alone', () => {
   });
 });
 
+describe('The "lost connection" bar', () => {
+  it('goes away with the seat it waits for, and stays for a seat that is still there', () => {
+    const away = (state, clientId) => gameReducer(state, { type: 'OPPONENT_RECONNECTING', payload: { clientId, playerName: clientId } });
+    const members = { type: 'ROOM_MEMBERS', myId: 'a', payload: { hostId: 'a', players: { a: { id: 'a' }, b: { id: 'b' } } } };
+    const after = gameReducer(away(away(createInitialState(), 'old'), 'b'), members);
+    expect(Object.keys(after.reconnectingPlayers)).toEqual(['b']);
+  });
+});
+
 describe('Characters in one room', () => {
   const looks = (room) => Object.values(room.loadRoom().players).map((p) => p.avatar.id);
   const [fox, cat] = AVATARS;

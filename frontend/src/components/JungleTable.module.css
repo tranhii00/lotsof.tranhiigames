@@ -255,6 +255,13 @@ img.face {
   border: 2px solid rgba(201, 141, 78, 0.55);
 }
 
+/* A note about my room stands in the top corner of a wide screen (RoomCall): the list moves down, out of its way */
+@media (min-width: 1200px) {
+  :global(body:has(aside[data-beside])) .ladder {
+    align-self: end;
+  }
+}
+
 .ladder strong {
   display: block;
   margin-bottom: 6px;

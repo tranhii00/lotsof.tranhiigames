@@ -292,6 +292,10 @@ describe('Matches in a room', () => {
     expect(room.players.b.role).toBe('guest');
     expect(room.disconnectedPlayers).toEqual({});
     expect(Object.keys(lobby.b.ws.last(EVENTS.ROOM_MEMBERS).players).sort()).toEqual(['a2', 'b']);
+    const said = (socket) => socket.log.filter((m) => m.event === EVENTS.SYSTEM_MSG).map((m) => m.payload.message).join('\n');
+    expect(said(lobby.b.ws)).toContain('Huy đã vào lại phòng.');
+    expect(said(lobby.b.ws)).not.toMatch(/Huy đã tham gia|Huy vào xem/);
+    expect(said(ws)).not.toContain('đã có người chọn');
     await lobby.advance(60_000); // The clock of the old seat is gone too
     room = lobby.room.loadRoom();
     expect(Object.keys(room.players).sort()).toEqual(['a2', 'b']);

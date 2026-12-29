@@ -53,7 +53,7 @@ export default function RoomCall({ solo, screen, rulesGameType, chatMsgs, onJoin
       : 'đã vào phòng';
 
   return (
-    <aside ref={box} className={`${styles.call} ${styles.solo} ${noteBeside(solo) ? styles.beside : ''}`} role="status" data-ui>
+    <aside ref={box} className={`${styles.call} ${styles.solo} ${noteBeside(solo) ? styles.beside : ''}`} role="status" data-ui data-beside={noteBeside(solo) || undefined}>
       <Critter kind={face.avatar?.id} color="#fb7185" size={34} head className={styles.face} />
       <p className={styles.text}>
         <strong>{said ? said.sender : names}</strong> {news}
