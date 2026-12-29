@@ -4,7 +4,7 @@ export const FRIENDS_ROOM = 'friends'; // Stands in a ticket where otherwise the
 export const MAX_FRIENDS = 100;
 export const MAX_ASKS = 50; // Requests of mine nobody has answered yet
 export const MAX_PLANS = 10; // Dates one person has open
-export const MAX_GUESTS = 7; // People asked to one date: a room holds four players and four spectators
+export const MAX_GUESTS = 11; // People asked to one date: a room holds four players and four spectators
 
 export const INVITE_GAP_MS = 15_000; // The same friend is not called more often than this
 export const INVITE_LIFE_MS = 10 * 60_000; // Later than this an invite is old news

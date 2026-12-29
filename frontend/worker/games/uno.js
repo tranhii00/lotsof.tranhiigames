@@ -1,5 +1,5 @@
 import { EVENTS, GAME_TYPES, TEAM_LABELS } from '../../shared/protocol.js';
-import { alternateTeams, balanceTeams, usesTeams } from '../../shared/teams.js';
+import { alternateTeams, balanceTeams, teamCountOf } from '../../shared/teams.js';
 import {
   CATCH_GRACE_MS,
   act,
@@ -15,6 +15,34 @@ import { sanitizeSettings, validateUnoAction } from '../validators.js';
 
 const LATE_MS = 700; // A card played in the last moment may still be on its way
 const HAND_PAUSE_MS = 7_000; // Time to read the points of a hand
+const AUTO_MS = 2_500; // The turn of somebody who sleeps
+const JUMP_WAIT_MS = 500; // At a full table whoever gets the penalty may answer before others jump in
+const TUNE_FROM = 6;
+
+/**
+ * From six people on the host starts from settings that keep the table moving, and gets the old ones back when people
+ * leave. Once somebody chose the time or the jumping in by hand (see noteByHand) nothing changes by itself any more.
+ * Returns true when something changed.
+ */
+export function tuneUno(room) {
+  if (room.selectedGame !== GAME_TYPES.UNO) return false;
+  const s = room.settings?.[GAME_TYPES.UNO];
+  const crowd = Object.keys(room.players).length >= TUNE_FROM;
+  if (!s || s.tuned === 'hand' || crowd === Boolean(s.tuned)) return false;
+  const next = crowd
+    ? { ...s, turnMs: s.turnMs === 20_000 ? 12_000 : s.turnMs, jumpIn: true, tuned: true }
+    : { ...s, turnMs: s.turnMs === 12_000 ? 20_000 : s.turnMs, jumpIn: false, tuned: false };
+  room.settings = { ...room.settings, [GAME_TYPES.UNO]: next };
+  return true;
+}
+
+/** New settings from the page: marks them when one of the tuned values was changed by a person. */
+export function noteByHand(before, next) {
+  if (before && (before.tuned === 'hand' || before.turnMs !== next.turnMs || before.jumpIn !== next.jumpIn)) next.tuned = 'hand';
+}
+
+const isAuto = (match) => match.phase !== 'hand_over' && Boolean(match.auto?.[match.turn]);
+const turnTime = (match) => (isAuto(match) ? AUTO_MS : match.settings.turnMs);
 
 function seatOrder(room) {
   return Object.values(room.players)
@@ -27,7 +55,7 @@ function packetFor(gs, playerId, events = []) {
     view: viewUno(gs.match, playerId),
     events: viewEvents(events, playerId),
     msLeft: Math.max(0, gs.deadline - Date.now()),
-    turnMs: gs.match.settings.turnMs,
+    turnMs: turnTime(gs.match),
   };
 }
 
@@ -47,7 +75,8 @@ export async function initUno(ctx, room) {
   const played = room.gameCounts?.[GAME_TYPES.UNO] || 0;
   room.gameCounts = { ...(room.gameCounts || {}), [GAME_TYPES.UNO]: played + 1 };
   const ids = seatOrder(room);
-  const teams = usesTeams(GAME_TYPES.UNO, settings, ids.length) ? balanceTeams(ids, room.teams) : null;
+  const teamCount = teamCountOf(GAME_TYPES.UNO, settings, ids.length);
+  const teams = teamCount ? balanceTeams(ids, room.teams, teamCount) : null;
   const match = createUnoMatch(alternateTeams(ids, teams), settings, { teams, starter: played });
   room.gameState = {
     match,
@@ -67,7 +96,7 @@ export async function initUno(ctx, room) {
     EVENTS.SYSTEM_MSG,
     ctx.sysMsg(`Bắt đầu UNO${settings.mode === 'nomercy' ? ' No Mercy' : ''}! ${room.players[match.turn].name} đi trước.`)
   );
-  await afterChange(ctx, room, [{ t: 'deal' }], true);
+  await afterChange(ctx, room, [{ t: 'deal', few: match.big }], true);
 }
 
 /** Saves, tells everybody, and winds the right clock. */
@@ -79,8 +108,8 @@ async function afterChange(ctx, room, events, newTurn) {
     return;
   }
   if (newTurn) {
-    const pause = match.phase === 'hand_over' ? HAND_PAUSE_MS : match.settings.turnMs;
-    const ms = unoShowMs(events) + pause;
+    const pause = match.phase === 'hand_over' ? HAND_PAUSE_MS : turnTime(match);
+    const ms = unoShowMs(events, match.order.length) + pause;
     gs.deadline = Date.now() + ms;
     gs.clock += 1;
     await ctx.scheduleAlarm(ms + (match.phase === 'hand_over' ? 0 : LATE_MS), { type: 'uno_clock', clock: gs.clock });
@@ -100,7 +129,7 @@ async function finishUno(ctx, room, events) {
   gs.lastWinnerId = !match.teams && winners.length === 1 ? winners[0] : null;
   gs.lastWinnerTeam = match.teams && winners.length > 0 ? match.teams[winners[0]] : null;
   gs.lastWinnerName =
-    winners.map((id) => room.players[id].name).join(' & ') || (gs.lastWinnerTeam ? TEAM_LABELS[gs.lastWinnerTeam] : '');
+    (winners.length < 3 && winners.map((id) => room.players[id].name).join(' & ')) || (gs.lastWinnerTeam ? TEAM_LABELS[gs.lastWinnerTeam] : '');
   gs.lastReason = match.how === 'win' || match.how === 'mercy' ? 'win' : 'forfeit';
   gs.lastStats = {
     quit: match.quit,
@@ -108,6 +137,7 @@ async function finishUno(ctx, room, events) {
     how: match.how,
     by: match.result?.by ?? null,
     points: match.settings.target > 0,
+    limit: match.limit,
     winners,
   };
   gs.scores = match.scores;
@@ -145,6 +175,10 @@ export async function handleUnoEvent(ctx, room, clientId, event, payload) {
     refuse('Chờ một chút đã!');
     return true;
   }
+  if (action.t === 'play' && match.turn !== clientId && Date.now() < (gs.jumpFrom || 0)) {
+    refuse('Chờ một chút đã!');
+    return true;
+  }
   const before = `${match.turn}/${match.phase}`;
   const riskBefore = match.risk?.id;
   const { ok, error, events } = act(match, clientId, action);
@@ -153,7 +187,9 @@ export async function handleUnoEvent(ctx, room, clientId, event, payload) {
     return true;
   }
   if (match.risk && (match.risk.id !== riskBefore || action.t === 'play')) gs.riskAt = Date.now();
-  const aside = action.t === 'uno' || action.t === 'catch';
+  if (match.big && action.t === 'play' && match.pending > 0) gs.jumpFrom = Date.now() + JUMP_WAIT_MS;
+  // Waking up during my own turn gives me the whole time for it; at any other moment the clock belongs to somebody else
+  const aside = action.t === 'uno' || action.t === 'catch' || (action.t === 'back' && match.turn !== clientId);
   await afterChange(ctx, room, events, !aside || before !== `${match.turn}/${match.phase}`);
   return true;
 }
@@ -164,7 +200,7 @@ export async function handleUnoAlarm(ctx, room, meta) {
   const { match } = gs;
   if (match.phase === 'hand_over') {
     startHand(match);
-    await afterChange(ctx, room, [{ t: 'deal' }], true);
+    await afterChange(ctx, room, [{ t: 'deal', few: match.big }], true);
     return;
   }
   const { by, out, events } = applyTimeout(match);

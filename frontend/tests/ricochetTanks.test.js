@@ -266,7 +266,7 @@ describe('Ricochet Tanks combat, items, 2v2, and 3-4P elimination', () => {
 
 describe('2-4P Protocol & Validator guards', () => {
   it('locks existing 4 games to maxPlayers=2 and opens Ricochet Tanks to 2-4P', () => {
-    expect(MAX_PLAYERS).toBe(4);
+    expect(MAX_PLAYERS).toBe(10); // Seats in the lobby; every game has its own limit below
     expect(GAME_META[GAME_TYPES.CARO].maxPlayers).toBe(2);
     expect(GAME_META[GAME_TYPES.SENTENCE_SCRAMBLE].maxPlayers).toBe(2);
     expect(GAME_META[GAME_TYPES.WORD_CHAIN].maxPlayers).toBe(2);

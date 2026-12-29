@@ -154,6 +154,26 @@
   max-width: 560px;
 }
 
+.crowd {
+  gap: 6px;
+}
+
+.crowd .playerTag {
+  gap: 6px;
+  padding: 3px 9px 3px 7px;
+}
+
+.crowd .pAvatar {
+  width: 22px;
+  height: 22px;
+  font-size: 0.8rem;
+}
+
+.crowd .pName {
+  max-width: 88px;
+  font-size: 0.8rem;
+}
+
 .playerTag {
   display: inline-flex;
   align-items: center;

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { EVENTS, PLAYER_COLORS, SUMO_CONFIG, sanitizeAvatar } from '../constants';
+import { EVENTS, PLAYER_COLORS, SUMO_CONFIG, TEAM_COLORS, TEAM_ICONS, TEAM_LABELS, sanitizeAvatar } from '../constants';
 import { isSupported } from '../../shared/sumoPhysics.js';
 import { socket } from '../socket';
 import { SumoScene } from '../three/sumoScene';
+import { tellApart } from '../utils/names';
 import { sfx } from '../utils/sfx';
 import { SumoPredictor } from '../utils/sumoPredictor';
 import { isUiFocused } from '../utils/uiFocus';
@@ -13,6 +14,8 @@ const ANALOG_SEND_MS = 50; // Joystick updates at most 20/s to stay light on the
 const BUMP_FX_GAP_MS = 220;
 const SERVER_BUMP_IGNORE_MS = 500;
 const JOY_DEADZONE = 0.14;
+const FALL_FEED = 3; // Lines at once
+const STREAK_TEXT = { 2: 'Hạ đôi!', 3: 'Hạ ba!' };
 
 const MOVE_KEYS = {
   KeyA: ['x', -1],
@@ -36,6 +39,29 @@ function detectTouch() {
 // Laptops with a touch screen can use either input, so let the player choose
 function detectHybrid() {
   return navigator.maxTouchPoints > 0 && Boolean(window.matchMedia?.('(any-pointer: fine)')?.matches);
+}
+
+/** The header of a big match: everybody would not fit, so it shows the best three and me. */
+function CrowdBar({ rows, socketId, left, open, onToggle }) {
+  const top = rows.filter((r, i) => i < 3 || r.p.id === socketId);
+  return (
+    <div className={styles.crowdBar}>
+      <span className={`${styles.left} tabular-nums`}>
+        Còn {left}/{rows.length}
+      </span>
+      {top.map(({ p, place, score, out }, i) => (
+        <span key={p.id} className={`${styles.mini} ${i === 0 ? styles.miniTop : ''} ${out ? styles.chipOut : ''} ${p.id === socketId ? styles.miniSelf : ''} tabular-nums`} title={p.name}>
+          <b>{place}</b>
+          <span aria-hidden="true">{sanitizeAvatar(p.avatar).emoji}</span>
+          <span className={styles.miniName}>{p.id === socketId ? 'Bạn' : p.name}</span>
+          <strong>{score}</strong>
+        </span>
+      ))}
+      <button type="button" className={styles.boardBtn} aria-expanded={open} onClick={onToggle}>
+        {open ? 'Đóng' : 'Bảng điểm'}
+      </button>
+    </div>
+  );
 }
 
 export default function SumoArenaScreen({
@@ -87,6 +113,7 @@ export default function SumoArenaScreen({
   const [aliveMap, setAliveMap] = useState({});
   const [feed, setFeed] = useState([]);
   const [startCue, setStartCue] = useState(null); // 'ready' | 'go' | null
+  const [showBoard, setShowBoard] = useState(false);
 
   const activePlayers = useMemo(
     () => (playersList.length > 0 ? playersList : Object.values(players || {})),
@@ -253,6 +280,7 @@ export default function SumoArenaScreen({
       ids.map((id) => ({
         id,
         avatarId: sanitizeAvatar(latest.current.players?.[id]?.avatar).id,
+        me: id === socketId && (ids.length > 4 || Boolean(sumo.teamMap)),
         ...initialPlayers[id],
       })),
       initialTiles,
@@ -279,8 +307,8 @@ export default function SumoArenaScreen({
 
   useEffect(() => {
     if (sumo.phase === 'fighting') return;
-    const survivor = Object.keys(aliveMap).find((id) => aliveMap[id]);
-    if (survivor) sceneRef.current?.celebrate(survivor);
+    const survivors = Object.keys(aliveMap).filter((id) => aliveMap[id]);
+    if (survivors.length > 0) sceneRef.current?.celebrate(survivors);
   }, [sumo.phase, aliveMap]);
 
   // ── Realtime messages (bypass React state entirely) ────────────
@@ -315,11 +343,12 @@ export default function SumoArenaScreen({
       } else if (evt.type === 'fall') {
         sfx.playSumoFall();
         const nameOf = (id) => latest.current.players?.[id]?.name || 'Người chơi';
+        const extra = evt.revenge ? ' Trả thù xong!' : evt.streak && latest.current.sumo.style !== 'classic' ? ` ${STREAK_TEXT[evt.streak] || `Hạ liền ${evt.streak} người!`}` : '';
         const text = evt.by
-          ? `${nameOf(evt.by)} húc văng ${nameOf(evt.playerId)}!`
+          ? `${nameOf(evt.by)} húc văng ${nameOf(evt.playerId)}!${extra}`
           : `${nameOf(evt.playerId)} rớt đài!`;
         const id = ++feedId;
-        setFeed((f) => [...f.slice(-2), { id, text }]);
+        setFeed((f) => [...f.slice(1 - FALL_FEED), { id, text }]);
         const timer = setTimeout(() => {
           timers.delete(timer);
           setFeed((f) => f.filter((x) => x.id !== id));
@@ -420,6 +449,26 @@ export default function SumoArenaScreen({
   const colorOf = (p, idx = 0) => PLAYER_COLORS[(p?.slotIndex ?? idx) % PLAYER_COLORS.length];
   const iAmOut = aliveMap[socketId] === false || Boolean(sumo.eliminated?.[socketId]);
   const roundEnd = sumo.phase === 'round_end' ? sumo.roundEndInfo : null;
+  const { teamMap } = sumo;
+  const crowd = sumo.style === 'crowd' || (!teamMap && activePlayers.length > 4); // Too many for one chip each
+  const labels = useMemo(() => tellApart(activePlayers), [activePlayers]);
+  const isOut = (id) => aliveMap[id] === false || Boolean(sumo.eliminated?.[id]);
+  const scoreOf = (id) => sumo.scores?.[id] ?? 0;
+  const rows = activePlayers
+    .map((p) => ({ p, score: scoreOf(p.id), out: isOut(p.id), kos: sumo.kos?.[p.id] || 0, place: 1 + activePlayers.filter((o) => scoreOf(o.id) > scoreOf(p.id)).length }))
+    .sort((a, b) => a.place - b.place);
+  const teams = teamMap
+    ? [...new Set(Object.values(teamMap))].sort().map((team) => {
+        const mates = activePlayers.filter((p) => teamMap[p.id] === team);
+        return { team, mates, left: mates.filter((p) => !isOut(p.id)).length };
+      })
+    : null;
+  const gains = roundEnd?.gains
+    ? Object.entries(roundEnd.gains)
+        .map(([id, g]) => ({ id, name: players?.[id]?.name || 'Người chơi', ...g }))
+        .sort((a, b) => a.place - b.place || b.points - a.points)
+        .filter((g, i) => i < 3 || g.id === socketId)
+    : null;
 
   return (
     <GameShell
@@ -439,7 +488,8 @@ export default function SumoArenaScreen({
       <div ref={wrapRef} className={styles.wrap}>
         <div className={styles.hud}>
           <span className={`${styles.roundBadge} tabular-nums`}>
-            Round {sumo.round} • Đích {sumo.targetScore}đ
+            Round {sumo.round}
+            {sumo.targetScore ? ` • Đích ${sumo.targetScore}đ` : `/${Math.max(SUMO_CONFIG.CROWD_ROUNDS, sumo.round)}`}
           </span>
           {isHybrid && (
             <button
@@ -454,7 +504,27 @@ export default function SumoArenaScreen({
               {touchUi ? 'Ẩn tay cầm' : 'Tay cầm'}
             </button>
           )}
-          <div className={styles.scoreRow}>
+          {crowd && <CrowdBar rows={rows} socketId={socketId} left={rows.filter((r) => !r.out).length} open={showBoard} onToggle={() => setShowBoard((v) => !v)} />}
+          {teams && (
+            <div className={styles.teamRow}>
+              {teams.map(({ team, mates, left }) => (
+                <span
+                  key={team}
+                  className={`${styles.team} ${left === 0 ? styles.chipOut : ''} ${teamMap[socketId] === team ? styles.chipSelf : ''} tabular-nums`}
+                  style={{ '--p-col': TEAM_COLORS[team] }}
+                  title={mates.map((p) => p.name).join(', ')}
+                >
+                  <span aria-hidden="true">{TEAM_ICONS[team]}</span>
+                  <span className={styles.teamName}>{TEAM_LABELS[team]}</span>
+                  <small>
+                    còn {left}/{mates.length}
+                  </small>
+                  <strong className={styles.chipScore}>{scoreOf(team)}</strong>
+                </span>
+              ))}
+            </div>
+          )}
+          {!crowd && !teams && <div className={styles.scoreRow}>
             {activePlayers.map((p, idx) => {
               const av = sanitizeAvatar(p.avatar);
               const out = aliveMap[p.id] === false || sumo.eliminated?.[p.id];
@@ -474,7 +544,7 @@ export default function SumoArenaScreen({
                 </div>
               );
             })}
-          </div>
+          </div>}
         </div>
 
         <div className={styles.stage}>
@@ -487,7 +557,7 @@ export default function SumoArenaScreen({
               </div>
             )}
 
-            <div className={styles.tagLayer} aria-hidden="true">
+            <div className={`${styles.tagLayer} ${Object.keys(sumo.initialPlayers).length > 4 ? styles.manyTags : ''}`} aria-hidden="true">
               {Object.keys(sumo.initialPlayers).map((id) => (
                 <div
                   key={id}
@@ -498,7 +568,10 @@ export default function SumoArenaScreen({
                   className={`${styles.tag} ${id === socketId ? styles.tagSelf : ''}`}
                   style={{ '--p-col': sumo.initialPlayers[id].color }}
                 >
-                  <span>{players?.[id]?.name || ''}</span>
+                  <span>
+                    {teamMap ? `${TEAM_ICONS[teamMap[id]]} ` : ''}
+                    {id === socketId && Object.keys(sumo.initialPlayers).length > 4 ? '▼ Bạn' : (Object.keys(sumo.initialPlayers).length > 4 && labels[id]) || players?.[id]?.name || ''}
+                  </span>
                   {id === socketId && (
                     <div className={styles.dashTrack}>
                       <div ref={dashBarRef} className={styles.dashFill} />
@@ -509,7 +582,7 @@ export default function SumoArenaScreen({
             </div>
 
             <div className={styles.feed} role="status">
-              {feed.map((f) => (
+              {(gains ? [] : feed).map((f) => (
                 <div key={f.id} className={styles.feedItem}>
                   {f.text}
                 </div>
@@ -523,10 +596,36 @@ export default function SumoArenaScreen({
             )}
 
             {roundEnd && (
-              <div className={styles.roundEnd} role="status">
-                <strong>{roundEnd.winnerId ? `${roundEnd.winnerName} +1 điểm!` : 'Hòa — không ai trụ lại!'}</strong>
+              <div className={`${styles.roundEnd} ${gains ? styles.roundGains : ''}`} role="status">
+                {gains ? (
+                  <ol className={styles.gains}>
+                    {gains.map((g) => (
+                      <li key={g.id} className={g.id === socketId ? styles.gainSelf : ''}>
+                        <b>{g.place}.</b> <span className={styles.gainName}>{g.id === socketId ? 'Bạn' : g.name}</span>
+                        {g.kos > 0 && <small>húc văng {g.kos}</small>}
+                        <strong className="tabular-nums">+{g.points}</strong>
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <strong>{roundEnd.winnerName ? `${roundEnd.winnerName} +1 điểm!` : 'Hòa — không ai trụ lại!'}</strong>
+                )}
                 <span>Đài mới đang đóng băng...</span>
               </div>
+            )}
+
+            {crowd && showBoard && (
+              <ol className={styles.board} aria-label="Bảng điểm">
+                {rows.map(({ p, place, score, out, kos }) => (
+                  <li key={p.id} className={`${out ? styles.boardOut : ''} ${p.id === socketId ? styles.gainSelf : ''}`}>
+                    <b className="tabular-nums">{place}.</b>
+                    <span aria-hidden="true">{sanitizeAvatar(p.avatar).emoji}</span>
+                    <span className={styles.gainName}>{p.name}</span>
+                    {kos > 0 && <small>húc văng {kos}</small>}
+                    <strong className="tabular-nums">{score}đ</strong>
+                  </li>
+                ))}
+              </ol>
             )}
 
             {iAmOut && sumo.phase === 'fighting' && (

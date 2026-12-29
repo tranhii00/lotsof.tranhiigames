@@ -40,7 +40,7 @@ function summarizeSettings(gameType, s) {
     case GAME_TYPES.RICOCHET_TANKS:
       return `Đích ${s.targetScore}đ${s.teamMode === '2v2' ? ' • Đội 2v2' : ' • 1 HP • Item'}`;
     case GAME_TYPES.SUMO_ARENA:
-      return `Đích ${s.targetScore}đ • Sàn rụng dần`;
+      return `Đích ${s.targetScore}đ • ${s.teamMode === 'teams' ? `${s.teamCount} đội` : 'Sàn rụng dần'}`;
     case GAME_TYPES.BOMB_ARENA:
       return `Đích ${s.targetScore}đ • 5 loại đồ`;
     case GAME_TYPES.ICE_CREAM:
@@ -49,7 +49,7 @@ function summarizeSettings(gameType, s) {
     case GAME_TYPES.HEAD_SOCCER:
       return `${s.targetScore} bàn • ${s.matchS} giây`;
     case GAME_TYPES.LANTERN_RUN:
-      return s.mode === 'last' ? `${s.targetScore} vòng • Ai trụ lâu nhất` : `${s.targetScore} đường đua${s.items ? ' • 5 loại đồ' : ''}`;
+      return `${s.mode === 'last' ? `${s.targetScore} vòng • Ai trụ lâu nhất` : `${s.targetScore} đường đua`}${s.teamMode === 'teams' ? ` • ${s.teamCount} đội` : s.items && s.mode !== 'last' ? ' • 5 loại đồ' : ''}`;
     case GAME_TYPES.TRAP_ALLEY:
       return `Đích ${s.targetScore} xu • ${ITEM_IDS.length - 1} món đồ`;
     case GAME_TYPES.PUPPET_ARCHERS:
@@ -63,7 +63,7 @@ function summarizeSettings(gameType, s) {
     case GAME_TYPES.WALL_CHESS:
       return `${s.mode === 'crown' ? 'Giành vương miện' : 'Chạy sang bờ'} • ${s.teamMode === '2v2' ? 'Đội 2v2' : `Bàn ${s.size}×${s.size}`}${s.hammer ? ' • Có búa' : ''}`;
     case GAME_TYPES.UNO:
-      return `${s.mode === 'nomercy' ? 'No Mercy' : 'Cổ điển'} • ${s.teamMode === '2v2' ? 'Đội 2v2' : s.target ? `Đích ${s.target}đ` : '1 ván'}`;
+      return `${s.mode === 'nomercy' ? 'No Mercy' : 'Cổ điển'} • ${s.teamMode === 'teams' ? `${s.teamCount} đội` : s.target ? `Đích ${s.target}đ` : '1 ván'}`;
     default:
       return '';
   }
@@ -139,16 +139,16 @@ function useVersus(players, me) {
   return status === 'in' ? versus : {};
 }
 
-function Seat({ index, player, isMe, away, showScore, versus, onInvite, onManage }) {
-  const color = PLAYER_COLORS[index];
+function Seat({ index, free, player, isMe, away, showScore, versus, onInvite, onManage }) {
+  const color = PLAYER_COLORS[index % PLAYER_COLORS.length];
   if (!player) {
     return (
       <li className={styles.seat} style={{ '--seat': color }}>
-        <button type="button" className={styles.emptySeat} onClick={onInvite} disabled={!onInvite} aria-label={`Ghế ${index + 1} còn trống, bấm để mời`}>
+        <button type="button" className={styles.emptySeat} onClick={onInvite} disabled={!onInvite} aria-label={free > 1 ? `Còn ${free} ghế trống, bấm để mời` : 'Còn ghế trống, bấm để mời'}>
           <span className={styles.figure} aria-hidden="true">
             <span className={styles.plus}>+</span>
           </span>
-          <span className={styles.seatName}>Còn trống</span>
+          <span className={styles.seatName}>{free > 1 ? `Còn ${free} ghế` : 'Còn trống'}</span>
         </button>
       </li>
     );
@@ -190,7 +190,20 @@ function Seat({ index, player, isMe, away, showScore, versus, onInvite, onManage
   );
 }
 
-/** The room: who sits where, how to get friends in, and every game, for one person as well as for four. */
+/** The four seats of a small room as always; a bigger one shows its people and one more seat for all that are free. */
+function seatsOf(playersList) {
+  const slotOf = (p, i) => p.slotIndex ?? i;
+  if (playersList.length < 4 && playersList.every((p, i) => slotOf(p, i) < 4)) {
+    return Array.from({ length: 4 }, (_, slot) => ({ slot, free: 1, player: playersList.find((p, i) => slotOf(p, i) === slot) }));
+  }
+  const taken = playersList.map((player, i) => ({ slot: slotOf(player, i), player }));
+  const free = MAX_PLAYERS - taken.length;
+  if (free <= 0) return taken;
+  const slots = new Set(taken.map((t) => t.slot));
+  return [...taken, { slot: Array.from({ length: MAX_PLAYERS }, (_, i) => i).find((i) => !slots.has(i)), free }];
+}
+
+/** The room: who sits where, how to get friends in, and every game, for one person as well as for ten. */
 export default function RoomScreen({ roomId, playersList = [], mePlayer, oppPlayer, socketId, settings, notice, connecting, chatMsgs, soloProblem, onSelectGame, onPlaySolo, onRetry, onChat, onLeave }) {
   const { me, isHost, spectators, spectating, awayIds, locked, wishes, lastGame, actions } = useRoom();
   const { friends } = useFriends();
@@ -211,15 +224,15 @@ export default function RoomScreen({ roomId, playersList = [], mePlayer, oppPlay
   const host = playersList.find((p) => p.role === 'host');
   const mayChoose = alone || isHost;
   const full = count >= MAX_PLAYERS;
-  const seats = Array.from({ length: MAX_PLAYERS }, (_, i) => playersList.find((p, k) => (p.slotIndex ?? k) === i));
+  const seats = seatsOf(playersList);
   const soloIds = new Set(SOLO_GAMES.map((s) => s.gameType));
 
-  // A wish counts while the person is a guest here and the game still fits so many people
+  // A wish counts while the person is a guest here. By chance only a game comes up that everybody can play
   const fits = (gt) => count <= GAME_META[gt].maxPlayers;
   const wished = {}; // { [gameType]: names }
   for (const p of playersList) {
     const gt = wishes[p.id];
-    if (p.role !== 'host' && GAME_META[gt] && fits(gt)) (wished[gt] ||= []).push(p.id === me ? 'Bạn' : p.name);
+    if (p.role !== 'host' && GAME_META[gt]) (wished[gt] ||= []).push(p.id === me ? 'Bạn' : p.name);
   }
   const wishList = Object.entries(wished).sort((a, b) => b[1].length - a[1].length);
   // Several wishes: the draw decides between them, otherwise between all the games
@@ -248,9 +261,9 @@ export default function RoomScreen({ roomId, playersList = [], mePlayer, oppPlay
     >
       <div className={styles.container}>
         <section className={styles.stage} aria-label="Người trong phòng">
-          <ol className={styles.seats}>
-            {seats.map((p, i) => (
-              <Seat key={p?.id || i} index={i} player={p} isMe={p?.id === me} away={awayIds.includes(p?.id)} showScore={!alone} versus={p?.id === me ? null : versus[p?.acc]} onInvite={roomId ? toInvite : null} onManage={isHost && p && p.id !== me ? () => setShowMembers(true) : null} />
+          <ol className={`${styles.seats} ${seats.length > 4 ? styles.crowd : ''}`}>
+            {seats.map(({ slot, free, player: p }) => (
+              <Seat key={p?.id || slot} index={slot} free={free} player={p} isMe={p?.id === me} away={awayIds.includes(p?.id)} showScore={!alone} versus={p?.id === me ? null : versus[p?.acc]} onInvite={roomId ? toInvite : null} onManage={isHost && p && p.id !== me ? () => setShowMembers(true) : null} />
             ))}
           </ol>
           {notice && (
@@ -274,6 +287,11 @@ export default function RoomScreen({ roomId, playersList = [], mePlayer, oppPlay
               <AccountButton className={styles.members} />
               <FriendsButton className={styles.members} />
               {lastGame && [...playersList, ...spectators].some((p) => friends.some((f) => f.pub === p.acc)) && <FriendsButton planning className={styles.members} />}
+              {!spectating && count > 2 && (
+                <button type="button" className={styles.members} onClick={() => actions.standUp()}>
+                  Đứng dậy ngồi xem
+                </button>
+              )}
               <button type="button" className={styles.members} onClick={() => setShowMembers(true)}>
                 {locked ? '🔒 ' : ''}
                 {isHost ? '👑 Quản lý phòng' : 'Xem thành viên'}
@@ -346,7 +364,8 @@ export default function RoomScreen({ roomId, playersList = [], mePlayer, oppPlay
               <div className={styles.grid}>
                 {cat.games.map((gt) => {
                   const meta = GAME_META[gt];
-                  const locks = !roomId ? 'Cần có mạng' : count > meta.maxPlayers ? `Chỉ ${meta.maxPlayers} người` : '';
+                  const locks = roomId ? '' : 'Cần có mạng';
+                  const some = count > meta.maxPlayers ? `${meta.maxPlayers} người chơi, ${count - meta.maxPlayers} người xem` : '';
                   return (
                     <GameCard
                       key={gt}
@@ -355,7 +374,7 @@ export default function RoomScreen({ roomId, playersList = [], mePlayer, oppPlay
                       title={meta.title}
                       text={meta.tagline}
                       chip={summarizeSettings(gt, settings?.[gt])}
-                      people={meta.maxPlayers > 2 ? '2–4 người' : '2 người'}
+                      people={some || (meta.maxPlayers > 2 ? `2–${meta.maxPlayers} người` : '2 người')}
                       locked={locks}
                       readOnly={!mayChoose && spectating}
                       told={asked === gt ? 'Chủ phòng mới chọn được' : ''}

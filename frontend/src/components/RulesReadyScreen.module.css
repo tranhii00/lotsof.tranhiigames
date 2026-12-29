@@ -249,6 +249,27 @@
   gap: 10px;
 }
 
+.crowd {
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 6px;
+}
+
+.crowd .playerCard {
+  padding: 6px 9px;
+}
+
+.standBtn {
+  align-self: center;
+  min-height: 42px;
+  padding: 0 16px;
+  border-radius: var(--r-md);
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
 .playerCard {
   display: flex;
   align-items: center;
@@ -403,7 +424,7 @@
     padding-right: 16px;
   }
 
-  .readyGrid {
+  .readyGrid:not(.crowd) {
     grid-template-columns: minmax(0, 1fr);
   }
 }

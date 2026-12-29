@@ -85,6 +85,12 @@
   line-height: 1;
 }
 
+.panel .word {
+  grid-column: span 2;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
 .panel button:hover {
   background: var(--surface-hover);
 }
@@ -143,7 +149,7 @@
 .note {
   position: absolute;
   left: 50%;
-  top: 25%;
+  top: var(--note-top, 25%);
   z-index: 45;
   max-width: 92%;
   translate: -50% 0;

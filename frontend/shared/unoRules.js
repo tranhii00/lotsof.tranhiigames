@@ -10,6 +10,8 @@ const CATCH_PENALTY = 2;
 const CHALLENGE_PENALTY = 2;
 const KNOCKOUT_POINTS = 250;
 const MAX_IDLE = 3;
+const BIG_TABLE = 5; // From here on the rules for a full table: optional short hands and limit, and nobody is thrown out for sleeping
+const AUTO_AFTER = 2; // Turns slept through until the table plays for somebody
 
 const DRAW_VALUE = { d2: 2, d4: 4, w4: 4, wr4: 4, w6: 6, w10: 10 };
 
@@ -42,8 +44,10 @@ function buildDeck(mode) {
 
 const DECKS = { classic: buildDeck('classic'), nomercy: buildDeck('nomercy') };
 
-/** A card is a number: its place in the unshuffled deck. */
-export const cardOf = (mode, id) => DECKS[mode][id];
+/** One deck is not enough for a full table. */
+export const deckCount = (mode, players) => (players > (mode === 'nomercy' ? 7 : 6) ? 2 : 1);
+/** A card is a number: its place in the unshuffled deck, or in the second one lying behind it. */
+export const cardOf = (mode, id) => DECKS[mode][id % DECKS[mode].length];
 export const deckSize = (mode) => DECKS[mode].length;
 export const isWild = (card) => card.c === 'w';
 export const drawValue = (card) => DRAW_VALUE[card.v] || 0;
@@ -133,7 +137,13 @@ export function canCallUno(m, id, hand) {
 // ── Setting up ──────────────────────────────────────────────────
 
 export function createUnoMatch(order, settings, { teams = null, starter = 0, rng = Math.random } = {}) {
+  const big = order.length >= BIG_TABLE;
   const m = {
+    big,
+    decks: deckCount(settings.mode, order.length),
+    handSize: (big && settings.handSize) || HAND_SIZE,
+    limit: settings.mode === 'nomercy' ? MERCY_LIMIT : (big && settings.cap) || 0, // So many cards and you are out; 0 = no limit
+    auto: {}, // { [id]: true }: asleep, the table plays for them
     mode: settings.mode,
     settings,
     rules: houseRules(settings.mode, settings),
@@ -141,7 +151,7 @@ export function createUnoMatch(order, settings, { teams = null, starter = 0, rng
     teams,
     starter,
     round: 0,
-    scores: Object.fromEntries((teams ? ['A', 'B'] : order).map((side) => [side, 0])),
+    scores: Object.fromEntries((teams ? [...new Set(Object.values(teams))].sort() : order).map((side) => [side, 0])),
     quit: {},
     idle: {},
     winners: null,
@@ -152,12 +162,12 @@ export function createUnoMatch(order, settings, { teams = null, starter = 0, rng
 }
 
 export function startHand(m, rng = Math.random) {
-  const deck = shuffle([...DECKS[m.mode].keys()], rng);
+  const deck = shuffle([...Array(deckSize(m.mode) * (m.decks || 1)).keys()], rng);
   m.out = {};
   m.round += 1;
   const players = activeIds(m);
   m.hands = Object.fromEntries(m.order.map((id) => [id, []]));
-  for (let i = 0; i < HAND_SIZE; i++) for (const id of players) m.hands[id].push(deck.pop());
+  for (let i = 0; i < (m.handSize || HAND_SIZE); i++) for (const id of players) m.hands[id].push(deck.pop());
   // Action and wild cards are not a fair start: turn the first number card
   const first = deck.findLastIndex((id) => /^\d$/.test(cardOf(m.mode, id).v));
   m.discard = deck.splice(first, 1);
@@ -209,7 +219,8 @@ function drawCards(m, id, n, events, rng, why) {
   events.push({ t: 'draw', by: id, n: got, why });
 }
 
-const tooMany = (m, id) => m.mode === 'nomercy' && m.hands[id].length >= MERCY_LIMIT;
+const limitOf = (m) => m.limit ?? (m.mode === 'nomercy' ? MERCY_LIMIT : 0);
+const tooMany = (m, id) => limitOf(m) > 0 && m.hands[id].length >= limitOf(m);
 
 /** Returns true when somebody was knocked out. */
 function mercy(m, id, events) {
@@ -217,7 +228,7 @@ function mercy(m, id, events) {
   m.out[id] = true;
   m.aside.push(...m.hands[id]);
   m.hands[id] = [];
-  events.push({ t: 'out', who: id });
+  events.push({ t: 'out', who: id, n: limitOf(m) });
   return true;
 }
 
@@ -421,6 +432,7 @@ function challengeWild(m, id, events, rng) {
     const total = m.pending;
     clearPenalty(m);
     drawCards(m, by, total, events, rng, 'caught');
+    if (mercy(m, by, events) && endIfAlone(m, events)) return null;
     passTurn(m, id);
   } else takePenalty(m, events, rng, CHALLENGE_PENALTY);
   return null;
@@ -465,7 +477,7 @@ function catchPlayer(m, id, events, rng) {
 }
 
 /**
- * One thing a player does: play {card,color,target} | draw | keep | challenge | color {color} | uno | catch.
+ * One thing a player does: play {card,color,target} | draw | keep | challenge | color {color} | uno | catch | back.
  * Returns { ok, error, events }; the events tell the page what to show.
  */
 export function act(m, id, action, rng = Math.random) {
@@ -498,11 +510,18 @@ export function act(m, id, action, rng = Math.random) {
     case 'catch':
       error = catchPlayer(m, id, events, rng);
       break;
+    case 'back': // Awake again: no more playing for me
+      if (m.auto?.[id]) events.push({ t: 'back', by: id });
+      else error = 'Bạn đang tự chơi mà.';
+      break;
     default:
       error = 'Thao tác không hợp lệ.';
   }
   if (error) return fail(error);
-  if (action.t !== 'uno' && action.t !== 'catch') m.idle[id] = 0;
+  if (action.t !== 'uno' && action.t !== 'catch') {
+    m.idle[id] = 0;
+    if (m.auto) m.auto[id] = false;
+  }
   m.n += 1;
   return { ok: true, error: null, events };
 }
@@ -512,12 +531,16 @@ export function favouriteColor(m, hand) {
   return UNO_COLORS.reduce((best, c) => (count(c) > count(best) ? c : best), m.color);
 }
 
-/** The clock ran out: do the plainest legal thing. `out` means they slept too often. */
+/**
+ * The clock ran out: do the plainest legal thing. `out` means they slept too often. At a full table nobody is thrown
+ * out: after two turns the table plays for them, sensibly enough not to spoil the game for the others.
+ */
 export function applyTimeout(m, rng = Math.random) {
   const by = m.turn;
   const count = (m.idle[by] || 0) + 1;
-  const events = [{ t: 'timeout', by, count }];
-  if (count >= MAX_IDLE) return { by, count, out: true, events };
+  const auto = Boolean(m.big) && count >= AUTO_AFTER;
+  const events = [{ t: 'timeout', by, count, ...(m.big ? { auto } : {}) }];
+  if (count >= MAX_IDLE && !m.big) return { by, count, out: true, events };
   const run = (action) => events.push(...act(m, by, action, rng).events);
   const color = favouriteColor(m, m.hands[by]);
   const forced = () => {
@@ -526,23 +549,26 @@ export function applyTimeout(m, rng = Math.random) {
     run({ t: 'play', card: m.drawn, color, target });
   };
   if (m.phase === 'roulette') run({ t: 'color', color });
-  else if (m.phase === 'drawn' && m.mode === 'nomercy') forced();
+  else if (m.phase === 'drawn' && (auto || m.mode === 'nomercy')) forced();
   else if (m.phase === 'drawn') run({ t: 'keep' });
   else {
-    const playable = m.mode === 'nomercy' && m.pending === 0 ? m.hands[by].find((c) => canPlay(m, c)) : undefined;
+    const can = (auto || m.mode === 'nomercy') && m.pending === 0 ? m.hands[by].filter((c) => canPlay(m, c)) : [];
+    const playable = (auto ? can.find((c) => !isWild(cardOf(m.mode, c))) : undefined) ?? can[0]; // Never a bluff in somebody else's name
     if (playable !== undefined) {
+      if (auto && m.hands[by].length === 2) run({ t: 'uno' });
       m.phase = 'drawn';
       m.drawn = playable;
       forced();
     } else {
       run({ t: 'draw' });
       if (m.turn === by && m.phase === 'drawn') {
-        if (m.mode === 'nomercy') forced();
+        if (auto || m.mode === 'nomercy') forced();
         else run({ t: 'keep' });
       }
     }
   }
   m.idle[by] = count;
+  if (auto) m.auto = { ...m.auto, [by]: true };
   return { by, count, out: false, events };
 }
 
@@ -573,7 +599,11 @@ export function removeUnoPlayer(m, id, reason) {
 
 // ── What one person may see ─────────────────────────────────────
 
-const partnerOf = (m, id) => (m.teams ? m.order.find((p) => p !== id && m.teams[p] === m.teams[id]) : undefined);
+/** Two partners see each other's cards. In a bigger team that would give too much away: they only have the team chat. */
+function partnerOf(m, id) {
+  const mates = m.teams ? m.order.filter((p) => p !== id && m.teams[p] === m.teams[id]) : [];
+  return mates.length === 1 ? mates[0] : undefined;
+}
 
 export function viewUno(m, viewer) {
   const partner = partnerOf(m, viewer);
@@ -601,6 +631,8 @@ export function viewUno(m, viewer) {
     risk: m.risk?.id ?? null,
     out: m.out,
     quit: m.quit,
+    auto: m.auto || {},
+    limit: limitOf(m),
     scores: m.scores,
     round: m.round,
     result: m.result,

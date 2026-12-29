@@ -1,5 +1,5 @@
 // Match history: what a finished match means for each account, and writing it down exactly once.
-import { usesTeams, balanceTeams } from '../../shared/teams.js';
+import { teamCountOf, balanceTeams } from '../../shared/teams.js';
 import { countWrites, isTaken, mayWrite, withDb } from './db.js';
 
 const TOO_SHORT_MS = 30_000; // Two people, one gives up at once: probably the wrong game, not a match
@@ -7,11 +7,12 @@ const TOO_SHORT_MS = 30_000; // Two people, one gives up at once: probably the w
 /** Begins with the match. Kept inside the room, never sent to anybody. */
 export function openLog(room, ids, now = Date.now()) {
   const settings = room.settings?.[room.selectedGame] || {};
-  const teams = usesTeams(room.selectedGame, settings, ids.length) ? balanceTeams(ids, room.teams) : null;
+  const teamCount = teamCountOf(room.selectedGame, settings, ids.length);
+  const teams = teamCount ? balanceTeams(ids, room.teams, teamCount) : null;
   return {
     id: crypto.randomUUID(),
     game: room.selectedGame,
-    mode: String(settings.teamMode && settings.teamMode !== 'ffa' ? settings.teamMode : settings.mode || ''),
+    mode: String(settings.teamMode && settings.teamMode !== 'ffa' && (teamCount || settings.teamMode !== 'teams') ? settings.teamMode : settings.mode || ''),
     startedAt: now,
     people: ids.map((id) => ({ id, name: room.players[id].name, avatar: room.players[id].avatar?.id || '', team: teams?.[id] || null })),
     winners: [],

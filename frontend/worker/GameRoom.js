@@ -6,17 +6,17 @@ import {
   EVENTS,
   GAME_META,
   GAME_TYPES,
+  MAX_MEMBERS,
   MAX_PLAYERS,
-  MAX_SPECTATORS,
+  choiceMs,
   pickFreeAvatar,
   RECONNECT_GRACE_MS,
-  RESULT_CHOICE_MS,
   resultDelayMs,
   soloGame,
   WAITING_GRACE_MS,
 } from '../shared/protocol.js';
-import { TEAMS, TEAM_MODE_GAMES, balanceTeams, pickTeam, shuffleTeams, sidesOf, teamProblem, usesTeams } from '../shared/teams.js';
-import { cleanVoiceState, meet } from '../shared/voiceRules.js';
+import { ALL_TEAMS, TEAM_MODE_GAMES, balanceTeams, pickTeam, shuffleTeams, sidesOf, teamCountOf, teamProblem } from '../shared/teams.js';
+import { cleanVoiceState, meet, shareMics } from '../shared/voiceRules.js';
 import {
   rememberedSettings,
   sanitizeSettings,
@@ -138,7 +138,7 @@ import {
 import { buildJungleClientSnapshot, eliminateJunglePlayer, forfeitJungle, handleJungleAlarm, handleJungleEvent, initJungle } from './games/jungle.js';
 import { buildLudoClientSnapshot, eliminateLudoPlayer, forfeitLudo, handleLudoAlarm, handleLudoEvent, initLudo } from './games/ludo.js';
 import { buildWallClientSnapshot, eliminateWallPlayer, forfeitWallChess, handleWallAlarm, handleWallEvent, initWallChess } from './games/wallChess.js';
-import { buildUnoClientSnapshot, eliminateUnoPlayer, forfeitUno, handleUnoAlarm, handleUnoEvent, initUno } from './games/uno.js';
+import { buildUnoClientSnapshot, eliminateUnoPlayer, forfeitUno, handleUnoAlarm, handleUnoEvent, initUno, noteByHand, tuneUno } from './games/uno.js';
 
 // Games where everybody picks something of their own on the rules screen
 const REFRESH_PICKS = {
@@ -396,6 +396,15 @@ export class GameRoom extends DurableObject {
     return Math.min(MAX_PLAYERS, GAME_META[room.selectedGame]?.maxPlayers ?? MAX_PLAYERS);
   }
 
+  /** How many teams the selected game has with the people who sit now; 0 without teams. */
+  teamCount(room) {
+    return teamCountOf(room.selectedGame, room.settings?.[room.selectedGame], Object.keys(room.players).length);
+  }
+
+  balance(room) {
+    room.teams = balanceTeams(this.seatIds(room), room.teams, this.teamCount(room) || 2);
+  }
+
   /** A room is alive while somebody is connected or may still come back. */
   isAlive() {
     return (
@@ -457,6 +466,7 @@ export class GameRoom extends DurableObject {
   }
 
   memberInfo(room) {
+    room.voice = shareMics(room.voice, room.players, room.spectators, room.voiceOk);
     return {
       hostId: this.getHostId(room),
       players: room.players,
@@ -479,8 +489,9 @@ export class GameRoom extends DurableObject {
   }
 
   publishMembers(room) {
+    const info = this.memberInfo(room);
     this.saveRoom(room);
-    this.broadcast(EVENTS.ROOM_MEMBERS, this.memberInfo(room));
+    this.broadcast(EVENTS.ROOM_MEMBERS, info);
   }
 
   // Build client-safe snapshot for ROOM_STATE_SYNC on reconnect / F5 resume
@@ -727,9 +738,8 @@ export class GameRoom extends DurableObject {
 
   /** Why the teams on the rules screen cannot play yet, or null. */
   teamProblem(room) {
-    const ids = this.seatIds(room);
-    if (!usesTeams(room.selectedGame, room.settings?.[room.selectedGame], ids.length)) return null;
-    return teamProblem(ids, room.teams);
+    const teamCount = this.teamCount(room);
+    return teamCount ? teamProblem(this.seatIds(room), room.teams, teamCount) : null;
   }
 
   async maybeStartCountdown(room) {
@@ -746,17 +756,39 @@ export class GameRoom extends DurableObject {
     this.broadcast(EVENTS.READY_UPDATE, { readyStatus: room.readyStatus });
   }
 
-  /** 2v2 needs exactly four people. Returns true when the setting of the chosen game had to change. */
+  /** 2v2 needs exactly four people, the big games at least four. Returns true when the setting of the chosen game had to change. */
   fixTeamModes(room) {
-    if (Object.keys(room.players).length === 4) return false;
+    const count = Object.keys(room.players).length;
     let changed = false;
     for (const type of TEAM_MODE_GAMES) {
       const settings = room.settings?.[type];
-      if (settings?.teamMode !== '2v2') continue;
+      if (!['2v2', 'teams'].includes(settings?.teamMode) || teamCountOf(type, settings, count) > 0) continue;
       room.settings[type] = { ...settings, teamMode: 'ffa' };
       changed ||= type === room.selectedGame;
     }
     return changed;
+  }
+
+  /** More people than this game has seats: the host and whoever sat down first stay, the others are the first to get a free seat. */
+  benchExtras(room) {
+    const limit = this.seatLimit(room);
+    const ids = this.seatIds(room);
+    if (ids.length <= limit) return;
+    const rank = (id) => (room.players[id].role === 'host' ? 0 : room.disconnectedPlayers?.[id] ? 2 : 1);
+    const extra = [...ids].sort((a, b) => rank(a) - rank(b)).slice(limit);
+    const names = extra.map((id) => room.players[id].name).join(', ');
+    for (const id of extra) this.standUp(room, id, { wantsSeat: true });
+    this.broadcast(EVENTS.SYSTEM_MSG, this.sysMsg(`${GAME_META[room.selectedGame].title} tối đa ${limit} người nên ${names} ngồi xem trước, có ghế trống là vào.`));
+  }
+
+  /** Games up to four people know four places; somebody who sat further back in the lobby moves up. */
+  closeUpSeats(room) {
+    const last = Math.max(4, this.seatLimit(room));
+    const ids = this.seatIds(room);
+    if (ids.every((id) => room.players[id].slotIndex < last)) return;
+    ids.forEach((id, i) => {
+      room.players[id].slotIndex = i;
+    });
   }
 
   /** Opens the rules screen, where people pick teams and get ready. */
@@ -765,13 +797,16 @@ export class GameRoom extends DurableObject {
     await this.clearAlarm();
     await this.clearNamedTimer('choice');
     room.selectedGame = gameType;
+    this.benchExtras(room);
+    this.closeUpSeats(room);
     room.status = 'rules_ready';
     room.gameState = null;
     room.choice = null;
     room.wishes = {};
     this.fixTeamModes(room);
+    tuneUno(room);
     REFRESH_PICKS[gameType]?.(room);
-    room.teams = balanceTeams(this.seatIds(room), room.teams);
+    this.balance(room);
     room.readyStatus = Object.fromEntries(Object.keys(room.players).map((id) => [id, false]));
     this.publishMembers(room);
     this.broadcast(EVENTS.GAME_SELECTED, {
@@ -792,7 +827,7 @@ export class GameRoom extends DurableObject {
     room.readyStatus = {};
     room.choice = null;
     this.seatSpectators(room, MAX_PLAYERS);
-    room.teams = balanceTeams(this.seatIds(room), room.teams);
+    this.balance(room);
     const playerCount = Object.keys(room.players).length;
     room.status = playerCount < 2 ? 'waiting' : 'lobby';
     if (playerCount === 0) room.locked = false; // Nobody is left who could open it again
@@ -810,15 +845,16 @@ export class GameRoom extends DurableObject {
   // ── What comes after a match: a few seconds to choose ──────────
   choicePayload(room) {
     if (room.status !== 'finished' || !room.choice) return null;
-    return { votes: room.choice.votes, msLeft: Math.max(0, room.choice.endsAt - Date.now()) };
+    return { votes: room.choice.votes, msLeft: Math.max(0, room.choice.endsAt - Date.now()), totalMs: room.choice.totalMs };
   }
 
   /** Runs after every message, timer and tick, because any of them can end a match. */
   async openChoice() {
     const room = this.loadRoom();
     if (room?.status !== 'finished' || room.choice) return;
-    const ms = resultDelayMs(room.selectedGame, room.gameState?.lastReason) + RESULT_CHOICE_MS;
-    room.choice = { endsAt: Date.now() + ms, votes: {} };
+    const totalMs = choiceMs(Object.keys(room.players).length);
+    const ms = resultDelayMs(room.selectedGame, room.gameState?.lastReason) + totalMs;
+    room.choice = { endsAt: Date.now() + ms, votes: {}, totalMs };
     this.saveRoom(room);
     await this.finishMatch(room);
     if (room.sides) this.broadcast(EVENTS.ROOM_MEMBERS, this.memberInfo(room)); // The match is over: everybody talks to everybody again
@@ -865,7 +901,7 @@ export class GameRoom extends DurableObject {
       this.broadcast(EVENTS.SYSTEM_MSG, this.sysMsg(`${names} chưa chọn nên ván này ngồi xem.`));
     }
     const joined = this.seatSpectators(room, this.seatLimit(room), true);
-    room.teams = balanceTeams(this.seatIds(room), room.teams);
+    this.balance(room);
     if (joined.length > 0) {
       // Somebody new plays: let them read the rules and let everybody sort out the teams
       await this.openRules(room, room.selectedGame);
@@ -891,32 +927,67 @@ export class GameRoom extends DurableObject {
     if (room.readyStatus) room.readyStatus[id] = false;
   }
 
-  /** Gives free seats to spectators, first come first served. Returns the names of those who sat down. */
+  /** Gives free seats to spectators, first come first served, but not to those who stood up to watch. Returns the names of those who sat down. */
   seatSpectators(room, limit, onlyWilling = false) {
     const names = [];
     for (const s of Object.values(room.spectators || {})) {
       if (Object.keys(room.players).length >= limit) break;
-      if ((onlyWilling && !s.wantsSeat) || room.disconnectedPlayers?.[s.id]) continue;
+      if ((onlyWilling && !s.wantsSeat) || s.resting || room.disconnectedPlayers?.[s.id]) continue;
       this.addPlayer(room, s);
       names.push(s.name);
     }
     return names;
   }
 
-  /** A player who did not say what comes next stays in the room and watches. */
-  standUp(room, id) {
+  /** Without a host the next one takes over, somebody who is connected if possible. */
+  passHostOn(room) {
+    const ids = this.seatIds(room);
+    if (this.getHostId(room) || ids.length === 0) return;
+    room.players[ids.find((id) => !room.disconnectedPlayers?.[id]) || ids[0]].role = 'host';
+  }
+
+  /** From a seat to the spectators. resting: by choice, so a free seat is not given back without asking. */
+  standUp(room, id, { wantsSeat = false, resting } = {}) {
     const { name, avatar, score, acc } = room.players[id];
     if (score) room.pastScores = { ...room.pastScores, [id]: score };
     delete room.players[id];
     if (room.wishes) delete room.wishes[id];
-    room.spectators = { ...room.spectators, [id]: { id, name, avatar, wantsSeat: false, acc } };
+    if (room.readyStatus) delete room.readyStatus[id];
+    room.spectators = { ...room.spectators, [id]: { id, name, avatar, wantsSeat, resting, acc } };
     // Nobody waits for a spectator whose connection is gone, so the others need not hear about it any more
     if (room.disconnectedPlayers?.[id]) this.broadcast(EVENTS.OPPONENT_RECONNECTED, { clientId: id, playerName: name });
   }
 
+  /** Somebody gave up a seat before a match: whoever waits for one gets it, and teams and settings must fit again. */
+  async afterFreeSeat(room) {
+    if (room.status === 'lobby') {
+      if (this.seatSpectators(room, MAX_PLAYERS).length > 0) this.publishMembers(room);
+      return;
+    }
+    const joined = this.seatSpectators(room, this.seatLimit(room), true);
+    const fixed = this.fixTeamModes(room);
+    if (tuneUno(room) || fixed) {
+      this.broadcast(EVENTS.SETTINGS_UPDATED, { gameType: room.selectedGame, settings: room.settings[room.selectedGame] });
+    }
+    this.balance(room);
+    this.publishMembers(room);
+    this.publishPicks(room);
+    if (joined.length > 0) {
+      this.askEverybodyAgain(room);
+      this.saveRoom(room);
+      this.broadcast(EVENTS.SYSTEM_MSG, this.sysMsg(`${joined.join(', ')} vào chơi.`));
+      return;
+    }
+    this.broadcast(EVENTS.READY_UPDATE, { readyStatus: room.readyStatus || {} });
+    await this.maybeStartCountdown(room);
+  }
+
   /** A player sat down while the rules screen was open. */
   announceSeat(room, id) {
-    room.teams = balanceTeams(this.seatIds(room), room.teams);
+    if (room.status === 'rules_ready' && tuneUno(room)) {
+      this.broadcast(EVENTS.SETTINGS_UPDATED, { gameType: room.selectedGame, settings: room.settings[room.selectedGame] });
+    }
+    this.balance(room);
     this.saveRoom(room);
     this.broadcast(EVENTS.PLAYER_JOINED, { player: room.players[id], ...this.memberInfo(room) }, id);
     this.sendTo(id, EVENTS.ROOM_MEMBERS, this.memberInfo(room));
@@ -939,15 +1010,12 @@ export class GameRoom extends DurableObject {
     if (room.voice) delete room.voice[id];
     if (room.sides) delete room.sides[id];
     if (room.wishes) delete room.wishes[id];
+    if (room.voiceOk) delete room.voiceOk[id];
     if (room.accounts) delete room.accounts[id];
     if (room.wantedAvatars) delete room.wantedAvatars[id];
     await this.clearNamedTimer(`reconnect:${id}`);
 
-    if (player?.role === 'host') {
-      const ids = this.seatIds(room);
-      const heir = ids.find((other) => !room.disconnectedPlayers?.[other]) || ids[0];
-      if (heir) room.players[heir].role = 'host';
-    }
+    this.passHostOn(room);
     this.saveRoom(room);
 
     if (reason !== 'kicked') return;
@@ -1005,10 +1073,11 @@ export class GameRoom extends DurableObject {
 
   /** Somebody is gone while the rules screen is open. */
   refreshRules(room) {
-    if (this.fixTeamModes(room)) {
+    const fixed = this.fixTeamModes(room);
+    if (tuneUno(room) || fixed) {
       this.broadcast(EVENTS.SETTINGS_UPDATED, { gameType: room.selectedGame, settings: room.settings[room.selectedGame] });
     }
-    room.teams = balanceTeams(this.seatIds(room), room.teams);
+    this.balance(room);
     this.publishMembers(room);
     this.publishPicks(room);
     this.broadcast(EVENTS.READY_UPDATE, { readyStatus: room.readyStatus || {} });
@@ -1082,11 +1151,8 @@ export class GameRoom extends DurableObject {
     });
     this.broadcast(EVENTS.SYSTEM_MSG, this.sysMsg(leaveMsg));
 
-    if (room.status === 'lobby') {
-      if (this.seatSpectators(room, MAX_PLAYERS).length > 0) this.publishMembers(room);
-    } else if (room.status === 'rules_ready') {
-      this.refreshRules(room);
-      await this.maybeStartCountdown(room);
+    if (room.status === 'lobby' || room.status === 'rules_ready') {
+      await this.afterFreeSeat(room);
     } else if (room.status === 'playing') {
       const eliminate = {
         [GAME_TYPES.RICOCHET_TANKS]: eliminateTankPlayer,
@@ -1301,8 +1367,8 @@ export class GameRoom extends DurableObject {
       const canPlay =
         ['waiting', 'lobby', 'rules_ready'].includes(room.status) &&
         Object.keys(room.players).length < this.seatLimit(room);
-      if (!canPlay && Object.keys(room.spectators || {}).length >= MAX_SPECTATORS) {
-        this.sendWs(ws, EVENTS.JOIN_ERROR, 'Phòng đã kín cả chỗ chơi lẫn chỗ xem!');
+      if (inside.length >= MAX_MEMBERS) {
+        this.sendWs(ws, EVENTS.JOIN_ERROR, `Phòng đã đủ ${MAX_MEMBERS} người!`);
         ws.close(1000, 'room_full');
         return;
       }
@@ -1328,7 +1394,7 @@ export class GameRoom extends DurableObject {
       } else {
         this.addPlayer(room, { id: clientId, name: v.playerName, avatar });
         if (wasWaiting && Object.keys(room.players).length >= 2) room.status = 'lobby';
-        room.teams = balanceTeams(this.seatIds(room), room.teams);
+        this.balance(room);
         this.saveRoom(room);
         if (room.status === 'lobby') {
           // Somebody who waited alone moves on to the game menu together with the newcomer
@@ -1361,7 +1427,7 @@ export class GameRoom extends DurableObject {
         EVENTS.SYSTEM_MSG,
         this.sysMsg(
           canPlay
-            ? `${v.playerName} đã tham gia phòng (${Object.keys(room.players).length}/${MAX_PLAYERS}).`
+            ? `${v.playerName} đã tham gia phòng (${Object.keys(room.players).length}/${this.seatLimit(room)}).`
             : `${v.playerName} vào xem.`
         )
       );
@@ -1402,7 +1468,7 @@ export class GameRoom extends DurableObject {
       this.saveRoom(room);
       // The match a spectator was watching may have ended while they were away
       const seatFree = Object.keys(room.players).length < MAX_PLAYERS;
-      if (!room.players[clientId] && seatFree && (room.status === 'lobby' || room.status === 'waiting')) {
+      if (!room.players[clientId] && !room.spectators[clientId].resting && seatFree && (room.status === 'lobby' || room.status === 'waiting')) {
         await this.backToLobby(room);
       }
 
@@ -1479,8 +1545,16 @@ export class GameRoom extends DurableObject {
     if (event === EVENTS.VOICE_STATE) {
       const state = cleanVoiceState(payload);
       room.voice = { ...room.voice };
-      if (state) room.voice[clientId] = state;
+      // Whether the microphone may open right now is up to shareMics; until then it is a raised hand
+      if (state) room.voice[clientId] = state.mic && !room.voice[clientId]?.mic ? { ...state, mic: false, hand: true } : state;
       else delete room.voice[clientId];
+      this.publishMembers(room);
+      return;
+    }
+    if (event === EVENTS.VOICE_ALLOW) {
+      const id = String(payload.id || '');
+      if (room.players[clientId]?.role !== 'host' || !Object.hasOwn(room.spectators || {}, id)) return;
+      room.voiceOk = { ...room.voiceOk, [id]: payload.on === true };
       this.publishMembers(room);
       return;
     }
@@ -1505,11 +1579,26 @@ export class GameRoom extends DurableObject {
         return;
       }
       spectator.wantsSeat = payload.wants !== false;
+      if (spectator.wantsSeat) delete spectator.resting;
       this.publishMembers(room);
       return;
     }
 
     if (!room.players[clientId]) return;
+
+    // ── STAND UP AND WATCH (before a match; the host may also make room for somebody who waits) ──
+    if (event === EVENTS.STAND_UP) {
+      if (!['lobby', 'rules_ready'].includes(room.status) || Object.keys(room.players).length <= 2) return;
+      const asked = String(payload.id || clientId);
+      if (!Object.hasOwn(room.players, asked) || (asked !== clientId && room.players[clientId].role !== 'host')) return;
+      const { name } = room.players[asked];
+      this.standUp(room, asked, { resting: true });
+      this.passHostOn(room);
+      this.publishMembers(room);
+      this.broadcast(EVENTS.SYSTEM_MSG, this.sysMsg(`${name} ngồi xem.`));
+      await this.afterFreeSeat(room);
+      return;
+    }
 
     // ── HOST ONLY: remove somebody, hand over, lock the door ────
     if (event === EVENTS.KICK_MEMBER || event === EVENTS.TRANSFER_HOST || event === EVENTS.LOCK_ROOM) {
@@ -1540,12 +1629,12 @@ export class GameRoom extends DurableObject {
     // ── TEAMS: everybody moves freely, the host may also move others ──
     if (event === EVENTS.PICK_TEAM) {
       const ids = this.seatIds(room);
-      if (room.status !== 'rules_ready' || !TEAMS.includes(payload.team)) return;
-      if (!usesTeams(room.selectedGame, room.settings?.[room.selectedGame], ids.length)) return;
+      const teamCount = this.teamCount(room);
+      if (room.status !== 'rules_ready' || !ALL_TEAMS.slice(0, teamCount).includes(payload.team)) return;
       const isHost = room.players[clientId].role === 'host';
       const targetId = isHost && ids.includes(payload.id) ? payload.id : clientId;
       if (room.teams?.[targetId] === payload.team) return;
-      room.teams = pickTeam(ids, room.teams, targetId, payload.team);
+      room.teams = pickTeam(ids, room.teams, targetId, payload.team, teamCount);
       this.askEverybodyAgain(room);
       this.publishMembers(room);
       return;
@@ -1555,8 +1644,9 @@ export class GameRoom extends DurableObject {
     if (event === EVENTS.SHUFFLE_TEAMS) {
       const ids = this.seatIds(room);
       if (room.status !== 'rules_ready' || room.players[clientId].role !== 'host' || ids.length < 3) return;
-      if (!usesTeams(room.selectedGame, room.settings?.[room.selectedGame], ids.length)) return;
-      room.teams = shuffleTeams(ids, room.teams);
+      const teamCount = this.teamCount(room);
+      if (!teamCount) return;
+      room.teams = shuffleTeams(ids, room.teams, teamCount);
       this.askEverybodyAgain(room);
       this.publishMembers(room);
       this.broadcast(EVENTS.SYSTEM_MSG, this.sysMsg('Chủ phòng vừa xáo lại đội.'));
@@ -1583,15 +1673,18 @@ export class GameRoom extends DurableObject {
       const sanitized = sanitizeSettings(gameType, payload?.settings);
       if (
         TEAM_MODE_GAMES.includes(gameType) &&
-        sanitized.teamMode === '2v2' &&
+        ['2v2', 'teams'].includes(sanitized.teamMode) &&
         Object.keys(room.players).length < 4
       ) {
         sanitized.teamMode = 'ffa';
       }
       // Skills belong to each player and never travel with the shared settings
       if (REFRESH_PICKS[gameType]) sanitized.picks = REFRESH_PICKS[gameType](room).picks;
+      if (gameType === GAME_TYPES.UNO) noteByHand(room.settings?.[gameType], sanitized);
       const sidesBefore = JSON.stringify(this.sidesNow(room));
+      const teamsBefore = this.teamCount(room);
       room.settings = { ...(room.settings || defaultAllSettings()), [gameType]: sanitized };
+      if (this.teamCount(room) !== teamsBefore) this.balance(room);
 
       // Reset ready flags if settings changed during rules_ready so everyone confirms updated rules
       if (room.status === 'rules_ready' && room.selectedGame === gameType) {
@@ -1640,18 +1733,6 @@ export class GameRoom extends DurableObject {
       if (room.players[clientId].role !== 'host') return;
       // Somebody still alone may choose too: whoever opens the invite link then lands right in that game
       if (!['waiting', 'lobby'].includes(room.status) || !validateGameType(gameType)) return;
-
-      const playerCount = Object.keys(room.players).length;
-      const meta = GAME_META[gameType];
-      const maxAllowed = meta?.maxPlayers ?? 2;
-      if (playerCount > maxAllowed) {
-        this.sendTo(
-          clientId,
-          EVENTS.SYSTEM_MSG,
-          this.sysMsg(`${meta?.title || 'Trò chơi này'} chỉ hỗ trợ tối đa ${maxAllowed} người (phòng đang có ${playerCount} người).`)
-        );
-        return;
-      }
 
       await this.openRules(room, gameType);
       return;

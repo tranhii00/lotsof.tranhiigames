@@ -360,13 +360,15 @@ export function useGameSocket() {
 
     socket.on(EVENTS.SUMO_ROUND_END, (payload) => {
       dispatch({ type: 'SUMO_ROUND_END', payload });
-      if (payload.winnerId) playOutcome(payload.winnerId === myId);
+      if (payload.winnerTeam) playOutcome(payload.teamMap?.[myId] === payload.winnerTeam);
+      else if (payload.winnerId) playOutcome(payload.winnerId === myId);
       else sfx.playBuzzer();
     });
 
     socket.on(EVENTS.SUMO_GAME_OVER, (payload) => {
       dispatch({ type: 'SUMO_OVER_MARK', payload });
-      playOutcome(payload.winnerId === myId, Boolean(payload.winnerId));
+      const { winnerId, winnerTeam, teamMap, stats } = payload;
+      playOutcome(winnerTeam ? teamMap?.[myId] === winnerTeam && !stats?.quit?.[myId] : winnerId === myId, Boolean(winnerId || winnerTeam));
       showResult(GAME_TYPES.SUMO_ARENA, payload);
     });
 
@@ -393,7 +395,9 @@ export function useGameSocket() {
     socket.on(EVENTS.TUNNEL_QUIT, (payload) => dispatch({ type: 'TUNNEL_QUIT', payload }));
     socket.on(EVENTS.TUNNEL_GAME_OVER, (payload) => {
       dispatch({ type: 'TUNNEL_OVER_MARK', payload });
-      playOutcome(payload.winnerId === myId && !payload.stats?.quit?.[myId], Boolean(payload.winnerId));
+      const { winnerId, winnerTeam, teamMap, stats } = payload;
+      const won = winnerTeam ? teamMap?.[myId] === winnerTeam : winnerId === myId;
+      playOutcome(won && !stats?.quit?.[myId], Boolean(winnerId || winnerTeam));
       showResult(GAME_TYPES.LANTERN_RUN, payload);
     });
 
@@ -667,6 +671,8 @@ export function useGameSocket() {
   const transferHost = useCallback((id) => socket.emit(EVENTS.TRANSFER_HOST, { id }), []);
   const lockRoom = useCallback((locked) => socket.emit(EVENTS.LOCK_ROOM, { locked }), []);
   const pickTeam = useCallback((team, id) => socket.emit(EVENTS.PICK_TEAM, { team, id }), []);
+  const standUp = useCallback((id) => socket.emit(EVENTS.STAND_UP, id ? { id } : {}), []);
+  const allowVoice = useCallback((id, on) => socket.emit(EVENTS.VOICE_ALLOW, { id, on }), []);
   const takeSeat = useCallback((wants = true) => socket.emit(EVENTS.TAKE_SEAT, { wants }), []);
   const toggleReviewBoard = useCallback(() => dispatch({ type: 'TOGGLE_REVIEW_BOARD' }), []);
 
@@ -695,6 +701,7 @@ export function useGameSocket() {
       wishes: state.wishes,
       game: state.screen === 'rules_ready' ? state.rulesGameType : state.screen,
       seat: spectating ? seatFor(state, socket.id) : null,
+      limit: seatFor(state, socket.id).limit,
     },
     myName,
     setMyName,
@@ -762,6 +769,8 @@ export function useGameSocket() {
       lockRoom,
       pickTeam,
       takeSeat,
+      standUp,
+      allowVoice,
       toggleReviewBoard,
     },
   };

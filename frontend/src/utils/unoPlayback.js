@@ -91,6 +91,8 @@ export function applyUnoEvent(view, e, final, me) {
     }
     case 'reverse':
       return { ...view, dir: -view.dir };
+    case 'back':
+      return { ...view, auto: { ...view.auto, [e.by]: false } };
     case 'swap':
     case 'rotate':
       return { ...view, hand: final.hand, counts: final.counts, partner: final.partner };
@@ -129,9 +131,12 @@ export function unoShout(e, nameOf, me) {
         ? { big: 'BẮT BÀI!', text: `${nameOf(e.who)} đánh láo, phải bốc bài`, kind: 'bad' }
         : { big: 'BẮT HỤT!', text: `${nameOf(e.who)} đánh đúng, ${nameOf(e.by)} bốc thêm 2`, kind: 'info' };
     case 'out':
-      return { big: 'LOẠI', text: `${nameOf(e.who)} ôm đủ 25 lá`, kind: 'bad' };
+      return { big: 'LOẠI', text: `${nameOf(e.who)} ôm đủ ${e.n || 25} lá`, kind: 'bad' };
     case 'timeout':
-      return { text: `⏱ ${nameOf(e.by)} hết giờ (${e.count}/3)` };
+      if (e.auto) return { text: `⏱ ${nameOf(e.by)} vắng, bàn đánh hộ` };
+      return { text: `⏱ ${nameOf(e.by)} hết giờ${e.auto === undefined ? ` (${e.count}/3)` : ''}` };
+    case 'back':
+      return { text: `${nameOf(e.by)} đã quay lại` };
     case 'quit':
       return { text: `${nameOf(e.who)} rời ván` };
     case 'shuffle':
@@ -148,6 +153,7 @@ export function unoHint(view, me, nameOf, { playable, isTouch }) {
   if (view.phase === 'hand_over' || view.phase === 'over') return '';
   if (view.out[me]) return 'Bạn bị loại khỏi ván này, chờ ván sau nha';
   if (view.quit[me]) return 'Bạn đã rút khỏi trận, đang xem';
+  if (view.auto?.[me]) return 'Bàn đang đánh hộ bạn';
   if (view.turn !== me) {
     if (view.phase === 'roulette') return `${nameOf(view.turn)} đang chọn màu để quay`;
     return view.pending > 0 ? `${nameOf(view.turn)} đang bị phạt +${view.pending}` : `Lượt của ${nameOf(view.turn)}`;

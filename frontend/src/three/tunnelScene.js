@@ -39,12 +39,13 @@ import * as art from './tunnelArt.js';
 const BEHIND = 5; // Rows kept behind the runner
 const AHEAD = 48;
 const ROWS = BEHIND + AHEAD;
-const MAX_COLS = 18;
-const MAX_CRATES = 220;
+const MAX_COLS = 24;
+const MAX_CRATES = 300;
 const MAX_BITS = 170;
 const FLOATERS = 46;
 const MAX_PIXELS = 1_250_000;
 const BEND = 0.0021;
+const CLEAR_VIEW = 1.5; // Nobody else so close to the line from the camera to my runner
 
 const damp = (now, to, rate, dt) => now + (to - now) * (1 - Math.exp(-rate * dt));
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -361,7 +362,10 @@ export class TunnelScene {
     this.uniforms.uFrom.value = -(s + 5);
     this._drawPanels(course, source.world, lead.r);
     this._drawGifts(course, source.runner(lead.id));
-    for (const a of list) this._drawActor(dt, a, course);
+    for (const a of list) {
+      this._drawActor(dt, a, course);
+      if (list.length > 4) this._clearView(a, lead);
+    }
     this._drawSky(dt);
     this._drawBits(dt);
     this.renderer.render(this.scene, this.camera);
@@ -429,7 +433,7 @@ export class TunnelScene {
         let wobble = 0;
         if (type === CRACKED) {
           const t = world.cracks.get(row * cols + col);
-          if (t !== undefined && now >= t && now < t + TUNE.CRACK_BACK) {
+          if (t !== undefined && now >= t && now < t + world.crackBack) {
             const age = now - t;
             if (age < TUNE.CRACK_DELAY) wobble = Math.sin(age * 2.2) * 0.07;
             else {
@@ -595,6 +599,33 @@ export class TunnelScene {
     const far = this.camera.position.z - p.z;
     p.project(this.camera);
     actor.tag = p.z < 1 && far > 1 && far < 75 ? { x: ((p.x + 1) / 2) * this.size[0], y: ((1 - p.y) / 2) * this.size[1], far } : null;
+  }
+
+  /** In a crowd somebody is often between the camera and my runner: those are left out, people beside me or on other walls stay. */
+  _clearView(a, lead) {
+    const actor = this.actors.get(a.id);
+    const behind = a.pos[2] - lead.pos[2];
+    if (!actor || a === lead || behind < 0.9 || behind > 6) return;
+    const eye = this.camera.position;
+    const [ax, ay, az] = this._heart(a);
+    const [lx, ly, lz] = this._heart(lead);
+    const dx = lx - eye.x;
+    const dy = ly - eye.y;
+    const dz = lz - eye.z;
+    const px = ax - eye.x;
+    const py = ay - eye.y;
+    const pz = az - eye.z;
+    const k = Math.max(0, Math.min(1, (px * dx + py * dy + pz * dz) / (dx * dx + dy * dy + dz * dz || 1)));
+    if (Math.hypot(px - dx * k, py - dy * k, pz - dz * k) > CLEAR_VIEW) return;
+    actor.root.visible = false;
+    actor.shadow.visible = false;
+    actor.tag = null;
+  }
+
+  /** The middle of a runner's body, above the feet. */
+  _heart({ id, pos }) {
+    const up = this.actors.get(id)?.up || 0;
+    return [pos[0] - Math.sin(up) * 0.8, pos[1] + Math.cos(up) * 0.8, pos[2]];
   }
 
   tagOf(id) {

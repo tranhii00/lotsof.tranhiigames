@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { BIG_VOICE_ROOM, MAX_OPEN_MICS } from '../../shared/voiceRules.js';
 import { useRoom } from '../state/RoomContext';
 import { speakersFor, useVoice, voice } from '../utils/voice';
 import { MicIcon, SpeakerIcon } from './Icons';
@@ -66,14 +67,16 @@ function Speaker({ person, loud, connecting, team, setting, canVolume }) {
 
 /** Microphone and speaker switches, and who can be heard right now. */
 export default function VoiceBar() {
-  const { me, players, spectators } = useRoom();
+  const { me, players, spectators, spectating, isHost, actions } = useRoom();
   const view = useVoice();
-  const { supported, mic, ear, micTeam, earTeam, sides, busy, problem, states, talking, links, people, canVolume, hold } = view;
+  const { supported, mic, ear, micTeam, earTeam, sides, busy, problem, states, talking, links, people, canVolume, hold, hand, opening } = view;
   const [hasKeyboard] = useState(() => window.matchMedia('(hover: hover) and (pointer: fine)').matches);
   const loud = new Set(talking.split(','));
   const others = [...players, ...spectators].filter((p) => p.id !== me);
   const calling = speakersFor(view, me);
   const speakers = others.filter((p) => calling.includes(p.id));
+  const big = players.length + spectators.length >= BIG_VOICE_ROOM;
+  const asking = isHost && big ? spectators.filter((p) => states[p.id]?.hand || states[p.id]?.mic) : []; // Watching, and wants to talk or does
   const blocked = others.filter((p) => links[p.id] === 'blocked');
 
   if (!supported) return <p className={styles.note}>Trình duyệt này chưa trò chuyện bằng giọng nói được.</p>;
@@ -89,7 +92,7 @@ export default function VoiceBar() {
         <div className={styles.switches}>
           <button type="button" className={`${styles.switch} ${mic ? styles.on : ''} ${loud.has(me) ? styles.loud : ''}`} aria-pressed={mic} disabled={busy} onClick={() => voice.setMic(!mic)}>
             <MicIcon off={!mic} />
-            {busy ? 'Đang mở...' : mic ? 'Đang mở mic' : 'Mở mic'}
+            {busy ? 'Đang mở...' : hand ? '✋ Đang giơ tay' : mic ? 'Đang mở mic' : big && spectating ? '✋ Giơ tay nói' : 'Mở mic'}
           </button>
           <button type="button" className={`${styles.switch} ${ear ? styles.on : ''} ${!ear && speakers.length ? styles.call : ''}`} aria-pressed={ear} onClick={() => voice.setEar(!ear)}>
             <SpeakerIcon off={!ear} />
@@ -97,6 +100,24 @@ export default function VoiceBar() {
           </button>
         </div>
       )}
+      {hand && (
+        <p className={styles.note} role="status">
+          {spectating ? 'Phòng đông nên người xem cần chủ phòng cho nói. Chủ phòng đang thấy bạn giơ tay.' : `Đã đủ ${MAX_OPEN_MICS} mic đang mở. Có người tắt mic là tới lượt bạn.`}
+        </p>
+      )}
+      {opening && (
+        <p className={styles.note} role="status">
+          Hết trận đội, 3 giây nữa cả phòng sẽ nghe bạn nói.
+        </p>
+      )}
+      {asking.map((p) => (
+        <p key={p.id} className={styles.asking}>
+          <span>{states[p.id].hand ? `✋ ${p.name} xin nói` : `🎙 ${p.name} (đang xem) đang mở mic`}</span>
+          <button type="button" onClick={() => actions.allowVoice(p.id, Boolean(states[p.id].hand))}>
+            {states[p.id].hand ? 'Cho nói' : 'Ngưng'}
+          </button>
+        </p>
+      ))}
       {speakers.length > 0 && (
         <ul className={styles.speakers} aria-label="Đang mở mic">
           {speakers.map((p) => (

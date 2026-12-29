@@ -119,7 +119,7 @@ export class RemoteRace {
     this.last = 0;
     for (const [p, t] of cracks) this.world.cracks.set(p, t);
     this.world.fx.push(...fx);
-    this.ghostWorld = { ...makeWorld(this.course, options.last), cracks: this.world.cracks, test: true };
+    this.ghostWorld = { ...makeWorld(this.course, options.last, this.world.crackBack), cracks: this.world.cracks, test: true };
     for (const r of this.race.runners) {
       if (packs[r.id]) unpackRunner(packs[r.id], r);
       this.base[r.id] = { ...r };
@@ -226,7 +226,7 @@ export class RemoteRace {
     for (const e of events) {
       if (e.k === 'crack') {
         const t = this.world.cracks.get(e.p);
-        if (t === undefined || e.t > t + 300 || e.t < t) this.world.cracks.set(e.p, e.t);
+        if (t === undefined || e.t >= t + this.world.crackBack || e.t < t) this.world.cracks.set(e.p, e.t);
       } else if (e.k === 'fx') this.world.fx.push({ id: e.id, at: e.at, k: e.fx, v: e.v });
       // My own doings were shown the moment they happened, unless the page had guessed wrong
       const known = e.id === this.meId && e.k !== 'fx' ? this.told.findIndex((t) => t.k === e.k) : -1;

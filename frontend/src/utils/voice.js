@@ -2,6 +2,7 @@
 // Two devices meet only while one of them talks and the other one listens. While I talk to my team only, my sound is
 // cut here, before it leaves: a device of the other side never receives any of it.
 import { useSyncExternalStore } from 'react';
+import { CROWD } from '../../shared/protocol.js';
 import { meet, reaches } from '../../shared/voiceRules.js';
 
 const ICE_SERVERS = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
@@ -12,6 +13,7 @@ const MAX_TRIES = 3;
 const LINGER_MS = 4_000; // A silent connection waits this long: whoever switches between team and everybody soon needs it again
 const FIRST_ASK_MS = 800; // No call from the other device yet: ask for it...
 const ASK_MS = 3_500; // ...and again
+const OPEN_ALL_MS = 3_000; // After a team match, before the whole room hears what I say to my team
 const LOOK_MS = 140; // How often to look who is talking
 const LOUD = 0.018;
 const STILL_TALKING_MS = 450;
@@ -84,6 +86,8 @@ export class VoiceChat {
       heard: talking.some((id) => id !== this.me && this._isAudible(id)), // Somebody's voice comes out of my speaker
       busy: this.busy,
       problem: this.problem,
+      hand: this._waits(),
+      opening: Boolean(this.opening),
       states: this.states,
       talking: talking.join(),
       links: Object.fromEntries([...this.peers].map(([id, p]) => [id, p.status])),
@@ -190,9 +194,32 @@ export class VoiceChat {
   }
 
   // ── Who hears whom ──
+  /** My microphone is open here, but in a big room it is not my turn yet: then nobody gets my sound. */
+  _waits() {
+    return this.mic && Boolean(this.states[this.me]?.hand);
+  }
+
+  /** The match of my team is over. What I was just saying to them must not suddenly reach everybody. */
+  _useSides(next) {
+    const wait = !next && this.sides && this.mic && this.micTeam && Object.keys(this.sides).length >= CROWD;
+    if (wait) {
+      this.opening ||= setTimeout(() => {
+        this.opening = null;
+        this.sides = null;
+        this._applySound();
+        this._match();
+        this._tell();
+      }, OPEN_ALL_MS);
+      return;
+    }
+    clearTimeout(this.opening);
+    this.opening = null;
+    this.sides = next;
+  }
+
   /** The server's list, but with my own switches as they are right now. */
   _all() {
-    return { ...this.states, [this.me]: { mic: this.mic, ear: this.ear, micTeam: this.micTeam, earTeam: this.earTeam } };
+    return { ...this.states, [this.me]: { mic: this.mic && !this._waits(), ear: this.ear, micTeam: this.micTeam, earTeam: this.earTeam } };
   }
 
   _isAudible(id) {
@@ -261,12 +288,13 @@ export class VoiceChat {
       this.micTeam = false;
       this.earTeam = false;
       this.people = {};
+      this.sides = null;
     }
     const back = online && !this.online;
     this.me = me;
     this.online = online;
     this.states = states || {};
-    this.sides = sides || null;
+    this._useSides(sides || null);
     this._applySound();
     // The server forgets me when my connection breaks
     const known = this.states[me];

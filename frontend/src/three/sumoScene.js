@@ -20,7 +20,8 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
-import { SUMO_TILES, TILE_GONE, TILE_SOLID, TILE_WARN } from '../../shared/sumoPhysics.js';
+import { ALL_SUMO_TILES, SUMO_TILES, TILE_GONE, TILE_SOLID, TILE_WARN } from '../../shared/sumoPhysics.js';
+import { SUMO_CONFIG } from '../../shared/protocol.js';
 import { AnimalFactory } from './sumoAnimals.js';
 
 const GRAVITY = 26;
@@ -41,6 +42,7 @@ export class SumoScene {
     this.container = container;
     this.reducedMotion = reducedMotion;
     this.actors = new Map();
+    this.ringCount = SUMO_CONFIG.RINGS;
     this.celebrating = null;
     this.shake = 0;
     this.time = 0;
@@ -116,7 +118,7 @@ export class SumoScene {
   }
 
   _buildTiles() {
-    this.tiles = SUMO_TILES.map((t) => ({
+    this.tiles = ALL_SUMO_TILES.map((t) => ({
       x: t.x,
       z: t.y,
       ring: t.ring,
@@ -174,7 +176,7 @@ export class SumoScene {
 
   // ── Round setup ────────────────────────────────────────────────
 
-  /** @param players [{ id, avatarId, color, alive, x, y }] */
+  /** @param players [{ id, avatarId, color, alive, x, y, me }] me: draw the extra ring around this one */
   resetRound(players, tileStates, { intro = false } = {}) {
     this.celebrating = null;
     this.shake = 0;
@@ -193,6 +195,11 @@ export class SumoScene {
       );
       marker.rotation.x = -Math.PI / 2;
       marker.position.y = 0.025;
+      if (p.me) {
+        // With many people on the ice (or a whole team in my colour) I must find myself at a glance
+        const mine = new Mesh(new RingGeometry(0.94, 1.06, 40), new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.95, depthWrite: false }));
+        marker.add(mine);
+      }
       this.scene.add(root, marker);
 
       this.actors.set(p.id, {
@@ -201,7 +208,7 @@ export class SumoScene {
         marker,
         x: p.x,
         z: p.y,
-        y: intro ? 7 + i * 1.2 : 0,
+        y: intro ? 7 + Math.min(i, 3 + (i % 3) * 0.4) * 1.2 : 0, // The tenth must also be down before the fight begins
         vy: 0,
         landed: !intro,
         alive: p.alive,
@@ -215,8 +222,10 @@ export class SumoScene {
       marker.visible = false;
     });
 
+    const tileCount = tileStates.length || SUMO_TILES.length;
+    this._setRings(ALL_SUMO_TILES[tileCount - 1].ring);
     this.tiles.forEach((t, i) => {
-      t.state = Number(tileStates[i] ?? TILE_SOLID);
+      t.state = i < tileCount ? Number(tileStates[i] ?? TILE_SOLID) : TILE_GONE; // The outermost ring is for many players only
       t.hidden = t.state === TILE_GONE;
       t.y = intro ? -4 : 0;
       t.vy = 0;
@@ -227,16 +236,28 @@ export class SumoScene {
     this.tileMesh.instanceColor.needsUpdate = true;
   }
 
+  /** A bigger arena needs the camera further away and shadows further out. */
+  _setRings(rings) {
+    if (rings === this.ringCount) return;
+    this.ringCount = rings;
+    const reach = rings > SUMO_CONFIG.RINGS ? 12.4 : 10.5;
+    Object.assign(this.sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach });
+    this.sun.shadow.camera.updateProjectionMatrix();
+    if (this.width) this._fitCamera();
+  }
+
   _removeActor(actor) {
     this.scene.remove(actor.root, actor.marker);
-    actor.marker.geometry.dispose();
-    actor.marker.material.dispose();
+    for (const mesh of [actor.marker, ...actor.marker.children]) {
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    }
   }
 
   /** Apply authoritative tile states. Returns how many tiles just started cracking. */
   setTiles(tileStates) {
     let cracked = 0;
-    for (let i = 0; i < this.tiles.length; i++) {
+    for (let i = 0; i < Math.min(this.tiles.length, tileStates.length); i++) {
       const next = Number(tileStates[i]);
       const t = this.tiles[i];
       if (next === t.state) continue;
@@ -298,8 +319,8 @@ export class SumoScene {
     if (actor) this.puff(actor.x, 0.15, actor.z, { count: 9, speed: 2.6, up: 1.4, size: 0.12, color: '#eaf8ff' });
   }
 
-  celebrate(id) {
-    this.celebrating = id;
+  celebrate(ids) {
+    this.celebrating = new Set(ids);
   }
 
   // ── Per-frame update ───────────────────────────────────────────
@@ -432,7 +453,7 @@ export class SumoScene {
 
     let hop = Math.abs(Math.sin(actor.walk)) * 0.09 * run;
     let twist = 0;
-    if (this.celebrating === id) {
+    if (this.celebrating?.has(id)) {
       hop = Math.abs(Math.sin(this.time * 6)) * 0.75;
       twist = this.time * 5;
     }
@@ -513,9 +534,9 @@ export class SumoScene {
   _fitCamera() {
     const elevation = (this.camera.aspect < 1.1 ? 60 : 50) * (Math.PI / 180);
     const rim = [];
-    for (const { x, y } of SUMO_TILES) {
+    for (const { x, y, ring } of ALL_SUMO_TILES) {
+      if (ring !== this.ringCount) continue; // Only the outline matters
       const len = Math.hypot(x, y);
-      if (len < 7) continue; // Only the outline matters
       const k = (len + 1.1) / len;
       rim.push([x * k, 0, y * k]);
       if (y < 0) rim.push([x, 1.9, y]); // Head and name tag of someone at the far edge

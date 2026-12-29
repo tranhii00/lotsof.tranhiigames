@@ -32,6 +32,41 @@
   gap: 8px;
 }
 
+/* Five people and more: smaller figures, up to six in a row */
+.crowd {
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  gap: 12px 6px;
+}
+
+.crowd .figure {
+  height: 66px;
+}
+
+.crowd .figure canvas {
+  transform: scale(0.72);
+  transform-origin: 50% 100%;
+}
+
+.crowd .figure::before {
+  width: min(70px, 90%);
+  height: 18px;
+}
+
+.crowd .plus {
+  width: 34px;
+  height: 34px;
+  margin-bottom: 10px;
+}
+
+.crowd .seatName {
+  font-size: 0.82rem;
+  -webkit-line-clamp: 1;
+}
+
+.crowd .seatStatus {
+  font-size: 0.7rem;
+}
+
 .seat,
 .emptySeat {
   min-width: 0;
@@ -486,6 +521,15 @@
 
   .seats {
     gap: 4px;
+  }
+
+  .crowd {
+    grid-template-columns: repeat(auto-fit, minmax(68px, 1fr));
+    gap: 10px 4px;
+  }
+
+  .crowd .figure {
+    height: 62px;
   }
 
   .figure {

@@ -15,7 +15,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 const INK = '#1b1f2e';
 
 /**
- * Builds the 8 lobby avatars as round low-poly wrestlers out of shared primitives (no model files).
+ * Builds the lobby avatars as round low-poly wrestlers out of shared primitives (no model files).
  * Models stand on y = 0 and face +z. Every animal is baked into a single vertex-colored mesh, so it
  * costs one draw call instead of ~25.
  */
@@ -214,5 +214,56 @@ const ANIMALS = {
       f.part(g, 'box', '#0f766e', [0, 0.54, 0.61], [0.13, 0.022, 0.03]);
     },
     ownEyes: true,
+  },
+  duck: {
+    body: '#fde047',
+    belly: '#fef9c3',
+    limb: '#f97316',
+    features(f, g) {
+      f.part(g, 'sphere', '#f97316', [0, 0.63, 0.62], [0.21, 0.06, 0.2]);
+      f.part(g, 'sphere', '#ea580c', [0, 0.57, 0.6], [0.16, 0.04, 0.15]);
+      f.pair(g, 'sphere', '#facc15', [0.6, 0.62, -0.08], [0.09, 0.24, 0.32], [0.3, 0, 0]);
+      f.part(g, 'cone', '#fde047', [0, 1.24, -0.02], [0.08, 0.26, 0.08], [-0.35, 0, 0]);
+      f.part(g, 'cone', '#facc15', [0, 0.62, -0.68], [0.2, 0.36, 0.12], [-0.9, 0, 0]);
+    },
+  },
+  owl: {
+    body: '#92400e',
+    belly: '#f3dcb8',
+    limb: '#78350f',
+    features(f, g) {
+      f.pair(g, 'cone', '#78350f', [0.32, 1.17, 0.04], [0.13, 0.32, 0.1], [0, 0, -0.35]);
+      f.pair(g, 'sphere', '#fef3c7', [0.2, 0.8, 0.45], [0.19, 0.2, 0.1], [0, 0.35, 0]);
+      f.pair(g, 'sphere', INK, [0.2, 0.8, 0.54], [0.09, 0.1, 0.05]);
+      f.pair(g, 'sphere', '#ffffff', [0.23, 0.84, 0.58], [0.032, 0.036, 0.02]);
+      f.part(g, 'cone', '#f59e0b', [0, 0.66, 0.6], [0.07, 0.18, 0.08], [Math.PI, 0, 0]);
+      f.pair(g, 'sphere', '#78350f', [0.6, 0.6, -0.08], [0.09, 0.3, 0.3], [0.25, 0, 0]);
+    },
+    ownEyes: true,
+  },
+  dog: {
+    body: '#e9c08a',
+    belly: '#fff6e6',
+    limb: '#c98f52',
+    features(f, g) {
+      f.pair(g, 'sphere', '#7c4a24', [0.5, 0.92, 0.05], [0.11, 0.28, 0.17], [0, 0, 0.3]);
+      f.part(g, 'sphere', '#fff6e6', [0, 0.62, 0.56], [0.2, 0.15, 0.16]);
+      f.part(g, 'sphere', INK, [0, 0.69, 0.71], [0.075, 0.055, 0.05]);
+      f.part(g, 'sphere', '#fb7185', [0, 0.51, 0.68], [0.06, 0.08, 0.03]);
+      f.part(g, 'sphere', '#7c4a24', [0, 0.74, -0.68], [0.09, 0.26, 0.1], [-0.5, 0, 0]);
+    },
+  },
+  bee: {
+    body: '#facc15',
+    belly: '#fef9c3',
+    limb: '#3a2b18',
+    features(f, g) {
+      for (const [y, r] of [[0.98, 0.45], [0.62, 0.605]]) f.part(g, 'cylinder', '#3a2b18', [0, y, -0.04], [r, 0.09, r * 0.95]);
+      f.pair(g, 'cylinder', '#3a2b18', [0.18, 1.24, 0.06], [0.022, 0.28, 0.022], [0, 0, -0.35]);
+      f.pair(g, 'sphere', '#3a2b18', [0.24, 1.39, 0.06], [0.065, 0.065, 0.065]);
+      f.pair(g, 'sphere', '#dbeafe', [0.42, 0.98, -0.42], [0.34, 0.22, 0.04], [0, 0.5, 0.5]);
+      f.part(g, 'cone', '#3a2b18', [0, 0.42, -0.68], [0.07, 0.24, 0.07], [-Math.PI / 2, 0, 0]);
+      f.part(g, 'box', '#7c2d12', [0, 0.65, 0.6], [0.14, 0.022, 0.03]);
+    },
   },
 };

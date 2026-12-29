@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { PLAYER_COLORS, TEAM_COLORS, TEAM_LABELS, sanitizeAvatar } from '../constants';
+import { PLAYER_COLORS, TEAM_COLORS, TEAM_ICONS, TEAM_LABELS, sanitizeAvatar } from '../constants';
 import { UNO_COLORS, cardOf, cardPoints } from '../../shared/unoRules.js';
 import { CARD_COLORS, COLOR_NAMES, sortHand } from '../utils/unoPlayback';
 import { ClockRing, TalkBubble } from './TableTalk';
@@ -27,7 +27,7 @@ export function flyIn(el, from, { delay = 0, ms = 380, turn = 0, spin = 0 } = {}
   );
 }
 
-export function Seat({ id, view, player, me, place, seatRef, said, clock, away, onTarget, risk, score, tick }) {
+export function Seat({ id, view, player, label, me, place, seatRef, said, clock, away, onTarget, risk, score, tick, next, drop = 0 }) {
   const av = sanitizeAvatar(player?.avatar);
   const on = view.turn === id && view.phase !== 'hand_over' && view.phase !== 'over';
   const count = view.counts[id] || 0;
@@ -49,6 +49,8 @@ export function Seat({ id, view, player, me, place, seatRef, said, clock, away, 
       data-turn={on || undefined}
       data-gone={Boolean(gone) || undefined}
       data-risk={risk || undefined}
+      data-next={next || undefined}
+      style={drop ? { '--drop': `${drop}px` } : undefined}
     >
       <TalkBubble said={said} below={place !== 'bottom'} />
       {onTarget ? (
@@ -60,9 +62,10 @@ export function Seat({ id, view, player, me, place, seatRef, said, clock, away, 
         face
       )}
       <span className={styles.who}>
-        <span className={styles.name}>
-          {id === me ? 'Bạn' : player?.name || 'Người chơi'}
-          {away ? ' ⏳' : ''}
+        <span className={styles.name} title={player?.name}>
+          {place === 'crowd' && view.teams ? `${TEAM_ICONS[view.teams[id]]} ` : ''}
+          {id === me ? 'Bạn' : label || player?.name || 'Người chơi'}
+          {away ? ' ⏳' : view.auto?.[id] ? ' 💤' : ''}
         </span>
         {score !== null && <span className={`${styles.points} tabular-nums`}>{score}đ</span>}
       </span>
@@ -203,22 +206,27 @@ function Countdown({ until }) {
 /** End of a hand: what everybody still held and what it was worth. */
 export function HandResult({ view, players, me, until }) {
   const { result, teams, scores, settings } = view;
-  const winnerName = result.winners.map((id) => (id === me ? 'Bạn' : players[id]?.name || 'Người chơi')).join(' & ');
+  const crowd = view.order.length > 4;
+  const worth = (id) => (result.hands[id] || []).reduce((sum, c) => sum + cardPoints(cardOf(view.mode, c)), 0);
+  const people = view.order.filter((id) => !view.quit[id]);
+  if (crowd) people.sort((a, b) => Number(result.winners.includes(b)) - Number(result.winners.includes(a)) || (view.out[a] ? 1 : 0) - (view.out[b] ? 1 : 0) || worth(a) - worth(b));
+  const sides = teams ? Object.keys(scores).sort((a, b) => scores[b] - scores[a]) : [];
+  const winnerName = teams && result.winners.length > 2 ? TEAM_LABELS[result.side] : result.winners.map((id) => (id === me ? 'Bạn' : players[id]?.name || 'Người chơi')).join(' & ');
   return (
-    <div className={styles.handResult} role="status">
+    <div className={styles.handResult} data-crowd={crowd || undefined} role="status">
       <strong className={styles.resultTitle}>
         {winnerName} {result.how === 'mercy' ? 'trụ lại cuối cùng!' : 'hết bài!'}
         {settings.target > 0 && <em className="tabular-nums"> +{result.points}đ</em>}
       </strong>
       <ul>
-        {view.order.filter((id) => !view.quit[id]).map((id) => {
+        {people.map((id) => {
           const cards = result.hands[id] || [];
-          const points = cards.reduce((sum, c) => sum + cardPoints(cardOf(view.mode, c)), 0);
+          const points = worth(id);
           return (
             <li key={id} data-win={result.winners.includes(id) || undefined}>
-              <span className={styles.resultName}>{id === me ? 'Bạn' : players[id]?.name || 'Người chơi'}</span>
+              <span className={styles.resultName}>{teams && crowd ? `${TEAM_ICONS[teams[id]]} ` : ''}{id === me ? 'Bạn' : players[id]?.name || 'Người chơi'}</span>
               <span className={styles.resultCards}>
-                {view.out[id] ? <small>Bị loại vì 25 lá</small> : cards.length === 0 ? <small>Hết bài 🎉</small> : cards.slice(0, 16).map((c) => (
+                {view.out[id] ? <small>Bị loại vì {view.limit || 25} lá</small> : cards.length === 0 ? <small>Hết bài 🎉</small> : crowd ? <small>còn {cards.length} lá</small> : cards.slice(0, 16).map((c) => (
                   <span key={c} className={styles.miniCard}><UnoFace card={cardOf(view.mode, c)} /></span>
                 ))}
               </span>
@@ -228,7 +236,9 @@ export function HandResult({ view, players, me, until }) {
         })}
       </ul>
       {settings.target > 0 && teams && (
-        <span className={styles.resultNote}>{TEAM_LABELS.A} {scores.A}đ – {scores.B}đ {TEAM_LABELS.B}</span>
+        <span className={styles.resultNote}>
+          {sides.length > 2 ? sides.map((t) => `${TEAM_LABELS[t]} ${scores[t]}đ`).join(' • ') : `${TEAM_LABELS.A} ${scores.A}đ – ${scores.B}đ ${TEAM_LABELS.B}`}
+        </span>
       )}
       {view.phase === 'hand_over' && (
         <span className={styles.resultNote}>Đích {settings.target}đ • Ván sau trong <Countdown until={until} /> giây</span>

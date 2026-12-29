@@ -1,4 +1,4 @@
-# 🎮 Đấu Trường Mini — Game Online 2–4 Người trên Cloudflare
+# 🎮 Đấu Trường Mini — Game Online 2–10 Người trên Cloudflare
 
 👉 **Chơi trực tuyến 24/7 (Miễn phí trên Cloudflare Edge):** https://raymondgame.pages.dev
 
@@ -6,14 +6,16 @@
 
 ## 🕹️ 17 Trò Chơi Đối Kháng Real-time
 
+Phòng chứa tối đa **12 người**. UNO, Đèn Kéo Quân và Sumo Rớt Đài chơi tới **10 người**, các game khác 2 hoặc 2–4 người; dư ghế thì ngồi xem. Luật bàn đông chỉ bật từ 5 người, bàn 2–4 người giữ nguyên.
+
 ### ⚡ Hành động & Thể thao (2–4 người)
 
-1. **🏮 Đèn Kéo Quân (3D):** Chạy đua bên trong lồng đèn khổng lồ, rẽ lên vách là vách thành sàn. 3 loại đèn (vuông, lục giác, bát giác), 4 đôi hài, ô nứt, ô băng, thùng gỗ, quạt gió và 5 món đồ. Hai kiểu: **Đua về đích** hoặc **Ai trụ lâu nhất**. Đường đua sinh ngẫu nhiên từ một con số nên mỗi trận một khác.
+1. **🏮 Đèn Kéo Quân (3D):** Chạy đua bên trong lồng đèn khổng lồ, rẽ lên vách là vách thành sàn. 3 loại đèn (vuông, lục giác, bát giác), 4 đôi hài, ô nứt, ô băng, thùng gỗ, quạt gió và 5 món đồ. Hai kiểu: **Đua về đích** hoặc **Ai trụ lâu nhất**. Đường đua sinh ngẫu nhiên từ một con số nên mỗi trận một khác. Từ 5 người: xuất phát trên 3 vách, Sét trúng 2 người ngay phía trước (người cuối bảng đánh được cả người dẫn đầu), Lộn Ngược trúng 1 người, điểm 15 xuống 1; từ 6 người đèn lục giác và bát giác rộng thêm một làn. Chia 2–5 đội, đội lệch người thì điểm được quy đổi.
 2. **🏹 Rối Gỗ Bắn Cung:** Rối gỗ khớp nối bắn nhau trên chòi, xích đu, lưng rùa, cọn nước... Trúng đâu đau đó: trúng tay thì tay rũ, trúng chân thì sụm, trúng đầu thì ngã ngửa choáng váng; nằm vẫn bắn được, bấm **Đứng lên** để dậy. Mỗi ván một loại tên đặc biệt ngẫu nhiên, ai cũng như ai. Có gió, nước dâng. Chơi tự do, `2v2` hoặc cả nhóm vượt đợt.
 3. **🍦 Kem Băng:** Cây kem đi hái trái cây, bấm một nút để dựng hoặc phá cả hàng băng. 3 kiểu: **Vượt ải** cùng nhau (`4` / `8` ải, 5 loại quái, đồng đội chạm vào để cứu), **Hái & Bắt** (một đội hái, một đội bắt, đổi vai mỗi 60 giây, thiếu người thì máy chơi cùng) và **Tranh trái cây** (3 sân, ai hái nhiều nhất thắng). Luật ở `shared/iceRules.js`, `iceWorld.js`, bản đồ và ải ở `iceLevels.js`.
 4. **🎱 Bida (3D / nhìn từ trên):** 4 kiểu chơi: **8 bi**, **Bida Bài** (giữ bài bí mật, bi số mấy rơi thì bỏ lá đó), **9 bi** và **3 băng**. Bi lăn, xoáy, dội băng tính theo vật lý thật; máy chủ tính và chốt mọi cú đánh. Bóp lực, chọn điểm chạm trên bi cái, đường ngắm dài / ngắn / tắt.
 5. **⚽ Bóng Đá Đầu To:** Đá bóng nhìn ngang với 2 gôn, đánh đầu, sút và 6 skill (Sút Lửa, Đóng Băng, Khổng Lồ, Dịch Chuyển, Nam Châm, Tường Chắn). Đá `1v1`, `2v1` hoặc `2v2`, thiếu người thì máy đá cùng. Hòa thì đá hiệp phụ với gôn to hơn. 3 sân vận động.
-6. **🧊 Sumo Rớt Đài (3D):** Thú tròn húc nhau trên đài băng trơn trượt, sàn rụng dần từ ngoài vào trong, ai trụ lại cuối cùng ghi điểm. Chơi tới `3` / `5` điểm. Phần 3D (Three.js) chỉ tải khi mở game này.
+6. **🧊 Sumo Rớt Đài (3D):** Thú tròn húc nhau trên đài băng trơn trượt, sàn rụng dần từ ngoài vào trong, ai trụ lại cuối cùng ghi điểm. Chơi tới `3` / `5` điểm. Từ 5 người tính điểm hạng 5-3-2-1 cộng 1 điểm mỗi lần húc rớt (hoặc chọn luật thường: trụ cuối +1); từ 8 người đài rộng 127 ô. Chia 2–5 đội, húc đồng đội chỉ đẩy nhẹ. Phần 3D (Three.js) chỉ tải khi mở game này.
 7. **💣 Đặt Bom:** Đặt bom phá thùng nhặt đồ (thêm bom, lửa xa, chạy nhanh, đá bom, khiên), né lửa chữ thập và nổ dây chuyền. Sau 75 giây đá rơi khép dần sân. 3 bản đồ, chơi tới `3` / `5` điểm.
 8. **🚀 Xe Tăng Nảy Đạn:** Bắn đạn nảy tường, vòng bo thu hẹp rồi khép hẳn, chơi tự do hoặc `2v2`.
 
@@ -21,7 +23,7 @@
 
 * **Cờ Chặn Tường (3D):** cùng ý tưởng với board game Quoridor. Mỗi lượt đi 1 ô hoặc cắm 1 hàng rào tre dài 2 ô, ai tới bờ bên kia trước là thắng; rào không bao giờ được bịt kín đường (dò đường bằng BFS). Kiểu **Chạy sang bờ kia** hoặc **Giành vương miện** ở giữa, bàn `9×9` / `7×7`, búa phá rào, `2v2`, hiện số bước còn lại, xem lại ván từng nước. Luật ở `shared/wallRules.js`, máy chơi ở `shared/wallBot.js`, cảnh 3D ở `src/three/wallScene.js`, nhạc tự soạn bằng `scripts/make-wall-music.mjs`.
 * **Hẻm Lắm Bẫy:** mỗi vòng chọn đồ rồi đặt vào hẻm (chỗ đứng, đồ hỗ trợ, bẫy, búa tháo), sau đó cả nhóm chạy đua tới xe bánh mì. Tới trước được nhiều xu, người khác dính bẫy của mình thì được thêm. 3 màn (Mái tôn, Chợ đêm, Công trường), đích `12` / `20` / `30` xu, chết thì thành hồn ma bay chơi. Luật ở `shared/alleyRules.js` và `shared/alleyRun.js`, trận đấu ở `shared/alleyMatch.js`, máy chơi ở `shared/alleyBot.js`, phần phòng ở `worker/games/trapAlley.js`, nhạc tự soạn bằng `scripts/make-alley-music.mjs`.
-* **UNO:** luật thường hoặc No Mercy (168 lá), chơi tự do hoặc `2v2`.
+* **UNO:** luật thường hoặc No Mercy (168 lá), 2–10 người, chơi tự do hoặc chia 2–5 đội. Từ 7 người (No Mercy từ 8) dùng 2 bộ bài. Bàn từ 5 người chọn được chia 5 lá và ôm quá 20 lá là bị loại, ai vắng 2 lượt thì bàn đánh hộ; từ 6 người lượt ngắn và diễn nhanh hơn.
 * **Cờ Cá Ngựa:** bản nhanh 2 ngựa hoặc đủ ngựa, có kiểu nhặt phép, chơi tự do hoặc `2v2`.
 
 ### ♟️ Cờ (2 người)
@@ -54,10 +56,11 @@ Bấm **Mở phòng** rồi chọn trong mục **Chơi ngay một mình**. Đang
 * **Nhạc nền riêng của trang**, tự soạn và tự tạo bằng `node scripts/make-music.mjs` (cần ffmpeg): `nhac-intro.mp3` nối liền vào `nhac-nen.mp3`, bài này lặp không có chỗ ngắt.
 * **Chủ phòng** chọn game, mời người khác ra, đưa chủ phòng cho người khác, khóa phòng, xếp đội. Chủ phòng rời đi thì người kế lên thay.
 * **Trò chuyện bằng giọng nói:** nút mic và loa ở phòng và trong mọi trận, người xem cũng dùng được. Tiếng đi thẳng giữa các máy (WebRTC, `src/utils/voice.js`), máy chủ chỉ giúp nối; vài mạng chặn kiểu nối này thì không nghe được nhau.
+* **Phòng đông (từ 7 người):** tối đa 6 mic mở cùng lúc, người chơi được ưu tiên; người xem bấm giơ tay, chủ phòng cho nói.
 * **Kênh Đội:** trận có chia đội thì mic, loa và chat chọn được Đội hoặc Cả phòng (`shared/voiceRules.js`). Tiếng bị cắt ngay trên máy người nói, tin riêng máy chủ chỉ gửi cho đồng đội, xong trận thì tự về Cả phòng. Có tắt tiếng, chỉnh âm lượng từng người, phím M và giữ phím ` để nói.
 * **Khách xin game:** bấm vào thẻ game là chủ phòng thấy tên mình trên thẻ đó; chủ phòng bốc thăm được giữa các game được xin, hoặc bốc đại một game. Trận có chia đội thì chủ phòng xáo đội được.
 * **Bạn bè:** chỉ người đã đăng nhập, hai bên cùng đồng ý (nút Kết bạn trong danh sách thành viên). Bạn bè chỉ thấy mình đang online, ẩn được. Mời thẳng vào phòng, người nhận thấy dòng báo ở đầu trang, đang trong trận thì báo sau trận.
-* **Lên kèo / Hẹn ván sau:** hẹn giờ, game và rủ tối đa 7 bạn, mỗi người bấm Đi hoặc Bận. Trang đang mở nhắc trước 10 phút và lúc tới giờ, người vào trước mở phòng thì cả nhóm được gọi. Trang đóng thì không nhắc được, nên có nút Thêm vào lịch và Gửi Zalo, Mess. Tất cả nằm trong một Durable Object (`worker/FriendsHub.js`), không ghi vào D1.
+* **Lên kèo / Hẹn ván sau:** hẹn giờ, game và rủ tối đa 11 bạn, mỗi người bấm Đi hoặc Bận. Trang đang mở nhắc trước 10 phút và lúc tới giờ, người vào trước mở phòng thì cả nhóm được gọi. Trang đóng thì không nhắc được, nên có nút Thêm vào lịch và Gửi Zalo, Mess. Tất cả nằm trong một Durable Object (`worker/FriendsHub.js`), không ghi vào D1.
 * **Một màn phòng duy nhất** (`RoomScreen`): ghế ngồi, link mời và chọn game ở cùng một chỗ, một mình hay đủ bạn đều vậy. Chọn game trước rồi gửi link thì bạn tới thẳng game đó.
 * **Tự động kết nối lại (Reconnect 25s):** Bấm F5 hoặc rớt mạng ngắn sẽ tự khôi phục đúng trạng thái ván đấu đang chơi.
 * **Mời bạn bè siêu nhanh:** Copy Mã phòng / Copy Link / Chia sẻ nhanh / Quét mã QR.

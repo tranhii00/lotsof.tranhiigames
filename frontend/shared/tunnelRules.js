@@ -23,6 +23,7 @@ export const TUNE = {
   TRIES: 3, // Falls in one section until the runner is carried past it
   CRACK_DELAY: 18,
   CRACK_BACK: 300,
+  CROWD_CRACK_BACK: 150, // With so many feet there would soon be no floor left
   BOOST: 1.4,
   WARN_TICKS: 36, // From somebody using an item against me until it happens
 };
@@ -53,6 +54,16 @@ export const SHOES = [
 
 /** Points for the places in one race. */
 export const RACE_POINTS = [10, 6, 3, 1];
+export const CROWD_RACE_POINTS = [15, 12, 10, 8, 6, 5, 4, 3, 2, 1]; // Five people and more
+export const pointsFor = (runnerCount) => (runnerCount > 4 ? CROWD_RACE_POINTS : RACE_POINTS);
+
+/** { [team]: points }. A team that is one short gets its points scaled up, so 3 against 2 is a fair race. */
+export function teamPoints(scores, teamMap) {
+  const sides = [...new Set(Object.values(teamMap))].sort();
+  const mates = (team) => Object.keys(teamMap).filter((id) => teamMap[id] === team);
+  const most = Math.max(...sides.map((team) => mates(team).length));
+  return Object.fromEntries(sides.map((team) => [team, Math.round((mates(team).reduce((sum, id) => sum + (scores[id] || 0), 0) * most) / mates(team).length)]));
+}
 
 /** Everybody in the room gets a valid pair of shoes. */
 export function normalizeShoes(ids, picks) {
@@ -228,9 +239,12 @@ const MORE = [...EASY, 'ribbon', 'cracked', 'ice', 'springs', 'belts', 'islands'
 /**
  * The same seed gives the same tunnel everywhere. sections: how many until the finish; 0 = it never ends.
  * hard: 0..1 at the start and `slope` more with every section.
+ * wide: one more lane on every wall of the lanterns with six and eight walls, for a full table.
  */
-export function makeCourse({ seed = 1, shape = 0, sections = 14, hard = 0.2, slope = 0.03 }) {
-  const { sides, lanes, lane } = SHAPES[shape];
+export function makeCourse({ seed = 1, shape = 0, sections = 14, hard = 0.2, slope = 0.03, wide = false }) {
+  const { sides, lane } = SHAPES[shape];
+  const wider = wide && sides > 4;
+  const lanes = SHAPES[shape].lanes + (wider ? 1 : 0);
   const cols = sides * lanes;
   const W = lanes * lane;
   const turn = (Math.PI * 2) / sides;
@@ -270,7 +284,7 @@ export function makeCourse({ seed = 1, shape = 0, sections = 14, hard = 0.2, slo
     const before = ctx.col;
     course.entries.push(before);
     // Narrow sections leave time to run round to where they begin
-    for (let r = 0; r < (i === 0 || NARROW.includes(kind) ? RING + 5 : RING); r++) rows.push(full);
+    for (let r = 0; r < (i === 0 || NARROW.includes(kind) ? RING + 5 + (wider ? 3 : 0) : RING); r++) rows.push(full);
     const at = rows.length;
     rows.push(...SECTIONS[kind](ctx, i === 0 ? 0 : level));
     if (i % 2 === 1 || ctx.rng() < 0.3) course.gifts.set(at - 2, (before + 1) % cols);
@@ -285,11 +299,11 @@ export function makeCourse({ seed = 1, shape = 0, sections = 14, hard = 0.2, slo
 // ── Running ─────────────────────────────────────────────────────
 
 /** pace: 1 for people; computer runners may be a little slower. */
-export function makeRunner({ id, shoe = 0, pace = 1, seat = 0, seats = 1 }, course) {
+export function makeRunner({ id, shoe = 0, pace = 1, seat = 0, seats = 1, wall = 0 }, course) {
   return {
     id, shoe, pace,
     tick: 0, state: 'run', // 'run' | 'lost' (falling out) | 'done' | 'out'
-    s: 1, f: 0, x: ((seat + 0.5) * course.W) / seats, h: 0,
+    s: 1, f: wall, x: ((seat + 0.5) * course.W) / seats, h: 0,
     vs: 0, vx: 0, vh: 0,
     ground: 1, coyote: 0, buffer: 0, hold: 0, air: 0,
     boost: 0, stun: 0, immune: 0, wings: 0, shield: 0, item: 0,
@@ -297,16 +311,23 @@ export function makeRunner({ id, shoe = 0, pace = 1, seat = 0, seats = 1 }, cour
   };
 }
 
-/** world: { course, cracks: Map(panel -> step), fx: [{ id, at, k, v }], last: Boolean, test?: Boolean } */
-export function makeWorld(course, last = false) {
-  return { course, cracks: new Map(), fx: [], last };
+/** Where a full table starts: side by side on the lowest wall and the two beside it. */
+function startSpot(seat, seats, sides) {
+  const walls = [0, 1, sides - 1];
+  const i = seat % walls.length;
+  return { wall: walls[i], seat: Math.floor(seat / walls.length), seats: Math.ceil((seats - i) / walls.length) };
+}
+
+/** world: { course, cracks: Map(panel -> step), crackBack, fx: [{ id, at, k, v }], last: Boolean, test?: Boolean } */
+export function makeWorld(course, last = false, crackBack = TUNE.CRACK_BACK) {
+  return { course, cracks: new Map(), crackBack, fx: [], last };
 }
 
 function panelType(w, row, col, tick) {
   const type = w.course.row(row)[col];
   if (type !== CRACKED) return type;
   const t = w.cracks.get(row * w.course.cols + col);
-  return t !== undefined && tick >= t + TUNE.CRACK_DELAY && tick < t + TUNE.CRACK_BACK ? EMPTY : type;
+  return t !== undefined && tick >= t + TUNE.CRACK_DELAY && tick < t + w.crackBack ? EMPTY : type;
 }
 
 const spot = { row: 0, col: 0, type: 0 };
@@ -468,7 +489,7 @@ export function stepRunner(w, r, keys, out = null) {
     } else if (type === CRACKED && !shoe.light && !w.test) {
       const key = spot.row * c.cols + spot.col;
       const t = w.cracks.get(key);
-      if (t === undefined || r.tick < t || r.tick >= t + TUNE.CRACK_BACK) {
+      if (t === undefined || r.tick < t || r.tick >= t + w.crackBack) {
         w.cracks.set(key, r.tick);
         out?.push({ k: 'crack', id: r.id, p: key, t: r.tick });
       }
@@ -614,17 +635,25 @@ export function stepRunner(w, r, keys, out = null) {
 // ── A whole race ────────────────────────────────────────────────
 
 const LATE_S = 25; // After the first one is home the others have this long
+const CROWD_LATE_S = 15;
+const SAFE_TICKS = 120; // In a crowd nobody is hit twice within so many steps
 
-/** roster: [{ id, shoe }]. last: no finish line, whoever stays inside longest wins. */
-export function createRace({ roster, seed = 1, shape = 0, sections = 14, hard = 0.2, slope = 0.03, last = false, items = true }) {
-  const course = makeCourse({ seed, shape, sections: last ? 0 : sections, hard, slope });
+/**
+ * roster: [{ id, shoe }]. last: no finish line, whoever stays inside longest wins.
+ * crowd: rules for five people and more, wide: see makeCourse. Both sides must get the same options.
+ * teams: { [id]: side }, only needed where items are carried out.
+ */
+export function createRace({ roster, seed = 1, shape = 0, sections = 14, hard = 0.2, slope = 0.03, last = false, items = true, crowd = false, wide = false, teams = null }) {
+  const course = makeCourse({ seed, shape, sections: last ? 0 : sections, hard, slope, wide });
   if (!items) course.gifts.clear();
   const race = {
-    options: { seed, shape, sections, hard, slope, last, items },
+    options: { seed, shape, sections, hard, slope, last, items, crowd, wide },
     course,
-    world: makeWorld(course, last),
+    teams,
+    hitAt: {}, // { [id]: step of the last blow somebody dealt them }
+    world: makeWorld(course, last, crowd ? TUNE.CROWD_CRACK_BACK : TUNE.CRACK_BACK),
     rng: mulberry32(seed ^ 0x5bd1e995),
-    runners: roster.map((p, seat) => makeRunner({ ...p, seat, seats: roster.length }, course)),
+    runners: roster.map((p, seat) => makeRunner({ ...p, ...(crowd ? startSpot(seat, roster.length, course.sides) : { seat, seats: roster.length }) }, course)),
     gone: {},
   };
   return race;
@@ -657,6 +686,22 @@ function rollItem(race, r) {
   return SHIELD;
 }
 
+/** Whom an item of r hits. In a crowd only those right in front, or a single rocket start would stop nine people. */
+function targetsOf(race, r, item) {
+  const mates = (o) => Boolean(race.teams && race.teams[o.id] === race.teams[r.id]);
+  const others = still(race).filter((o) => o !== r && o.state === 'run' && !mates(o) && o.s >= r.s - 1);
+  const near = others.filter((o) => o.s <= r.s + 90);
+  if (!race.options.crowd) return near;
+  const open = (o) => race.hitAt[o.id] === undefined || o.tick - race.hitAt[o.id] >= SAFE_TICKS;
+  const ahead = near.filter(open).sort((a, b) => a.s - b.s);
+  if (item === FLIP) return ahead.slice(0, 1);
+  const order = ranking(race);
+  const leader = order[0];
+  // From the last third the lightning also finds the leader, however far away
+  if (order.indexOf(r) >= (order.length * 2) / 3 && others.includes(leader) && open(leader)) return [...new Set([ahead[0] || leader, leader])];
+  return ahead.slice(0, 2);
+}
+
 /** Steps one runner and carries out what follows for others. Only the server (or a game on one device) calls this. */
 export function stepRace(race, r, keys, out) {
   const from = out.length;
@@ -665,8 +710,8 @@ export function stepRace(race, r, keys, out) {
     const e = out[i];
     if (e.k === 'gift') addFx(race, out, { id: r.id, at: r.tick + 12, k: 'item', v: rollItem(race, r) });
     else if (e.k === 'use' && (e.item === ZAP || e.item === FLIP)) {
-      for (const o of still(race)) {
-        if (o === r || o.state !== 'run' || o.s < r.s - 1 || o.s > r.s + 90) continue;
+      for (const o of targetsOf(race, r, e.item)) {
+        race.hitAt[o.id] = o.tick;
         addFx(race, out, { id: o.id, at: o.tick + TUNE.WARN_TICKS, k: e.item === ZAP ? 'set' : 'lat', by: r.id });
       }
     }
@@ -687,7 +732,7 @@ export function isOver(race) {
     return alive.length === 0 || (race.runners.length > 1 && alive.length === 1 && all.every((o) => o === alive[0] || o.finish < alive[0].tick));
   }
   const first = Math.min(...all.map((r) => r.finish || Infinity));
-  return all.length === 0 || all.every((r) => r.finish || r.tick > first + LATE_S * 60);
+  return all.length === 0 || all.every((r) => r.finish || r.tick > first + (race.options.crowd ? CROWD_LATE_S : LATE_S) * 60);
 }
 
 // ── What travels ────────────────────────────────────────────────

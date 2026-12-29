@@ -1,18 +1,23 @@
 // Single source of truth shared between Cloudflare Worker/Durable Object and React Client
 
 export const BOARD_SIZE = 15;
-export const MAX_PLAYERS = 4;
+export const MAX_MEMBERS = 12; // Everybody in a room, players and spectators
+export const MAX_PLAYERS = 10; // Seats of the biggest games, and of the lobby; every other game says its own maxPlayers
+export const CROWD = 5; // From so many players on, UNO, Sumo and the lantern use their rules for a full table
 export const RECONNECT_GRACE_MS = 25_000;
 // A host alone in the room usually left the browser to send the invite link, so keep the room much longer
 export const WAITING_GRACE_MS = 5 * 60_000;
 export const COUNTDOWN_MS = 2_400;
-export const MAX_SPECTATORS = 4;
 // After a match everybody chooses what comes next; whoever has not chosen by then stays in the room and watches
 export const RESULT_CHOICE_MS = 10_000;
+/** More people need longer to make up their minds. */
+export const choiceMs = (playerCount) => (playerCount >= CROWD ? 20_000 : RESULT_CHOICE_MS);
 
-export const PLAYER_COLORS = ['#22d3ee', '#fb7185', '#f59e0b', '#10b981'];
-export const TEAM_COLORS = { A: '#22d3ee', B: '#fb7185' };
-export const TEAM_LABELS = { A: 'Đội Xanh', B: 'Đội Đỏ' };
+// By seat. The first four are also the only ones in games up to four players
+export const PLAYER_COLORS = ['#22d3ee', '#fb7185', '#f59e0b', '#10b981', '#a855f7', '#3b82f6', '#fde047', '#f1f5f9', '#a3e635', '#e879f9', '#b45309', '#94a3b8'];
+export const TEAM_COLORS = { A: '#22d3ee', B: '#fb7185', C: '#fbbf24', D: '#4ade80', E: '#a78bfa' };
+export const TEAM_LABELS = { A: 'Đội Xanh', B: 'Đội Đỏ', C: 'Đội Vàng', D: 'Đội Lá', E: 'Đội Tím' };
+export const TEAM_ICONS = { A: '◆', B: '●', C: '▲', D: '■', E: '★' }; // For whoever cannot tell the colours apart
 
 export const TANK_CONFIG = {
   COLS: 13,
@@ -72,6 +77,17 @@ export const SUMO_CONFIG = {
   READY_MS: 1_900, // Frozen "get ready" moment at the start of each round
   COLLAPSE_DELAY_MS: 5_000,
   COLLAPSE_SPAN_MS: 62_000,
+  // Eight people and more: one more ring of ice, which also goes faster
+  BIG_FROM: 8,
+  BIG_RINGS: 6,
+  BIG_SPAWN_RADIUS: 6.9,
+  BIG_COLLAPSE_DELAY_MS: 4_000,
+  BIG_COLLAPSE_SPAN_MS: 48_000,
+  TEAMMATE_PUSH: 0.35, // How much of a bump reaches a teammate
+  CROWD_POINTS: [5, 3, 2, 1], // By place; everybody thrown off is worth one more
+  CROWD_ROUNDS: 5,
+  CROWD_PAUSE_MS: 4_600, // Time to read who got what
+  STREAK_MS: 4_000,
   TILE_WARN_MS: 1_400,
   FALL_TIE_GRACE_MS: 400,
   ROUND_PAUSE_MS: 2_600,
@@ -254,6 +270,10 @@ export const AVATARS = [
   { id: 'unicorn', name: 'Kỳ lân', emoji: '🦄', color: '#A855F7' },
   { id: 'dragon', name: 'Rồng', emoji: '🐉', color: '#EF4444' },
   { id: 'alien', name: 'Quái vật', emoji: '👾', color: '#06B6D4' },
+  { id: 'duck', name: 'Vịt vàng', emoji: '🦆', color: '#EAB308' },
+  { id: 'owl', name: 'Cú mèo', emoji: '🦉', color: '#92400E' },
+  { id: 'dog', name: 'Cún con', emoji: '🐶', color: '#D97706' },
+  { id: 'bee', name: 'Ong mật', emoji: '🐝', color: '#FACC15' },
 ];
 
 /** Seconds to pick a thing and to place it in "Hẻm Lắm Bẫy". */
@@ -294,7 +314,11 @@ export const DEFAULT_SETTINGS = {
     teamMode: 'ffa',
   },
   [GAME_TYPES.SUMO_ARENA]: {
-    targetScore: 3,
+    targetScore: 3, // Rounds to win, for up to four players and for teams
+    crowdScore: 15, // From five players on: points to win (15 | 25), 0 = five rounds and the most points win, -1 = one point a round up to targetScore
+    teamMode: 'ffa', // 'ffa' | 'teams' (from four players on)
+    teamCount: 2,
+    friendlyFire: false, // Teammates can throw each other off
   },
   [GAME_TYPES.BOMB_ARENA]: {
     targetScore: 3,
@@ -326,6 +350,8 @@ export const DEFAULT_SETTINGS = {
     length: 12, // Sections of a race
     level: 1, // 0 | 1 | 2
     items: true,
+    teamMode: 'ffa', // 'ffa' | 'teams' (from four players on)
+    teamCount: 2,
     picks: {}, // { [playerId]: { shoe } }, changed through TUNNEL_PICK only
   },
   [GAME_TYPES.TRAP_ALLEY]: {
@@ -361,7 +387,11 @@ export const DEFAULT_SETTINGS = {
   },
   [GAME_TYPES.UNO]: {
     mode: 'classic', // 'classic' | 'nomercy' (168 cards, always stacks and swaps, out at 25 cards)
-    teamMode: 'ffa', // 'ffa' | '2v2' (exactly four players, partners see each other's cards)
+    teamMode: 'ffa', // 'ffa' | 'teams' (from four players on; partners see each other's cards when a team has two)
+    teamCount: 2,
+    handSize: 7, // 7 | 5
+    cap: 0, // Out with more cards than this; 0 = never (No Mercy always has its own limit)
+    tuned: false, // true: the faster turns for six and more were suggested; 'hand': somebody chose them, leave them alone
     target: 0, // Points to win the match; 0 = whoever goes out first wins
     stack: true, // +2 on +2, +4 on +4
     jumpIn: false, // The very same card may be played out of turn
@@ -374,7 +404,7 @@ export const GAME_CATEGORIES = [
   {
     id: 'party',
     title: 'Bài & Cờ Vui',
-    subtitle: '2–4 người chơi',
+    subtitle: '2–10 người chơi',
     accent: 'rose',
     games: [GAME_TYPES.WALL_CHESS, GAME_TYPES.UNO, GAME_TYPES.LUDO],
   },
@@ -388,7 +418,7 @@ export const GAME_CATEGORIES = [
   {
     id: 'action',
     title: 'Hành Động & Thể Thao',
-    subtitle: '2–4 người chơi',
+    subtitle: '2–10 người chơi',
     accent: 'violet',
     games: [GAME_TYPES.TRAP_ALLEY, GAME_TYPES.LANTERN_RUN, GAME_TYPES.PUPPET_ARCHERS, GAME_TYPES.ICE_CREAM, GAME_TYPES.POOL, GAME_TYPES.HEAD_SOCCER, GAME_TYPES.BOMB_ARENA, GAME_TYPES.SUMO_ARENA, GAME_TYPES.RICOCHET_TANKS],
   },
@@ -489,15 +519,20 @@ export const GAME_META = {
   [GAME_TYPES.SUMO_ARENA]: {
     id: GAME_TYPES.SUMO_ARENA,
     title: 'Sumo Rớt Đài',
-    badge: '3D • 2–4 NGƯỜI',
+    badge: '3D • 2–10 NGƯỜI',
     tagline: 'Húc nhau trên đài băng trơn trượt, sàn rụng dần — ai trụ cuối thì thắng.',
     accent: 'cyan',
     minPlayers: 2,
-    maxPlayers: 4,
-    getRules: (s = DEFAULT_SETTINGS.sumo_arena) => [
-      'Bấm HÚC để lao tới hất đối thủ rớt đài — băng rất trơn, ô nào rung đỏ là sắp rụng.',
-      `Người trụ lại cuối mỗi round ghi +1đ — đạt ${s.targetScore} điểm trước thắng.`,
-    ],
+    maxPlayers: 10,
+    getRules: (s = DEFAULT_SETTINGS.sumo_arena, players = 2) => {
+      const how = 'Bấm HÚC để lao tới hất đối thủ rớt đài — băng rất trơn, ô nào rung đỏ là sắp rụng.';
+      if (s.teamMode === 'teams' && players >= 4) {
+        return [how, `Đội còn người trụ lại cuối round ghi +1đ — đạt ${s.targetScore} điểm trước thắng. ${s.friendlyFire ? 'Húc trúng đồng đội là bay thật.' : 'Húc đồng đội chỉ đẩy nhẹ.'}`];
+      }
+      if (players < CROWD || s.crowdScore === -1) return [how, `Người trụ lại cuối mỗi round ghi +1đ — đạt ${s.targetScore} điểm trước thắng.`];
+      const goal = s.crowdScore ? `đạt ${s.crowdScore} điểm trước thắng` : 'sau 5 round ai nhiều điểm nhất thắng';
+      return [how, `Trụ cuối +5đ, kế đó +3, +2, +1; hất rớt mỗi người +1đ — ${goal}.`];
+    },
   },
   [GAME_TYPES.BOMB_ARENA]: {
     id: GAME_TYPES.BOMB_ARENA,
@@ -560,16 +595,17 @@ GAME_META[GAME_TYPES.ICE_CREAM] = {
 GAME_META[GAME_TYPES.LANTERN_RUN] = {
   id: GAME_TYPES.LANTERN_RUN,
   title: 'Đèn Kéo Quân',
-  badge: '2–4 NGƯỜI • ĐUA 3D',
+  badge: '2–10 NGƯỜI • ĐUA 3D',
   tagline: 'Chạy đua trong lồng đèn khổng lồ giữa trời sao: rẽ lên vách là vách thành sàn.',
   accent: 'amber',
   minPlayers: 2,
-  maxPlayers: 4,
-  getRules: (s = DEFAULT_SETTINGS.lantern_run) => [
+  maxPlayers: 10,
+  getRules: (s = DEFAULT_SETTINGS.lantern_run, players = 2) => [
     'Nhân vật tự chạy. Rẽ trái phải để né lỗ, chạy tới mép thì leo luôn lên vách. Nhảy, giữ lâu để bay xa. Đèn nhỏ cho đồ để tăng tốc hoặc phá người phía trước.',
-    s.mode === 'last'
+    (s.mode === 'last'
       ? `Rơi ra khỏi đèn là bị loại, càng chạy càng nhanh. Chơi ${s.targetScore} vòng, nhiều điểm nhất là vô địch.`
-      : `Rơi thì quay lại đầu đoạn, rơi 3 lần thì được đưa qua. Chạy ${s.targetScore} đường, về trước được nhiều điểm hơn.`,
+      : `Rơi thì quay lại đầu đoạn, rơi 3 lần thì được đưa qua. Chạy ${s.targetScore} đường, về trước được nhiều điểm hơn.`) +
+      (s.teamMode === 'teams' && players >= 4 ? ' Điểm cả đội cộng lại, đồ phá không trúng đồng đội.' : ''),
   ],
 };
 
@@ -698,11 +734,11 @@ const UNO_HOUSE = [
 GAME_META[GAME_TYPES.UNO] = {
   id: GAME_TYPES.UNO,
   title: 'UNO',
-  badge: '2–4 NGƯỜI • NO MERCY • 2V2',
+  badge: '2–10 NGƯỜI • NO MERCY',
   tagline: 'Cùng màu, cùng số là đánh. Còn 1 lá nhớ hô UNO, quên là bị bắt bốc thêm 2 lá!',
   accent: 'rose',
   minPlayers: 2,
-  maxPlayers: 4,
+  maxPlayers: 10,
   getRules: (s) => {
     const set = { ...DEFAULT_SETTINGS.uno, ...s };
     const goal = set.target > 0 ? `Hết bài thì ăn điểm bài còn lại của đối thủ, đủ ${set.target} điểm là thắng` : 'Hết bài trước là thắng';
@@ -713,6 +749,7 @@ GAME_META[GAME_TYPES.UNO] = {
       ];
     }
     const house = UNO_HOUSE.filter(([key]) => set[key]).map(([, name]) => name);
+    if (set.cap) house.push(`ôm quá ${set.cap} lá là bị loại`);
     return [
       'Đánh lá cùng màu, cùng số hoặc cùng ký hiệu; lá đổi màu đánh lúc nào cũng được. Không có thì bốc 1 lá. Nghi +4 đánh láo thì bấm Bắt bài.',
       `Còn 1 lá phải hô UNO, bị bắt thì bốc 2. ${goal}.${house.length ? ` Luật nhà: ${house.join(', ')}.` : ''}`,
@@ -775,6 +812,7 @@ export const EVENTS = {
   CHAT_MSG: 'chat_message',
   PICK_TEAM: 'pick_team',
   TAKE_SEAT: 'take_seat', // Spectator -> player
+  STAND_UP: 'stand_up', // Player -> spectator, before a match; the host may also ask somebody else to: { id }
   KICK_MEMBER: 'kick_member',
   TRANSFER_HOST: 'transfer_host',
   LOCK_ROOM: 'lock_room',
@@ -782,6 +820,7 @@ export const EVENTS = {
   WISH_GAME: 'wish_game', // A guest asks the host for a game; the same game again takes it back
   SHUFFLE_TEAMS: 'shuffle_teams',
   VOICE_STATE: 'voice_state', // My microphone and speaker: { mic, ear, micTeam?, earTeam? }
+  VOICE_ALLOW: 'voice_allow', // The host lets a spectator of a big room talk, or not any more: { id, on }
   VOICE_SIGNAL: 'voice_signal', // Passed on to one other person; both directions
 
   // Game Client -> Server

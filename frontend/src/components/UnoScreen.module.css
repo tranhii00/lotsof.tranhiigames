@@ -249,6 +249,120 @@
   color: #ffd84a;
 }
 
+/* ── Five people and more: an arc on wide tables, two rows on phones ── */
+.seats[data-crowd] {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  gap: 4px 2px;
+}
+
+.seats[data-crowd] .ring {
+  width: 36px;
+  height: 36px;
+  padding: 3px;
+}
+
+.seats[data-crowd] .face {
+  font-size: 1rem;
+}
+
+.seats[data-crowd] .count {
+  min-width: 20px;
+  height: 20px;
+  font-size: 0.72rem;
+}
+
+.seats[data-crowd] .who {
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 4px;
+  font-size: 0.68rem;
+  line-height: 1.2;
+}
+
+.seats[data-crowd] .points,
+.seats[data-crowd] .goneText {
+  font-size: 0.62rem;
+}
+
+.seats[data-crowd] .fan {
+  display: none;
+}
+
+.seat[data-next] .ring {
+  outline: 2px dashed rgba(255, 255, 255, 0.75);
+  outline-offset: 2px;
+}
+
+.table[data-wide] .seats[data-crowd] {
+  display: flex;
+  gap: 2px;
+  padding-bottom: 24px;
+}
+
+.table[data-wide] .seats[data-crowd] .seat {
+  translate: 0 var(--drop, 0);
+}
+
+.table[data-wide]:not([data-low]) .seats[data-crowd] .ring {
+  width: 48px;
+  height: 48px;
+}
+
+.table[data-low] .seats[data-crowd] {
+  display: flex;
+  padding-bottom: 0;
+}
+
+.table[data-low] .seats[data-crowd] .seat {
+  translate: none;
+}
+
+.table[data-low] .seats[data-crowd] .ring {
+  width: 30px;
+  height: 30px;
+}
+
+.swapList {
+  width: min(78vw, 330px);
+  max-height: 40dvh;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.swapList button {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 10px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.swapList b {
+  flex: none;
+  color: #ffd84a;
+}
+
+.backBtn {
+  background: #1e9e4f;
+}
+
+.handResult[data-crowd] ul {
+  gap: 3px;
+}
+
+.handResult[data-crowd] li {
+  min-height: 25px;
+  padding: 1px 10px;
+}
+
 /* ── Middle ────────────────────────────── */
 .middle {
   position: relative;

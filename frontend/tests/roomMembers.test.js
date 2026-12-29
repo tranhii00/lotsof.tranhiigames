@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   EVENTS,
   GAME_TYPES,
-  MAX_SPECTATORS,
+  MAX_MEMBERS,
   RECONNECT_GRACE_MS,
   RESULT_CHOICE_MS,
 } from '../shared/protocol.js';
@@ -207,8 +207,8 @@ describe('Watching', () => {
 
   it('has a limited number of places', async () => {
     const { join } = await play(['a', 'b'], GAME_TYPES.CARO);
-    for (let i = 0; i < MAX_SPECTATORS; i++) expect((await join(`s${i}`)).last(EVENTS.JOIN_ERROR)).toBeUndefined();
-    expect((await join('late')).last(EVENTS.JOIN_ERROR)).toMatch(/kín/);
+    for (let i = 2; i < MAX_MEMBERS; i++) expect((await join(`s${i}`)).last(EVENTS.JOIN_ERROR)).toBeUndefined();
+    expect((await join('late')).last(EVENTS.JOIN_ERROR)).toMatch(/đủ/);
   });
 
   it('takes over the room when both players leave', async () => {

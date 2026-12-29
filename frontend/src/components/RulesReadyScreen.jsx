@@ -1,11 +1,12 @@
 import { useCallback, useEffect } from 'react';
+import { CROWD } from '../../shared/protocol.js';
 import { DEFAULT_SETTINGS, GAME_META, GAME_TYPES, sanitizeAvatar, soloGame } from '../constants';
 import { LEVELS as ALLEYS } from '../../shared/alleyRules.js';
 import { PERCHES } from '../../shared/archerData.js';
 import { POOL_MODES, POOL_MODE_INFO } from '../../shared/poolRules.js';
 import { ALLEY_PACE } from '../../shared/protocol.js';
 import { SOCCER_SKILLS, normalizePicks, usesBots } from '../../shared/soccerRules.js';
-import { teamProblem, usesTeams } from '../../shared/teams.js';
+import { teamCountOf, teamProblem } from '../../shared/teams.js';
 import { SHAPES, normalizeShoes } from '../../shared/tunnelRules.js';
 import { useRoom } from '../state/RoomContext';
 import { isUiFocused } from '../utils/uiFocus';
@@ -41,6 +42,61 @@ function SettingGroup({ label, options, value, onChange }) {
         })}
       </div>
     </div>
+  );
+}
+
+/** Alone or in teams, for the games up to ten people. Every number of teams that fits so many players. */
+function TeamCount({ gameType, settings, patch, count, alone = 'Mạnh ai nấy chơi' }) {
+  if (count < 4) return null;
+  const most = Math.min(5, Math.floor(count / 2));
+  const name = (k) => {
+    if (k === 2) return `2 đội ${Math.ceil(count / 2)}v${Math.floor(count / 2)}`;
+    return count === k * 2 ? `${k} cặp` : `${k} đội`;
+  };
+  return (
+    <SettingGroup
+      label="Chế độ đấu"
+      value={teamCountOf(gameType, settings, count)}
+      onChange={(k) => patch(k ? { teamMode: 'teams', teamCount: k } : { teamMode: 'ffa' })}
+      options={[{ label: alone, value: 0 }, ...Array.from({ length: most - 1 }, (_, i) => ({ label: name(i + 2), value: i + 2 }))]}
+    />
+  );
+}
+
+function SumoSettings({ settings, patch, count }) {
+  const teams = teamCountOf(GAME_TYPES.SUMO_ARENA, settings, count) > 0;
+  const many = count >= CROWD && !teams;
+  return (
+    <>
+      <TeamCount gameType={GAME_TYPES.SUMO_ARENA} settings={settings} patch={patch} count={count} alone="Mạnh ai nấy húc" />
+      {many && (
+        <SettingGroup
+          label="Cách tính điểm"
+          value={settings.crowdScore ?? 15}
+          onChange={(crowdScore) => patch({ crowdScore })}
+          options={[
+            { label: 'Hạng, đủ 15đ', value: 15 },
+            { label: 'Hạng, đủ 25đ', value: 25 },
+            { label: 'Hạng, hết 5 round', value: 0 },
+            { label: 'Trụ cuối +1đ', value: -1 },
+          ]}
+        />
+      )}
+      {(!many || settings.crowdScore === -1) && (
+        <SettingGroup label="Điểm thắng" value={settings.targetScore ?? 3} onChange={(targetScore) => patch({ targetScore })} options={[3, 5].map((n) => ({ label: `${n} điểm`, value: n }))} />
+      )}
+      {teams && (
+        <SettingGroup
+          label="Húc trúng đồng đội"
+          value={Boolean(settings.friendlyFire)}
+          onChange={(friendlyFire) => patch({ friendlyFire })}
+          options={[
+            { label: 'Chỉ đẩy nhẹ', value: false },
+            { label: 'Bay như thường', value: true },
+          ]}
+        />
+      )}
+    </>
   );
 }
 
@@ -248,10 +304,11 @@ function AlleySettings({ settings, patch }) {
   );
 }
 
-function TunnelSettings({ settings, patch }) {
+function TunnelSettings({ settings, patch, count }) {
   const race = settings.mode !== 'last';
   return (
     <>
+      <TeamCount gameType={GAME_TYPES.LANTERN_RUN} settings={settings} patch={patch} count={count} alone="Mạnh ai nấy chạy" />
       <SettingGroup
         label="Kiểu chơi"
         value={settings.mode}
@@ -286,7 +343,7 @@ function TunnelSettings({ settings, patch }) {
   );
 }
 
-function UnoSettings({ settings, patch, canUse2v2 }) {
+function UnoSettings({ settings, patch, count }) {
   const noMercy = settings.mode === 'nomercy';
   return (
     <>
@@ -299,35 +356,37 @@ function UnoSettings({ settings, patch, canUse2v2 }) {
           { label: '💀 No Mercy (168 lá)', value: 'nomercy' },
         ]}
       />
-      {canUse2v2 && (
-        <SettingGroup
-          label="Chế độ đấu"
-          value={settings.teamMode}
-          onChange={(teamMode) => patch({ teamMode })}
-          options={[
-            { label: 'Mạnh ai nấy đánh', value: 'ffa' },
-            { label: 'Đánh cặp 2v2', value: '2v2' },
-          ]}
-        />
-      )}
+      <TeamCount gameType={GAME_TYPES.UNO} settings={settings} patch={patch} count={count} alone="Mạnh ai nấy đánh" />
+      {count >= CROWD && <SettingGroup label="Số lá mỗi người" value={settings.handSize ?? 7} onChange={(handSize) => patch({ handSize })} options={[7, 5].map((n) => ({ label: `${n} lá`, value: n }))} />}
       {!noMercy && (
         <>
+          {count >= CROWD && (
+            <SettingGroup
+              label="Ôm quá 20 lá"
+              value={settings.cap ?? 0}
+              onChange={(cap) => patch({ cap })}
+              options={[
+                { label: 'Vẫn chơi tiếp', value: 0 },
+                { label: 'Bị loại', value: 20 },
+              ]}
+            />
+          )}
           <SettingGroup label="Cộng dồn +2/+4" value={settings.stack} onChange={(stack) => patch({ stack })} options={onOff('cộng dồn')} />
           <SettingGroup label="Luật 7–0" value={settings.sevenZero} onChange={(sevenZero) => patch({ sevenZero })} options={onOff('đổi bài')} />
         </>
       )}
-      <SettingGroup label="Đánh lá giống hệt" value={settings.jumpIn} onChange={(jumpIn) => patch({ jumpIn })} options={onOff('cướp lượt')} />
+      <SettingGroup label="Đánh lá giống hệt" value={settings.jumpIn} onChange={(jumpIn) => patch({ jumpIn, tuned: 'hand' })} options={onOff('cướp lượt')} />
       <SettingGroup
         label="Thắng khi"
         value={settings.target}
         onChange={(target) => patch({ target })}
-        options={[0, ...(noMercy ? [500, 1000] : [200, 500])].map((n) => ({ label: n ? `Đủ ${n} điểm` : 'Hết bài trước', value: n }))}
+        options={[0, ...(noMercy ? [500, 1000] : count >= CROWD ? [200, 300, 500] : [200, 500])].map((n) => ({ label: n ? `Đủ ${n} điểm` : 'Hết bài trước', value: n }))}
       />
       <SettingGroup
         label="Thời gian mỗi lượt"
         value={settings.turnMs}
-        onChange={(turnMs) => patch({ turnMs })}
-        options={[15, 20, 30].map((n) => ({ label: `${n} giây`, value: n * 1000 }))}
+        onChange={(turnMs) => patch({ turnMs, tuned: 'hand' })}
+        options={[...new Set([...(count >= CROWD ? [10, 12, 15, 20] : [15, 20, 30]), settings.turnMs / 1000])].sort((a, b) => a - b).map((n) => ({ label: `${n} giây`, value: n * 1000 }))}
       />
     </>
   );
@@ -412,9 +471,10 @@ export default function RulesReadyScreen({
   onLeave,
 }) {
   const { isHost, spectating, seat, spectators, actions } = useRoom();
+  const people = playersList.length || Object.keys(players || {}).length;
   const meta = GAME_META[gameType];
   const currentSettings = settings?.[gameType] || DEFAULT_SETTINGS[gameType] || {};
-  const rules = meta ? meta.getRules(currentSettings) : [];
+  const rules = meta ? meta.getRules(currentSettings, people) : [];
   const isMeReady = Boolean(readyStatus?.[socketId]);
   const playerEntries =
     playersList.length > 0 ? playersList : Object.values(players || {});
@@ -439,8 +499,9 @@ export default function RulesReadyScreen({
 
   const ids = playerEntries.map((p) => p.id);
   const alone = ids.length < 2; // The game is chosen, the friend still has to come
-  const hasTeams = usesTeams(gameType, currentSettings, ids.length);
-  const problem = hasTeams ? teamProblem(ids, teams) : null;
+  const teamCount = teamCountOf(gameType, currentSettings, ids.length);
+  const hasTeams = teamCount > 0;
+  const problem = hasTeams ? teamProblem(ids, teams, teamCount) : null;
   const isSoccer = gameType === GAME_TYPES.HEAD_SOCCER;
   const picks = isSoccer ? normalizePicks(ids, currentSettings.picks) : null;
   const iceBots = gameType === GAME_TYPES.ICE_CREAM && (ids.length === 3 || (ids.length < 4 && currentSettings.bots === 'on'));
@@ -533,6 +594,7 @@ export default function RulesReadyScreen({
                 isHost={isHost}
                 readyStatus={readyStatus}
                 problem={problem}
+                teamCount={teamCount}
                 bots={iceBots || (isSoccer && usesBots(currentSettings.bots, ids.length)) ? 2 : 0}
                 badgeOf={isSoccer ? (id) => <span title={SOCCER_SKILLS[picks[id].skill].name}>{SOCCER_SKILLS[picks[id].skill].icon}</span> : null}
                 onPick={onPickTeam}
@@ -603,7 +665,8 @@ export default function RulesReadyScreen({
                   />
                 )}
 
-                {(gameType === GAME_TYPES.SUMO_ARENA || gameType === GAME_TYPES.BOMB_ARENA) && (
+                {gameType === GAME_TYPES.SUMO_ARENA && <SumoSettings settings={currentSettings} patch={patch} count={ids.length} />}
+                {gameType === GAME_TYPES.BOMB_ARENA && (
                   <SettingGroup
                     label="Điểm thắng"
                     value={currentSettings.targetScore ?? 3}
@@ -666,7 +729,7 @@ export default function RulesReadyScreen({
                   <PoolSettings settings={currentSettings} patch={patch} />
                 )}
 
-                {gameType === GAME_TYPES.LANTERN_RUN && <TunnelSettings settings={currentSettings} patch={patch} />}
+                {gameType === GAME_TYPES.LANTERN_RUN && <TunnelSettings settings={currentSettings} patch={patch} count={ids.length} />}
                 {gameType === GAME_TYPES.TRAP_ALLEY && <AlleySettings settings={currentSettings} patch={patch} />}
                 {isArchers && <ArcherSettings settings={currentSettings} patch={patch} canUse2v2={canUse2v2} />}
                 {gameType === GAME_TYPES.JUNGLE && (
@@ -679,7 +742,7 @@ export default function RulesReadyScreen({
                 )}
                 {gameType === GAME_TYPES.LUDO && <LudoSettings settings={currentSettings} patch={patch} canUse2v2={canUse2v2} />}
                 {gameType === GAME_TYPES.WALL_CHESS && <WallSettings settings={currentSettings} patch={patch} canUse2v2={canUse2v2} />}
-                {gameType === GAME_TYPES.UNO && <UnoSettings settings={currentSettings} patch={patch} canUse2v2={canUse2v2} />}
+                {gameType === GAME_TYPES.UNO && <UnoSettings settings={currentSettings} patch={patch} count={ids.length} />}
 
                 {gameType === GAME_TYPES.RICOCHET_TANKS && (
                   <>
@@ -710,7 +773,7 @@ export default function RulesReadyScreen({
           )}
 
           {/* Players Ready Strip */}
-          <div className={styles.readyGrid}>
+          <div className={`${styles.readyGrid} ${playerEntries.length > 4 ? styles.crowd : ''}`}>
             {playerEntries.map((p) => {
               const av = sanitizeAvatar(p.avatar);
               const ready = Boolean(readyStatus?.[p.id]);
@@ -738,14 +801,19 @@ export default function RulesReadyScreen({
           </div>
 
           {spectators.length > 0 && (
-            <p className={styles.watchers}>👁 Đang xem: {spectators.map((s) => s.name).join(', ')}</p>
+            <p className={styles.watchers}>👁 Đang xem: {spectators.map((s) => (s.wantsSeat ? `${s.name} (chờ ghế)` : s.name)).join(', ')}</p>
+          )}
+          {!spectating && ids.length > 2 && (
+            <button type="button" className={styles.standBtn} onClick={() => actions.standUp()}>
+              Đứng dậy ngồi xem
+            </button>
           )}
 
           {/* Primary & Switch-Game CTA Row */}
           <div className={styles.ctaRow}>
             {spectating ? (
-              <button type="button" className={styles.readyBtn} disabled={!seat?.free} onClick={() => actions.takeSeat(true)}>
-                {seat?.free ? 'Vào chơi luôn' : 'Đủ người chơi rồi, bạn đang xem'}
+              <button type="button" className={styles.readyBtn} aria-pressed={seat?.free ? undefined : seat?.wanted} onClick={() => actions.takeSeat(seat?.free || !seat?.wanted)}>
+                {seat?.free ? 'Vào chơi luôn' : seat?.wanted ? '✓ Đang chờ ghế, có chỗ là vào (Bấm để thôi)' : 'Đủ người rồi. Bấm để chờ ghế trống'}
               </button>
             ) : (
               <>
@@ -760,7 +828,7 @@ export default function RulesReadyScreen({
                   disabled={!canReady}
                   onClick={toggleReady}
                 >
-                  {alone ? 'Chờ thêm 1 người' : problem ? 'Hai đội chưa cân' : isMeReady ? 'Đã sẵn sàng (Bấm để hủy)' : 'Sẵn sàng vào trận'}
+                  {alone ? 'Chờ thêm 1 người' : problem ? (teamCount > 2 ? 'Các đội chưa cân' : 'Hai đội chưa cân') : isMeReady ? 'Đã sẵn sàng (Bấm để hủy)' : 'Sẵn sàng vào trận'}
                 </button>
               </>
             )}

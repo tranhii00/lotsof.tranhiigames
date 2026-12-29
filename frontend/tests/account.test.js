@@ -299,6 +299,25 @@ describe('Matches in a room', () => {
     expect(match.room.loadRoom().spectators.b2).toBeDefined();
   });
 
+  it('keep three teams as they are when somebody comes back in a new tab on the rules screen', async () => {
+    const { room, connect, a, b } = await twoFriends();
+    for (const id of ['c', 'd', 'e', 'f']) await connect(id, EVENTS.JOIN_ROOM, { playerName: `Bạn ${id}` });
+    await a.ws.emit(EVENTS.SELECT_GAME, { gameType: GAME_TYPES.UNO });
+    await a.ws.emit(EVENTS.UPDATE_SETTINGS, { gameType: GAME_TYPES.UNO, settings: { teamMode: 'teams', teamCount: 3 } });
+    const before = room.loadRoom().teams;
+    expect(new Set(Object.values(before)).size).toBe(3);
+
+    await b.ws.drop();
+    const ws = await connect('b2', EVENTS.JOIN_ROOM, { playerName: 'Minh' });
+    const { ticket } = await b.page.post('ticket', { room: 'ROOM01', client: 'b2' });
+    await ws.emit(EVENTS.LINK_ACCOUNT, { ticket });
+    const now = room.loadRoom();
+    expect(now.status).toBe('rules_ready');
+    expect(now.players.b).toBeUndefined();
+    const { b: old, ...others } = before;
+    expect(now.teams).toEqual({ ...others, b2: old });
+  });
+
   it('leave two connected devices of one account alone', async () => {
     const { room, connect, b } = await twoFriends();
     const second = await connect('b2', EVENTS.JOIN_ROOM, { playerName: 'Minh' });

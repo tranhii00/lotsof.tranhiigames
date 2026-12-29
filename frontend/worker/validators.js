@@ -62,6 +62,13 @@ export function validateGameType(gameType) {
   return Object.values(GAME_TYPES).includes(gameType);
 }
 
+/** The big games: alone, or in two to five teams. '2v2' is how rooms remembered it before. */
+function takeTeams(base, incoming) {
+  if (['ffa', 'teams'].includes(incoming.teamMode)) base.teamMode = incoming.teamMode;
+  else if (incoming.teamMode === '2v2') base.teamMode = 'teams';
+  if ([2, 3, 4, 5].includes(incoming.teamCount)) base.teamCount = incoming.teamCount;
+}
+
 export function sanitizeSettings(gameType, incoming = {}) {
   const base = { ...(DEFAULT_SETTINGS[gameType] || {}) };
   if (!incoming || typeof incoming !== 'object') return base;
@@ -89,8 +96,13 @@ export function sanitizeSettings(gameType, incoming = {}) {
     if ([1, 3].includes(incoming.maxHp)) base.maxHp = incoming.maxHp;
     if (typeof incoming.itemsEnabled === 'boolean') base.itemsEnabled = incoming.itemsEnabled;
     if (['ffa', '2v2'].includes(incoming.teamMode)) base.teamMode = incoming.teamMode;
-  } else if (gameType === GAME_TYPES.SUMO_ARENA || gameType === GAME_TYPES.BOMB_ARENA) {
+  } else if (gameType === GAME_TYPES.BOMB_ARENA) {
     if ([3, 5].includes(incoming.targetScore)) base.targetScore = incoming.targetScore;
+  } else if (gameType === GAME_TYPES.SUMO_ARENA) {
+    if ([3, 5].includes(incoming.targetScore)) base.targetScore = incoming.targetScore;
+    if ([-1, 0, 15, 25].includes(incoming.crowdScore)) base.crowdScore = incoming.crowdScore;
+    if (typeof incoming.friendlyFire === 'boolean') base.friendlyFire = incoming.friendlyFire;
+    takeTeams(base, incoming);
   } else if (gameType === GAME_TYPES.ICE_CREAM) {
     if (ICE_MODES.includes(incoming.mode)) base.mode = incoming.mode;
     if ([4, 8].includes(incoming.levels)) base.levels = incoming.levels;
@@ -108,6 +120,7 @@ export function sanitizeSettings(gameType, incoming = {}) {
     if ([8, 12, 18].includes(incoming.length)) base.length = incoming.length;
     if ([0, 1, 2].includes(incoming.level)) base.level = incoming.level;
     if (typeof incoming.items === 'boolean') base.items = incoming.items;
+    takeTeams(base, incoming);
   } else if (gameType === GAME_TYPES.TRAP_ALLEY) {
     if (incoming.level === 'random' || (Number.isInteger(incoming.level) && ALLEY_LEVELS[incoming.level])) base.level = incoming.level;
     if ([12, 20, 30].includes(incoming.targetScore)) base.targetScore = incoming.targetScore;
@@ -127,10 +140,13 @@ export function sanitizeSettings(gameType, incoming = {}) {
     if (['long', 'short', 'off'].includes(incoming.guide)) base.guide = incoming.guide;
   } else if (gameType === GAME_TYPES.UNO) {
     if (UNO_MODES.includes(incoming.mode)) base.mode = incoming.mode;
-    if (['ffa', '2v2'].includes(incoming.teamMode)) base.teamMode = incoming.teamMode;
-    if ([0, 200, 500, 1000].includes(incoming.target)) base.target = incoming.target;
+    takeTeams(base, incoming);
+    if ([5, 7].includes(incoming.handSize)) base.handSize = incoming.handSize;
+    if ([0, 20].includes(incoming.cap)) base.cap = incoming.cap;
+    if ([true, false, 'hand'].includes(incoming.tuned)) base.tuned = incoming.tuned;
+    if ([0, 200, 300, 500, 1000].includes(incoming.target)) base.target = incoming.target;
     for (const key of ['stack', 'jumpIn', 'sevenZero']) if (typeof incoming[key] === 'boolean') base[key] = incoming[key];
-    if ([15_000, 20_000, 30_000].includes(incoming.turnMs)) base.turnMs = incoming.turnMs;
+    if ([10_000, 12_000, 15_000, 20_000, 30_000].includes(incoming.turnMs)) base.turnMs = incoming.turnMs;
   } else if (gameType === GAME_TYPES.JUNGLE) {
     if ([20_000, 30_000, 60_000].includes(incoming.turnMs)) base.turnMs = incoming.turnMs;
   } else if (gameType === GAME_TYPES.LUDO) {
@@ -282,7 +298,7 @@ export function validateVoiceSignal(data) {
   };
 }
 
-const UNO_ACTIONS = ['play', 'draw', 'keep', 'challenge', 'color', 'uno', 'catch'];
+const UNO_ACTIONS = ['play', 'draw', 'keep', 'challenge', 'color', 'uno', 'catch', 'back'];
 
 /** Keeps only the known fields; the rules decide whether the move is allowed. */
 export function validateUnoAction(payload) {

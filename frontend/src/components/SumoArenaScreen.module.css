@@ -95,6 +95,135 @@
   color: var(--p-col);
 }
 
+/* ── Five people and more, and teams ─────────────────────────── */
+.crowdBar,
+.teamRow {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.left {
+  flex-shrink: 0;
+  margin-right: auto;
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.mini,
+.team {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 3px 8px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.mini b {
+  color: var(--muted);
+}
+
+.miniSelf {
+  border-color: var(--cyan-ring);
+}
+
+.miniName,
+.teamName,
+.gainName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.miniName {
+  max-width: 84px;
+}
+
+.team {
+  color: var(--p-col);
+}
+
+.team small {
+  color: var(--text-secondary);
+}
+
+.boardBtn {
+  flex-shrink: 0;
+  min-height: 42px;
+  padding: 0 12px;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.board {
+  position: absolute;
+  inset: 8px 8px auto auto;
+  width: min(290px, calc(100% - 16px));
+  max-height: calc(100% - 16px);
+  overflow-y: auto;
+  margin: 0;
+  padding: 8px;
+  list-style: none;
+  border-radius: var(--r-lg);
+  background: rgba(8, 11, 20, 0.92);
+  border: 1px solid var(--border-strong);
+  z-index: 2;
+}
+
+.board li,
+.gains li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 3px 6px;
+  border-radius: var(--r-sm);
+  font-size: 0.82rem;
+}
+
+.board small,
+.gains small {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+
+.board li strong,
+.gains li strong {
+  margin-left: auto;
+  font-size: inherit;
+}
+
+.boardOut {
+  opacity: 0.55;
+}
+
+.gains {
+  width: min(250px, 72vw);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.gainSelf {
+  background: var(--cyan-dim);
+}
+
 .stage {
   position: relative;
   width: 100%;
@@ -162,6 +291,26 @@
 
 .tagSelf > span {
   background: rgba(8, 11, 20, 0.86);
+}
+
+.manyTags .tag {
+  font-size: 0.68rem;
+}
+
+.manyTags .tag > span {
+  max-width: 74px;
+  padding: 0 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.manyTags .tagSelf {
+  z-index: 1;
+}
+
+.manyTags .tagSelf > span {
+  background: #fff;
+  color: #0b1120;
 }
 
 .dashTrack {
@@ -258,6 +407,12 @@
   border: 1px solid var(--border-strong);
   text-align: center;
   pointer-events: none;
+}
+
+/* A list to read: nothing of the arena shines through */
+.roundGains {
+  z-index: 2;
+  background: #0b1120;
 }
 
 .roundEnd strong {
@@ -372,6 +527,64 @@
   .chipScore {
     margin-left: auto;
   }
+
+  .crowdBar {
+    gap: 4px;
+  }
+
+  .mini {
+    flex-shrink: 0;
+    padding: 3px 6px;
+  }
+
+  /* The leader and me; the others are in the list behind the button */
+  .mini:not(.miniTop):not(.miniSelf) {
+    display: none;
+  }
+
+  .miniName {
+    display: none;
+  }
+
+  .teamRow {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(58px, 1fr));
+    gap: 4px;
+  }
+
+  .team {
+    padding: 3px 6px;
+  }
+
+  .teamName {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .manyTags .tag {
+    font-size: 0.62rem;
+  }
+
+  .manyTags .tag > span {
+    max-width: 54px;
+    padding: 0 4px;
+  }
+}
+
+@media (max-width: 400px) {
+  .left {
+    font-size: 0.72rem;
+  }
+
+  .miniTop b {
+    display: none;
+  }
+
+  .boardBtn {
+    padding: 0 8px;
+    font-size: 0.74rem;
+  }
 }
 
 @media (max-width: 820px) and (orientation: portrait) {
@@ -449,6 +662,18 @@
 
   .chip {
     padding: 1px 8px 1px 3px;
+  }
+
+  .teamRow {
+    display: flex;
+  }
+
+  .miniName {
+    display: none;
+  }
+
+  .boardBtn {
+    min-height: 36px;
   }
 
   .chipEmoji {

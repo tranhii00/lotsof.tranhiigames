@@ -43,7 +43,7 @@ export default function CountdownOverlay({
           <div className={styles.modeName}>{modeTitle}</div>
 
           {isMultiplayer ? (
-            <div className={styles.multiRoster}>
+            <div className={`${styles.multiRoster} ${playersList.length > 4 ? styles.crowd : ''}`}>
               {playersList.map((p, idx) => {
                 const av = sanitizeAvatar(p.avatar);
                 const col = PLAYER_COLORS[(p.slotIndex ?? idx) % PLAYER_COLORS.length];

@@ -19,9 +19,12 @@ const HEX_NEIGHBORS = [
   [-1, 1],
 ];
 
-// Pointy-top hex grid, ordered from center ring outward. Index in this list = tile id.
-export const SUMO_TILES = buildHexTiles(SUMO_CONFIG.RINGS);
-const TILE_ID_BY_AXIAL = new Map(SUMO_TILES.map((t) => [`${t.q},${t.r}`, t.id]));
+// Pointy-top hex grid, ordered from center ring outward. Index in this list = tile id, so the small arena is
+// simply the beginning of the big one: a match uses as many tiles as its state has entries.
+export const ALL_SUMO_TILES = buildHexTiles(SUMO_CONFIG.BIG_RINGS);
+export const SUMO_TILES = ALL_SUMO_TILES.filter((t) => t.ring <= SUMO_CONFIG.RINGS);
+export const sumoTilesFor = (playerCount) => (playerCount >= SUMO_CONFIG.BIG_FROM ? ALL_SUMO_TILES : SUMO_TILES);
+const TILE_ID_BY_AXIAL = new Map(ALL_SUMO_TILES.map((t) => [`${t.q},${t.r}`, t.id]));
 
 function buildHexTiles(rings) {
   const tiles = [];
@@ -54,10 +57,11 @@ function axialRound(x, y) {
 /** True while a player's center is over (or a hair past the edge of) a tile that has not dropped. */
 export function isSupported(x, y, tileStates) {
   const { q, r } = axialRound(x, y);
+  const count = tileStates.length || SUMO_TILES.length;
   for (const [dq, dr] of HEX_NEIGHBORS) {
     const id = TILE_ID_BY_AXIAL.get(`${q + dq},${r + dr}`);
-    if (id === undefined || Number(tileStates[id]) === TILE_GONE) continue;
-    const t = SUMO_TILES[id];
+    if (id === undefined || id >= count || Number(tileStates[id]) === TILE_GONE) continue;
+    const t = ALL_SUMO_TILES[id];
     if ((x - t.x) ** 2 + (y - t.y) ** 2 <= 1) return true;
   }
   return false;
@@ -114,10 +118,12 @@ function collide(a, b, bumps) {
   const closing = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
   if (closing <= 0) return;
 
-  const impulse = ((1 + SUMO_CONFIG.RESTITUTION) / 2) * closing;
+  // Players only carry a team when teammates are to be spared: they get a nudge, never a blow
+  const mates = Boolean(a.team && a.team === b.team);
+  const impulse = ((1 + SUMO_CONFIG.RESTITUTION) / 2) * closing * (mates ? SUMO_CONFIG.TEAMMATE_PUSH : 1);
   // A dash only earns its bonus when the dasher is really driving into the other player
-  const aDashHit = a.dashT > 0 && a.vx * nx + a.vy * ny > 1;
-  const bDashHit = b.dashT > 0 && -(b.vx * nx + b.vy * ny) > 1;
+  const aDashHit = !mates && a.dashT > 0 && a.vx * nx + a.vy * ny > 1;
+  const bDashHit = !mates && b.dashT > 0 && -(b.vx * nx + b.vy * ny) > 1;
   const toB = impulse + (aDashHit ? SUMO_CONFIG.DASH_HIT_BONUS : 0);
   const toA = impulse + (bDashHit ? SUMO_CONFIG.DASH_HIT_BONUS : 0);
   a.vx -= nx * toA;
@@ -133,6 +139,7 @@ function collide(a, b, bumps) {
     x: (a.x + b.x) / 2,
     y: (a.y + b.y) / 2,
     power: Math.max(toA, toB),
+    mates,
   });
 }
 

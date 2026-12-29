@@ -147,6 +147,31 @@
   font-weight: 700;
 }
 
+/* Six runners and more: two columns where there is room, thin rows where there is not */
+.many {
+  gap: 4px;
+  overflow-y: auto;
+  justify-content: safe center;
+}
+
+.many ol {
+  gap: 2px 8px;
+}
+
+.many li {
+  padding: 1px 10px;
+}
+
+@container lantern (min-width: 560px) {
+  .many ol {
+    width: min(100%, 800px);
+    grid-template-rows: repeat(5, auto);
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+}
+
 .boardMe {
   outline: 2px solid #ffd76a;
 }
@@ -196,6 +221,15 @@
 @container lantern (max-width: 440px) {
   .side {
     flex-basis: calc(50% - 4px);
+  }
+
+  .team {
+    flex-basis: 0;
+    justify-content: center;
+  }
+
+  .team .name {
+    display: none;
   }
 }
 

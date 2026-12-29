@@ -45,8 +45,8 @@ export function TalkBubble({ said, below = false }) {
   );
 }
 
-/** Quick emojis. They travel as chat messages, so nothing new is needed on the server. */
-export function QuickEmotes({ onSend, up = true }) {
+/** Quick emojis. They travel as chat messages, so nothing new is needed on the server. words: sentences for my team only. */
+export function QuickEmotes({ onSend, up = true, words = null }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef(null);
   useEffect(() => {
@@ -74,6 +74,19 @@ export function QuickEmotes({ onSend, up = true }) {
               }}
             >
               {emoji}
+            </button>
+          ))}
+          {words?.map((text) => (
+            <button
+              key={text}
+              type="button"
+              className={styles.word}
+              onClick={() => {
+                onSend(text, true);
+                setOpen(false);
+              }}
+            >
+              {text}
             </button>
           ))}
         </span>

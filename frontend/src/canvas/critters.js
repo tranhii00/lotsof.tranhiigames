@@ -12,6 +12,10 @@ const LOOKS = {
   unicorn: { fur: '#f6efff', light: '#ffffff', ears: 'point', earIn: '#e9b8ff', horn: true, mane: '#a855f7', tail: '#c084fc' },
   dragon: { fur: '#ef5a4c', light: '#ffdca8', ears: 'horns', spikes: '#ffb02e', tail: '#ef5a4c', tailTip: '#ffb02e' },
   alien: { fur: '#5fd6e6', light: '#c8f7ff', ears: 'antenna', bigEyes: true },
+  duck: { fur: '#ffd93b', light: '#fff3b0', ears: 'tuft', beak: '#ff8a1f', earCol: '#ff8a1f', tail: '#ffd93b' },
+  owl: { fur: '#a9743f', light: '#f3dcb8', ears: 'point', earIn: '#6f4620', beak: '#ffb02e', goggles: '#f3dcb8', smallBeak: true },
+  dog: { fur: '#e9c08a', light: '#fff6e6', ears: 'floppy', earCol: '#8a5a33', cheeks: true, tail: '#8a5a33' },
+  bee: { fur: '#ffd23f', light: '#fff3c4', ears: 'antenna', bands: '#3a2b18', wings: '#dff3ff', earCol: '#3a2b18' },
 };
 
 function shape(g, fill, path, line = 2.2) {
@@ -66,6 +70,15 @@ function drawEars(g, look, back) {
       shape(g, look.fur, () => oval(g, s * 11, -52, 8, 8));
     }
   }
+  if (look.ears === 'tuft') {
+    shape(g, look.fur, () => {
+      g.moveTo(-5, -51);
+      g.quadraticCurveTo(-6, -61, -1, -64);
+      g.quadraticCurveTo(0, -59, 5, -63);
+      g.quadraticCurveTo(6, -57, 5, -51);
+      g.closePath();
+    });
+  }
 }
 
 function drawFace(g, look, { side, blink, scared, charred }) {
@@ -76,6 +89,7 @@ function drawFace(g, look, { side, blink, scared, charred }) {
 
   if (look.cheeks) shape(g, look.light, () => oval(g, 0, -29, 14, 8.5), 0);
   else if (!look.bigEyes) shape(g, look.light, () => oval(g, 0, -28.5, 8.5, 6), 0);
+  if (look.goggles) for (const s of [-1, 1]) shape(g, look.goggles, () => oval(g, s * 8, -36, 7.6, 8.2), 1.4);
   if (look.patches) for (const s of [-1, 1]) shape(g, '#2f3342', () => oval(g, s * 8, -36, 5.6, 6.8, s * 0.4), 0);
 
   const eyeY = look.ears === 'eyes' ? -52 : -36;
@@ -105,10 +119,26 @@ function drawFace(g, look, { side, blink, scared, charred }) {
     }
   }
 
+  if (look.beak) {
+    // A beak is mouth and nose in one
+    shape(g, charred ? '#544e62' : look.beak, () => {
+      if (look.smallBeak) {
+        g.moveTo(-4, -31);
+        g.lineTo(4, -31);
+        g.lineTo(0, -25);
+        g.closePath();
+      } else oval(g, 0, -27.5, 9, scared ? 6 : 4.4);
+    }, 1.8);
+  }
   g.lineWidth = 2;
   g.strokeStyle = INK;
   g.beginPath();
-  if (scared) {
+  if (look.beak) {
+    if (!look.smallBeak) {
+      g.moveTo(-7, -27.5);
+      g.quadraticCurveTo(0, -25, 7, -27.5);
+    }
+  } else if (scared) {
     g.ellipse(0, -25.5, 2.8, 3.4, 0, 0, Math.PI * 2);
     g.fillStyle = '#7a2438';
     g.fill();
@@ -120,7 +150,7 @@ function drawFace(g, look, { side, blink, scared, charred }) {
     g.quadraticCurveTo(0, -22.5, 4, -26.5);
   }
   g.stroke();
-  if (!look.wideMouth && !look.bigEyes) shape(g, INK, () => oval(g, 0, -30, 2.4, 1.7), 0);
+  if (!look.wideMouth && !look.bigEyes && !look.beak) shape(g, INK, () => oval(g, 0, -30, 2.4, 1.7), 0);
 
   if (look.whiskers) {
     g.lineWidth = 1.3;
@@ -138,7 +168,7 @@ function drawFace(g, look, { side, blink, scared, charred }) {
 }
 
 const CHARRED = {
-  fur: '#3b3646', light: '#544e62', earIn: '#544e62', earCol: '#2b2734', tailTip: '#544e62', spikes: '#544e62', mane: '#2b2734', stripes: null, spots: null,
+  fur: '#3b3646', light: '#544e62', earIn: '#544e62', earCol: '#2b2734', tailTip: '#544e62', spikes: '#544e62', mane: '#2b2734', stripes: null, spots: null, bands: null, goggles: null,
 };
 
 function drawHead(g, look, outfit, { side, back, ...pose }) {
@@ -155,6 +185,22 @@ function drawHead(g, look, outfit, { side, back, ...pose }) {
       g.lineTo(x * 0.9 + side * 3, -47);
     }
     g.stroke();
+  }
+  if (look.bands) {
+    g.save();
+    g.beginPath();
+    oval(g, 0, -35, 19.8, 17.3);
+    g.clip();
+    g.lineWidth = 5;
+    g.strokeStyle = look.bands;
+    g.beginPath();
+    g.moveTo(-22, -47);
+    g.quadraticCurveTo(0, -53, 22, -47);
+    g.stroke();
+    g.restore();
+  }
+  if (look.ears === 'floppy') {
+    for (const s of [-1, 1]) shape(g, look.earCol, () => oval(g, s * 18.5, -40, 5.6, 11.5, s * -0.28));
   }
   if (look.spots) for (const [x, y, r] of [[-11, -46, 2.6], [12, -44, 2], [3, -50, 1.8]]) shape(g, look.spots, () => oval(g, x, y, r, r), 0);
   if (look.mane) {
@@ -269,6 +315,13 @@ export function drawCritter(g, kind, color, pose) {
   };
   if (!back) drawTail();
 
+  const drawWings = () => {
+    if (!look.wings) return;
+    const flap = pose.moving ? Math.sin(pose.walk * 3) * 0.25 : 0;
+    for (const s of side ? [-side] : [-1, 1]) shape(g, pose.charred ? '#544e62' : look.wings, () => oval(g, s * 17, -21, 10, 6, s * (-0.5 + flap)), 1.6);
+  };
+  if (!back) drawWings();
+
   // Body with the player's outfit
   const arms = (s) => {
     const raise = pose.cheer ? -15 : 0;
@@ -290,6 +343,7 @@ export function drawCritter(g, kind, color, pose) {
   if (!back) shape(g, 'rgba(255, 255, 255, 0.55)', () => oval(g, side * 4, -10, 5.4, 5.8), 0);
   if (side) arms(side);
   if (back) drawTail();
+  if (back) drawWings();
 
   // Head
   g.save();

@@ -137,7 +137,7 @@ export default function GameShell({
 
           {bare ? null : isMultiplayer ? (
             <div className={`${styles.multiScoreStrip} tabular-nums`} title="Điểm phiên của từng người chơi">
-              {activePlayers.map((p, idx) => {
+              {(activePlayers.length > 4 ? activePlayers.filter((p) => p.id === socketId) : activePlayers).map((p, idx) => {
                 const av = sanitizeAvatar(p.avatar);
                 const col = PLAYER_COLORS[(p.slotIndex ?? idx) % PLAYER_COLORS.length];
                 return (

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ITEMS, KEY_ITEM, KEY_JUMP, KEY_LEFT, KEY_RIGHT, ROW, ranking } from '../../shared/tunnelRules.js';
 import { sanitizeAvatar } from '../constants';
 import { TunnelScene } from '../three/tunnelScene';
@@ -6,6 +6,7 @@ import { sfx } from '../utils/sfx';
 import { detectHybrid, detectTouch } from '../utils/touch';
 import { timeText } from '../utils/tunnelStore';
 import { isUiFocused, pressesButton } from '../utils/uiFocus';
+import { tellApart } from '../utils/names';
 import styles from './TunnelStage.module.css';
 
 const KEYS = {
@@ -25,6 +26,7 @@ export default function TunnelStage({ source, meId, people, look = 0, playing = 
   const trackRef = useRef(null);
   const clockRef = useRef(null);
   const tagRefs = useRef(new Map());
+  const labels = useMemo(() => (people.length > 4 ? tellApart(people) : {}), [people]);
   const dotRefs = useRef(new Map());
   const input = useRef({ codes: new Set(), pads: new Map() });
   const latest = useRef({});
@@ -163,8 +165,19 @@ export default function TunnelStage({ source, meId, people, look = 0, playing = 
       // Names, my own one lowest
       const w = slot.clientWidth;
       const placed = [];
+      // In a crowd only the three closest runners have names
+      const named =
+        who.length > 4
+          ? new Set(
+              src.race.runners
+                .filter((r) => r.id !== focus?.id && scene.tagOf(r.id))
+                .sort((a, b) => Math.abs(a.s - focus.s) - Math.abs(b.s - focus.s))
+                .slice(0, 3)
+                .map((r) => r.id)
+            )
+          : null;
       for (const [id, el] of tagRefs.current) {
-        const pos = id === focus?.id ? null : scene.tagOf(id);
+        const pos = id === focus?.id || (named && !named.has(id)) ? null : scene.tagOf(id);
         el.style.opacity = pos ? Math.min(1, 1.5 - pos.far / 55) : 0;
         if (!pos) continue;
         const half = el.offsetWidth / 2 + 3;
@@ -320,7 +333,8 @@ export default function TunnelStage({ source, meId, people, look = 0, playing = 
               className={styles.tag}
               style={{ '--color': p.color }}
             >
-              {p.name}
+              {p.mark ? `${p.mark} ` : ''}
+              {labels[p.id] || p.name}
             </span>
           ))}
         </div>
@@ -330,7 +344,7 @@ export default function TunnelStage({ source, meId, people, look = 0, playing = 
               <b key={hud.place}>{hud.place}</b>/{hud.of}
             </span>
           )}
-          <div ref={trackRef} className={`${styles.track} ${hud.last ? styles.endless : ''}`} aria-hidden="true">
+          <div ref={trackRef} className={`${styles.track} ${hud.last ? styles.endless : ''} ${people.length > 4 ? styles.crowd : ''}`} aria-hidden="true">
             {people.map((p) => (
               <span
                 key={p.id}

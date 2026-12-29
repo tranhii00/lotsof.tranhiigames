@@ -148,11 +148,19 @@
   line-height: 1;
 }
 
+.crowd span {
+  width: 18px;
+  height: 18px;
+  margin: -9px;
+  font-size: 0.6rem;
+}
+
 .track .meDot {
   z-index: 2;
   width: 28px;
   height: 28px;
   margin: -14px;
+  font-size: 0.84rem;
   box-shadow: 0 0 0 2px #fff;
 }
 

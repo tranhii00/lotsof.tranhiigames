@@ -97,6 +97,9 @@ export const initialTankState = () => ({
 export const initialSumoState = () => ({
   round: 1,
   targetScore: DEFAULT_SETTINGS.sumo_arena.targetScore,
+  style: 'classic', // 'classic' | 'crowd' (points by place, five people and more) | 'teams'
+  teamMap: null,
+  kos: {},
   scores: {},
   eliminated: {},
   phase: 'fighting', // 'fighting' | 'round_end' | 'game_over'
@@ -112,6 +115,9 @@ function sumoRoundFromPayload(prev, p) {
     ...prev,
     round: p.round ?? prev.round,
     targetScore: p.targetScore ?? prev.targetScore,
+    style: p.style || 'classic',
+    teamMap: p.teamMap || null,
+    kos: p.kos || {},
     scores: p.scores || prev.scores,
     eliminated: p.eliminated || {},
     phase: p.phase || 'fighting',
@@ -216,6 +222,8 @@ export const initialTunnelState = () => ({
   rounds: DEFAULT_SETTINGS.lantern_run.targetScore,
   round: 1,
   scores: {}, // { [playerId]: points }
+  teamMap: null,
+  teamScores: null,
   roster: [], // [{ id, name, avatar, slot, shoe }]
   quit: {},
   phase: 'fighting', // 'fighting' | 'game_over'
@@ -231,6 +239,8 @@ function tunnelFromPayload(prev, p) {
     rounds: p.rounds ?? prev.rounds,
     round: p.round ?? 1,
     scores: p.scores || {},
+    teamMap: p.teamMap || null,
+    teamScores: p.teamScores || null,
     roster: p.roster || prev.roster,
     quit: p.quit || {},
     phase: p.phase || 'fighting',
@@ -240,12 +250,13 @@ function tunnelFromPayload(prev, p) {
   };
 }
 
-function buildTunnelResult({ winnerId, winnerName, scores, stats, reason, myId }) {
+function buildTunnelResult({ winnerId, winnerTeam, winnerName, teamMap, scores, stats, reason, myId }) {
   if (stats?.quit?.[myId]) return { title: 'Đã bỏ cuộc', msg: 'Bạn đã bỏ cuộc đua này.', type: 'lose' };
-  if (!winnerId) return { title: 'Hết cuộc đua', msg: 'Không còn ai trên đường đua.', type: 'draw' };
-  const won = winnerId === myId;
-  const detail = scores && myId in scores ? `Bạn được ${scores[myId]} điểm` : null;
-  if (won) return { title: 'Vô địch!', msg: reason === 'win' ? 'Đôi chân nhanh nhất đêm hội trăng là đây!' : 'Mọi người đã bỏ cuộc, bạn thắng.', detail, type: 'win' };
+  if (!winnerId && !winnerTeam) return { title: 'Hết cuộc đua', msg: 'Không còn ai trên đường đua.', type: 'draw' };
+  const won = winnerTeam ? teamMap?.[myId] === winnerTeam : winnerId === myId;
+  const mine = scores && myId in scores ? `Bạn được ${scores[myId]} điểm` : null;
+  const detail = [teamScores(stats?.teamScores, teamMap, 'đ'), mine].filter(Boolean).join(' • ') || null;
+  if (won) return { title: winnerTeam ? 'Đội bạn vô địch!' : 'Vô địch!', msg: reason === 'win' ? 'Đôi chân nhanh nhất đêm hội trăng là đây!' : 'Mọi người đã bỏ cuộc, bạn thắng.', detail, type: 'win' };
   return { title: 'Chưa vô địch', msg: `${winnerName || 'Đối thủ'} đã vô địch Đèn Kéo Quân.`, detail, type: 'lose' };
 }
 
@@ -445,9 +456,48 @@ function buildLudoResult({ stats, winnerName, winnerTeam, myId }) {
   return { title: 'Thất bại', msg: `${who} ${how === 'win' ? 'đưa hết ngựa về đích trước.' : 'thắng ván này.'}`, detail, type: 'lose' };
 }
 
+/** "Đội Xanh 3 – 2 Đội Đỏ", or every team from the best one down when there are more than two. */
+function teamScores(scores, teamMap, unit = '') {
+  const teams = Object.keys(TEAM_LABELS).filter((t) => Object.values(teamMap || {}).includes(t));
+  if (!scores || teams.length < 2) return null;
+  const of = (t) => `${scores[t] || 0}${unit}`;
+  if (teams.length === 2) return `${TEAM_LABELS[teams[0]]} ${of(teams[0])} – ${of(teams[1])} ${TEAM_LABELS[teams[1]]}`;
+  return teams
+    .sort((a, b) => (scores[b] || 0) - (scores[a] || 0))
+    .map((t) => `${TEAM_LABELS[t]} ${of(t)}`)
+    .join(' • ');
+}
+
+/** Sumo in teams, or with so many people that places and throws count. */
+function buildSumoResult({ stats, scores, teamMap, winnerId, winnerTeam, winnerName, reason, myId }) {
+  const { kos = {}, quit = {}, best } = stats;
+  const parts = [];
+  if (teamMap) parts.push(teamScores(scores, teamMap));
+  else if (scores?.[myId] !== undefined) {
+    const place = 1 + Object.values(scores).filter((s) => s > scores[myId]).length;
+    parts.push(`Bạn hạng ${place}/${Object.keys(scores).length} • ${scores[myId]} điểm • húc văng ${kos[myId] || 0} lần`);
+  }
+  if (best) parts.push(`Húc văng nhiều nhất: ${best.name} (${best.kos})`);
+  const detail = parts.filter(Boolean).join(' • ') || null;
+  if (quit[myId]) return { title: 'Đã đầu hàng', msg: 'Bạn đã đầu hàng trận này.', detail, type: 'lose' };
+  if (!winnerId && !winnerTeam) return { title: 'Trận hòa!', msg: 'Không còn ai trụ lại trên đài băng.', detail, type: 'draw' };
+  const won = teamMap ? teamMap[myId] === winnerTeam : winnerId === myId;
+  const mine = teamMap ? 'Đội bạn làm chủ đài băng!' : 'Bạn dẫn đầu cả đài băng!';
+  return {
+    title: won ? (teamMap ? 'Đội bạn thắng!' : 'Vô địch!') : 'Thất bại',
+    msg: won
+      ? reason === 'win'
+        ? mine
+        : 'Các đối thủ đã bỏ cuộc — chiến thắng thuộc về bạn!'
+      : `${winnerName || 'Đối thủ'} ${reason === 'win' ? 'đã làm chủ đài băng.' : 'là người ở lại cuối cùng.'}`,
+    detail,
+    type: won ? 'win' : 'lose',
+  };
+}
+
 function buildUnoResult({ stats, scores, teamMap, winnerName, winnerTeam, myId }) {
   const { winners = [], quit = {}, how, points } = stats || {};
-  const detail = points && teamMap && scores ? `${TEAM_LABELS.A} ${scores.A}đ – ${scores.B}đ ${TEAM_LABELS.B}` : null;
+  const detail = points ? teamScores(scores, teamMap, 'đ') : null;
   if (quit[myId]) {
     return quit[myId] === 'idle'
       ? { title: 'Hết giờ!', msg: 'Bạn để hết giờ 3 lần liên tiếp nên bị loại.', detail, type: 'lose' }
@@ -457,7 +507,7 @@ function buildUnoResult({ stats, scores, teamMap, winnerName, winnerTeam, myId }
   const who = winnerName || TEAM_LABELS[winnerTeam] || 'Đối thủ';
   const mine = {
     win: points ? 'Bạn gom đủ điểm trước cả bàn!' : winners.length > 1 && stats.by !== myId ? 'Đồng đội đã đánh hết bài!' : 'Bạn đánh hết bài đầu tiên!',
-    mercy: 'Cả bàn ôm quá 25 lá, chỉ còn bạn trụ lại!',
+    mercy: `Cả bàn ôm quá ${stats?.limit || 25} lá, chỉ còn ${winners.length > 1 ? 'đội bạn' : 'bạn'} trụ lại!`,
   };
   const theirs = { win: points ? 'gom đủ điểm trước.' : 'đánh hết bài trước.', mercy: 'là người trụ lại cuối cùng.' };
   return {
@@ -831,6 +881,8 @@ function buildOwnResult({
     };
   }
 
+  if (gameType === GAME_TYPES.SUMO_ARENA && stats && stats.style !== 'classic') return buildSumoResult({ stats, scores, teamMap, winnerId, winnerTeam, winnerName, reason, myId });
+
   if (gameType === GAME_TYPES.SUMO_ARENA) {
     if (isDraw) {
       return { title: 'Trận hòa!', msg: 'Không còn ai trụ lại trên đài băng.', type: 'draw' };
@@ -892,7 +944,7 @@ function buildOwnResult({
     };
   }
 
-  if (gameType === GAME_TYPES.LANTERN_RUN) return buildTunnelResult({ winnerId, winnerName, scores, stats, reason, myId });
+  if (gameType === GAME_TYPES.LANTERN_RUN) return buildTunnelResult({ winnerId, winnerTeam, winnerName, teamMap, scores, stats, reason, myId });
   if (gameType === GAME_TYPES.TRAP_ALLEY) return buildAlleyResult({ winnerId, winnerName, scores, stats, reason, myId });
   if (gameType === GAME_TYPES.PUPPET_ARCHERS) return buildArchersResult({ winnerId, winnerTeam, winnerName, scores, teamMap, stats, reason, myId });
 
@@ -939,7 +991,7 @@ function membersFrom(state, p, myId) {
 }
 
 /** Server clocks and mine differ, so only the remaining time travels. */
-const choiceFrom = (c) => (c ? { votes: c.votes || {}, endsAt: Date.now() + c.msLeft } : null);
+const choiceFrom = (c) => (c ? { votes: c.votes || {}, endsAt: Date.now() + c.msLeft, totalMs: c.totalMs } : null);
 
 function resetPerMatchSlices(state) {
   return {
@@ -1217,7 +1269,7 @@ export function gameReducer(state, action) {
           screen: GAME_TYPES.SUMO_ARENA,
           sumo: {
             ...initialSumoState(),
-            targetScore: p.targetScore || state.settings.sumo_arena.targetScore,
+            targetScore: p.targetScore ?? state.settings.sumo_arena.targetScore, // 0: a fixed number of rounds
             scores: p.scores || {},
           },
         };
@@ -1774,7 +1826,8 @@ export function gameReducer(state, action) {
           ...state.sumo,
           phase: 'round_end',
           scores: p.scores || state.sumo.scores,
-          roundEndInfo: { round: p.round, winnerId: p.winnerId ?? null, winnerName: p.winnerName || '' },
+          kos: p.kos || state.sumo.kos,
+          roundEndInfo: { round: p.round, winnerId: p.winnerId ?? null, winnerTeam: p.winnerTeam ?? null, winnerName: p.winnerName || '', gains: p.gains || null },
         },
       };
     }
@@ -1823,8 +1876,8 @@ export function gameReducer(state, action) {
       return { ...state, tunnel: tunnelFromPayload(state.tunnel, action.payload || {}) };
 
     case 'TUNNEL_RACE_END': {
-      const { standing, scores, round, rounds } = action.payload;
-      return { ...state, tunnel: { ...state.tunnel, standing, scores, round, rounds } };
+      const { standing, scores, teamScores = null, round, rounds } = action.payload;
+      return { ...state, tunnel: { ...state.tunnel, standing, scores, teamScores, round, rounds } };
     }
 
     case 'TUNNEL_QUIT':

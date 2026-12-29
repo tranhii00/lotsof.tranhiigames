@@ -19,5 +19,6 @@ const EVENT_MS = {
   win: () => 0,
 };
 
-export const eventMs = (e) => EVENT_MS[e.t]?.(e) ?? 0;
-export const unoShowMs = (events) => events.reduce((sum, e) => sum + eventMs(e), 0);
+/** With six people and more everything goes faster, or one round of the table would take forever. */
+export const eventMs = (e, players = 2) => Math.round((EVENT_MS[e.t]?.(e) ?? 0) * (players >= 6 ? 0.65 : 1));
+export const unoShowMs = (events, players) => events.reduce((sum, e) => sum + eventMs(e, players), 0);

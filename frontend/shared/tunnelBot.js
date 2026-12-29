@@ -12,7 +12,7 @@ const keysOf = (p, i) => (i < p.until ? p.steer : 0) | (i >= p.from && i < p.to 
 
 function rate(world, runner, plan, memo) {
   const r = { ...runner, item: 0, shield: 0 };
-  const w = { course: world.course, cracks: world.cracks, fx: [], last: world.last, test: true };
+  const w = { course: world.course, cracks: world.cracks, crackBack: world.crackBack, fx: [], last: world.last, test: true };
   // A jump needs a fresh press
   if (plan.from === 0 && plan.to) r.keys &= ~KEY_JUMP;
   for (let i = 0; i < 118; i++) {

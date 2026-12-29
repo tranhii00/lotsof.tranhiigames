@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { MAX_PLAYERS, sanitizeAvatar } from '../constants';
+import { MAX_MEMBERS, sanitizeAvatar } from '../constants';
 import { useRoom } from '../state/RoomContext';
 import { useAccount } from '../utils/account';
 import { answerFriend, askFriend, useFriends } from '../utils/friends';
@@ -60,7 +60,7 @@ function Person({ person, away, tag, children }) {
 
 /** Everybody in the room. The host can remove people, hand the room over and lock it. */
 export default function MembersSheet({ onClose }) {
-  const { roomId, me, players, spectators, awayIds, isHost, locked, resting, actions } = useRoom();
+  const { roomId, me, players, spectators, awayIds, isHost, locked, resting, limit, actions } = useRoom();
   const [sure, setSure] = useState(null); // The button that was tapped once: 'kick:id' or 'host:id'
   const { done, copyLink } = useInvite(roomId);
 
@@ -76,6 +76,8 @@ export default function MembersSheet({ onClose }) {
       act();
     } else setSure(key);
   };
+  const mayStand = resting && players.length > 2; // Two people must stay, or there is nobody to play with
+  const waiting = spectators.some((s) => s.wantsSeat);
   const kickBtn = (id) => (
     <button type="button" className={`${styles.btn} ${styles.kick}`} onClick={() => twice(`kick:${id}`, () => actions.kickMember(id))}>
       {sure === `kick:${id}` ? 'Chắc chưa?' : 'Mời ra'}
@@ -87,7 +89,8 @@ export default function MembersSheet({ onClose }) {
       <div className={styles.sheet}>
         <div className={styles.head}>
           <span className={styles.title}>
-            Phòng {roomId} • {players.length}/{MAX_PLAYERS} người chơi
+            Phòng {roomId} • {players.length}/{limit} người chơi
+            {spectators.length > 0 ? ` • ${players.length + spectators.length}/${MAX_MEMBERS} trong phòng` : ''}
           </span>
           <button type="button" className={styles.close} onClick={onClose} aria-label="Đóng">
             ×
@@ -97,8 +100,18 @@ export default function MembersSheet({ onClose }) {
         <ul className={styles.list}>
           {players.map((p) => (
             <Person key={p.id} person={p} away={awayIds.includes(p.id)} tag={p.role === 'host' ? '👑 Chủ phòng' : 'Người chơi'}>
+              {p.id === me && mayStand && (
+                <button type="button" className={styles.btn} onClick={() => actions.standUp()}>
+                  Ngồi xem
+                </button>
+              )}
               {isHost && p.id !== me && (
                 <>
+                  {mayStand && waiting && (
+                    <button type="button" className={styles.btn} title="Nhường ghế cho người đang chờ" onClick={() => twice(`stand:${p.id}`, () => actions.standUp(p.id))}>
+                      {sure === `stand:${p.id}` ? 'Chắc chưa?' : 'Cho ngồi xem'}
+                    </button>
+                  )}
                   {!awayIds.includes(p.id) && (
                     <button type="button" className={`${styles.btn} ${styles.crown}`} onClick={() => twice(`host:${p.id}`, () => actions.transferHost(p.id))}>
                       {sure === `host:${p.id}` ? 'Chắc chưa?' : 'Đưa chủ phòng'}
@@ -110,7 +123,7 @@ export default function MembersSheet({ onClose }) {
             </Person>
           ))}
           {spectators.map((s) => (
-            <Person key={s.id} person={s} tag={s.wantsSeat ? '👁 Đang xem, ván sau vào chơi' : '👁 Đang xem'}>
+            <Person key={s.id} person={s} tag={s.wantsSeat ? '👁 Đang xem, chờ ghế trống' : '👁 Đang xem'}>
               {isHost && kickBtn(s.id)}
             </Person>
           ))}

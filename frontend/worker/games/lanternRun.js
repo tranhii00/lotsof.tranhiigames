@@ -1,5 +1,6 @@
-import { AVATARS, DEFAULT_SETTINGS, EVENTS, GAME_TYPES } from '../../shared/protocol.js';
-import { RACE_POINTS, SHAPES, createRace, isOver, normalizeShoes, packRunner, ranking, stepRace } from '../../shared/tunnelRules.js';
+import { AVATARS, CROWD, DEFAULT_SETTINGS, EVENTS, GAME_TYPES, TEAM_LABELS } from '../../shared/protocol.js';
+import { balanceTeams, teamCountOf } from '../../shared/teams.js';
+import { SHAPES, createRace, isOver, normalizeShoes, packRunner, pointsFor, ranking, stepRace, teamPoints } from '../../shared/tunnelRules.js';
 import { validateTunnelInput } from '../validators.js';
 
 const TICK_MS = 33;
@@ -38,6 +39,8 @@ function buildPayload(gs, rt) {
     rounds: gs.rounds,
     round: gs.round,
     scores: gs.scores,
+    teamMap: gs.teamMap || null,
+    teamScores: gs.teamScores || null,
     roster: gs.roster,
     quit: gs.quit,
     phase: gs.phase,
@@ -68,10 +71,15 @@ export async function initLanternRun(ctx, room) {
     slot: room.players[id].slotIndex ?? 0,
     ...settings.picks[id],
   }));
+  const ids = roster.map((r) => r.id);
+  const teamCount = teamCountOf(TYPE, settings, ids.length);
+  const teamMap = teamCount ? balanceTeams(ids, room.teams, teamCount) : null;
   room.gameState = {
     rounds: settings.targetScore,
     round: 1,
     scores: {},
+    teamMap,
+    teamScores: teamMap ? teamPoints({}, teamMap) : null,
     roster,
     quit: {},
     firstShape: Math.floor(Math.random() * SHAPES.length),
@@ -83,7 +91,7 @@ export async function initLanternRun(ctx, room) {
   };
   ctx.saveRoom(room);
   ctx.broadcast(EVENTS.GAME_STARTED, { gameType: TYPE, targetScore: settings.targetScore });
-  ctx.broadcast(EVENTS.SYSTEM_MSG, ctx.sysMsg(`Bắt đầu Đèn Kéo Quân: ${settings.targetScore} đường đua, nhiều điểm nhất là vô địch!`));
+  ctx.broadcast(EVENTS.SYSTEM_MSG, ctx.sysMsg(`Bắt đầu Đèn Kéo Quân: ${settings.targetScore} đường đua, ${teamMap ? 'đội' : 'ai'} nhiều điểm nhất là vô địch!`));
   startTunnelRace(ctx, room);
 }
 
@@ -107,6 +115,9 @@ export function startTunnelRace(ctx, room) {
     slope: last ? 0.045 : 0.025,
     last,
     items: settings.items,
+    crowd: gs.roster.length >= CROWD,
+    wide: gs.roster.length > CROWD,
+    teams: gs.teamMap || null,
   });
   ctx.tunnelRuntime = {
     race,
@@ -169,25 +180,32 @@ function endRace(ctx, room) {
   const rt = ctx.tunnelRuntime;
   const { race } = rt;
   const order = ranking(race);
-  rt.standing = order.map((r, i) => ({ id: r.id, points: RACE_POINTS[i], time: race.world.last || !r.finish ? 0 : r.finish, meters: Math.round(r.s), falls: r.falls }));
+  const points = pointsFor(gs.roster.length);
+  rt.standing = order.map((r, i) => ({ id: r.id, points: points[i] || 0, time: race.world.last || !r.finish ? 0 : r.finish, meters: Math.round(r.s), falls: r.falls }));
   rt.nextAt = Date.now() + BREAK_MS;
   gs.scores = { ...gs.scores };
   for (const s of rt.standing) gs.scores[s.id] = (gs.scores[s.id] || 0) + s.points;
+  if (gs.teamMap) gs.teamScores = teamPoints(gs.scores, gs.teamMap);
   gs.lastRaceWinner = rt.standing[0]?.id || null;
   gs.round += 1;
   ctx.saveRoom(room);
-  ctx.broadcast(EVENTS.TUNNEL_RACE_END, { standing: rt.standing, scores: gs.scores, round: gs.round, rounds: gs.rounds, nextIn: BREAK_MS });
+  ctx.broadcast(EVENTS.TUNNEL_RACE_END, { standing: rt.standing, scores: gs.scores, teamScores: gs.teamScores || null, round: gs.round, rounds: gs.rounds, nextIn: BREAK_MS });
 }
 
-/** Most points; with equal points the better one in the last race. */
+/** Most points; with equal points the better one in the last race. A team is returned as { team, name }. */
 function champion(gs, room, rt) {
   const place = (id) => {
-    if (!rt?.standing) return id === gs.lastRaceWinner ? 0 : 9;
+    if (!rt?.standing) return id === gs.lastRaceWinner ? 0 : 99;
     const i = rt.standing.findIndex((s) => s.id === id);
-    return i < 0 ? 9 : i;
+    return i < 0 ? 99 : i;
   };
-  return gs.roster
-    .filter((r) => isPlaying(gs, room, r.id))
+  const playing = gs.roster.filter((r) => isPlaying(gs, room, r.id));
+  if (gs.teamMap) {
+    const best = (team) => Math.min(...playing.filter((r) => gs.teamMap[r.id] === team).map((r) => place(r.id)));
+    const [team] = [...new Set(playing.map((r) => gs.teamMap[r.id]))].sort((a, b) => gs.teamScores[b] - gs.teamScores[a] || best(a) - best(b));
+    return team ? { team, name: TEAM_LABELS[team] } : undefined;
+  }
+  return playing
     .sort((a, b) => (gs.scores[b.id] || 0) - (gs.scores[a.id] || 0) || place(a.id) - place(b.id))[0];
 }
 
@@ -197,15 +215,19 @@ function finishTunnelMatch(ctx, room, winner, reason) {
   ctx.stopTankLoop();
   ctx.tunnelRuntime = null;
   room.status = 'finished';
-  if (winner) ctx.recordWin(room, winner.id);
+  const winners = winner?.team ? gs.roster.filter((r) => gs.teamMap[r.id] === winner.team && isPlaying(gs, room, r.id)) : winner ? [winner] : [];
+  for (const w of winners) ctx.recordWin(room, w.id);
   gs.phase = 'game_over';
   gs.lastWinnerId = winner?.id || null;
+  gs.lastWinnerTeam = winner?.team || null;
   gs.lastWinnerName = winner?.name || '';
   gs.lastReason = reason;
-  gs.lastStats = { quit: gs.quit };
+  gs.lastStats = { quit: gs.quit, teamScores: gs.teamScores || null };
   ctx.saveRoom(room);
   ctx.broadcast(EVENTS.TUNNEL_GAME_OVER, {
     winnerId: gs.lastWinnerId,
+    winnerTeam: gs.lastWinnerTeam,
+    teamMap: gs.teamMap || null,
     winnerName: gs.lastWinnerName,
     scores: gs.scores,
     stats: gs.lastStats,
@@ -250,8 +272,9 @@ export async function eliminateTunnel(ctx, room, removedId, reason = 'forfeit') 
   gs.quit = { ...gs.quit, [removedId]: true };
   if (ctx.tunnelRuntime) ctx.tunnelRuntime.race.gone[removedId] = true;
   const left = gs.roster.filter((r) => isPlaying(gs, room, r.id));
-  if (left.length < 2) {
-    finishTunnelMatch(ctx, room, left[0] || null, reason);
+  const sides = gs.teamMap ? [...new Set(left.map((r) => gs.teamMap[r.id]))] : left;
+  if (sides.length < 2) {
+    finishTunnelMatch(ctx, room, gs.teamMap && sides[0] ? { team: sides[0], name: TEAM_LABELS[sides[0]] } : left[0] || null, reason);
     return;
   }
   ctx.saveRoom(room);

@@ -8,11 +8,13 @@ import {
   leftAfter,
   needsColor,
   needsTarget,
+  seatAfter,
 } from '../../shared/unoRules.js';
 import { eventMs } from '../../shared/unoText.js';
 import { useElementSize, useFitHeight } from '../hooks/useFitHeight';
 import { usePlayback } from '../hooks/usePlayback';
 import { useRoom } from '../state/RoomContext';
+import { tellApart } from '../utils/names';
 import { sfx } from '../utils/sfx';
 import { detectTouch } from '../utils/touch';
 import { isUiFocused } from '../utils/uiFocus';
@@ -25,7 +27,10 @@ import styles from './UnoScreen.module.css';
 
 const EMPTY = [];
 
-/** Seats clockwise from the bottom, for two to four people. */
+/** What a team of three and more can tell each other; two partners simply see their cards. */
+const TEAM_WORDS = ['Cần màu đỏ', 'Cần màu vàng', 'Cần xanh lá', 'Cần xanh dương'];
+
+/** Seats clockwise from the bottom, for two to four people. More sit in an arc, or in two rows on a phone. */
 const PLACES = { 1: ['bottom'], 2: ['bottom', 'top'], 3: ['bottom', 'left', 'right'], 4: ['bottom', 'left', 'top', 'right'] };
 
 export default function UnoScreen({
@@ -63,6 +68,7 @@ export default function UnoScreen({
   useFitHeight(tableRef);
   const size = useElementSize(tableRef, { w: 360, h: 480 });
 
+  const labels = useMemo(() => tellApart(Object.entries(players).map(([id, p]) => ({ id, name: p.name }))), [players]);
   const nameOf = useCallback((id) => (id === me ? 'Bạn' : players[id]?.name || 'Người chơi'), [me, players]);
   const rectOf = useCallback((id) => {
     if (id === 'deck') return deckRef.current?.getBoundingClientRect();
@@ -103,7 +109,7 @@ export default function UnoScreen({
       case 'deal':
         setShout(null);
         enterFrom.current = { rect: rectOf('deck'), n: 0 };
-        for (const id of Object.keys(seatRefs.current)) if (id !== me) flyBacks('deck', id, 7);
+        for (const id of Object.keys(seatRefs.current)) if (id !== me) flyBacks('deck', id, e.few ? 3 : 7);
         sfx.playShuffle();
         break;
       case 'play': {
@@ -157,7 +163,7 @@ export default function UnoScreen({
         break;
       case 'roulette':
         setShout(null);
-        setReveal({ title: `${nameOf(e.by)} lật tới khi ra màu ${COLOR_NAMES[e.color].toLowerCase()}: ${e.cards.length} lá`, cards: e.cards, stepMs: 200, key: Math.random() });
+        setReveal({ title: `${nameOf(e.by)} lật tới khi ra màu ${COLOR_NAMES[e.color].toLowerCase()}: ${e.cards.length} lá`, cards: e.cards, stepMs: before?.order.length >= 6 ? 130 : 200, key: Math.random() });
         sfx.playCardDraw(e.cards.length);
         if (e.by === me) enterFrom.current = { rect: rectOf('deck'), n: 0 };
         break;
@@ -172,11 +178,12 @@ export default function UnoScreen({
   }, [flyBacks, me, nameOf, rectOf, setShout, touchUi]);
 
   const live = uno.packets.at(-1) || null;
+  const people = live?.view?.order.length || 2;
   const { shown: view, busy } = usePlayback(
     { list: uno.packets, syncToken: uno.syncToken },
     {
       apply: (v, e, final) => applyUnoEvent(v, e, final, me),
-      eventMs,
+      eventMs: (e) => eventMs(e, people),
       onEvent,
       onSettled: () => setReveal(null),
     }
@@ -293,7 +300,11 @@ export default function UnoScreen({
 
   const bottom = view ? (view.order.includes(me) ? me : view.order[0]) : null;
   const seats = view ? [...view.order.slice(view.order.indexOf(bottom)), ...view.order.slice(0, view.order.indexOf(bottom))] : [];
-  const places = PLACES[seats.length] || PLACES[4];
+  const crowd = seats.length > 4;
+  const places = PLACES[seats.length] || seats.map((_, i) => (i ? 'crowd' : 'bottom'));
+  const nextId = crowd && running ? seatAfter(view, view.turn) : null;
+  const mates = view?.teams ? view.order.filter((id) => id !== me && view.teams[id] === view.teams[me]) : [];
+  const swapList = pick?.kind === 'target' && crowd ? view.order.filter((id) => id !== me && !view.out[id] && !view.quit[id]).sort((a, b) => view.counts[a] - view.counts[b]) : null;
   const seatProps = (id, place) => ({
     id,
     view,
@@ -301,13 +312,16 @@ export default function UnoScreen({
     place,
     clock,
     player: players[id],
+    label: crowd ? labels[id] : undefined,
     seatRef: (el) => { seatRefs.current[id] = el; },
     said: talk[id],
     away: awayIds.includes(id),
     risk: risk === id,
     score: view.settings.target > 0 ? view.scores[view.teams ? view.teams[id] : id] : null,
     tick: id === me ? tick : undefined,
-    onTarget: pick?.kind === 'target' && id !== me && !view.out[id] && !view.quit[id] ? (target) => send(pick.card, { target }) : null,
+    next: id === nextId,
+    drop: crowd && seats.length > 2 ? Math.round(24 * ((2 * (seats.indexOf(id) - 1)) / (seats.length - 2) - 1) ** 2) : 0,
+    onTarget: pick?.kind === 'target' && !crowd && id !== me && !view.out[id] && !view.quit[id] ? (target) => send(pick.card, { target }) : null,
   });
 
   const bluffing = pick?.kind === 'color' && cardOf(mode, pick.card).v === 'w4' && view.pending === 0 && hand.some((c) => cardOf(mode, c).c === view.color);
@@ -336,14 +350,14 @@ export default function UnoScreen({
         data-narrow={(!wide && !low) || undefined}
         data-short={(!wide && !low && size.h < 520) || undefined}
         data-mercy={mode === 'nomercy' || undefined}
-        style={{ '--felt': CARD_COLORS[view?.color] || CARD_COLORS.b }}
+        style={{ '--felt': CARD_COLORS[view?.color] || CARD_COLORS.b, '--note-top': crowd && !wide && !low ? 'max(25%, 172px)' : undefined }}
       >
         <UnoDefs />
         {!view && <p className={styles.waiting}>Đang chia bài...</p>}
         {view && (
           <>
             <span key={view.color} className={styles.glow} aria-hidden="true" />
-            <div className={styles.seats} data-n={seats.length - 1}>
+            <div className={styles.seats} data-n={seats.length - 1} data-crowd={crowd || undefined} style={crowd ? { '--cols': Math.ceil((seats.length - 1) / 2) } : undefined}>
               {seats.slice(1).map((id, i) => <Seat key={id} {...seatProps(id, places[i + 1])} />)}
             </div>
 
@@ -383,9 +397,12 @@ export default function UnoScreen({
               <span className={styles.hint} data-mine={myTurn || undefined} role="status">
                 {toast || (busy || (both && view.mayChallenge && !wide) ? '' : unoHint(view, me, nameOf, { playable: playable.size, isTouch: touchUi }))}
               </span>
-              {me && <QuickEmotes onSend={onChat} />}
+              {me && <QuickEmotes onSend={onChat} words={mates.length > 1 && inHand ? TEAM_WORDS : null} />}
               {inHand && running && (
                 <span className={styles.buttons}>
+                  {liveView?.auto?.[me] && (
+                    <button type="button" className={styles.backBtn} onClick={() => onAction({ t: 'back' })}>Tui đây!</button>
+                  )}
                   {myTurn && view.mayChallenge && (
                     <button type="button" className={styles.challengeBtn} onClick={() => onAction({ t: 'challenge' })}>Bắt bài</button>
                   )}
@@ -437,6 +454,16 @@ export default function UnoScreen({
             {pick?.kind === 'target' && (
               <div className={styles.targetNote} role="status">
                 Chọn người để đổi bài
+                {swapList && (
+                  <span className={styles.swapList}>
+                    {swapList.map((id) => (
+                      <button key={id} type="button" onClick={() => send(pick.card, { target: id })}>
+                        <span className={styles.name}>{view.teams?.[id] && view.teams[id] === view.teams[me] ? '🤝 ' : ''}{nameOf(id)}</span>
+                        <b className="tabular-nums">{view.counts[id]} lá</b>
+                      </button>
+                    ))}
+                  </span>
+                )}
                 <button type="button" className={styles.cancel} onClick={() => setPick(null)}>Đánh lá khác</button>
               </div>
             )}

@@ -148,12 +148,12 @@ describe('Sumo input validation', () => {
   });
 
   it('only accepts known target scores', () => {
-    expect(sanitizeSettings(GAME_TYPES.SUMO_ARENA, { targetScore: 5 })).toEqual({ targetScore: 5 });
-    expect(sanitizeSettings(GAME_TYPES.SUMO_ARENA, { targetScore: 1 })).toEqual({ targetScore: 3 });
+    expect(sanitizeSettings(GAME_TYPES.SUMO_ARENA, { targetScore: 5 })).toMatchObject({ targetScore: 5, teamMode: 'ffa' });
+    expect(sanitizeSettings(GAME_TYPES.SUMO_ARENA, { targetScore: 1 })).toMatchObject({ targetScore: 3 });
   });
 
-  it('is listed in the lobby for 2-4 players', () => {
-    expect(GAME_META[GAME_TYPES.SUMO_ARENA]).toMatchObject({ minPlayers: 2, maxPlayers: 4 });
+  it('is listed in the lobby for 2-10 players', () => {
+    expect(GAME_META[GAME_TYPES.SUMO_ARENA]).toMatchObject({ minPlayers: 2, maxPlayers: 10 });
     expect(GAME_CATEGORIES.find((c) => c.id === 'action').games).toContain(GAME_TYPES.SUMO_ARENA);
   });
 });

@@ -10,7 +10,7 @@ const VOTE = {
   lobby: { icon: '🎮', text: 'Menu game' },
 };
 
-function useMsLeft(endsAt) {
+function useMsLeft(endsAt, totalMs) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!endsAt) return undefined;
@@ -19,10 +19,10 @@ function useMsLeft(endsAt) {
     const t = setInterval(tick, 100);
     return () => clearInterval(t);
   }, [endsAt]);
-  return endsAt ? Math.max(0, Math.min(RESULT_CHOICE_MS, endsAt - now)) : null;
+  return endsAt ? Math.max(0, Math.min(totalMs, endsAt - now)) : null;
 }
 
-function Clock({ msLeft, chosen, spectating, late }) {
+function Clock({ msLeft, totalMs, chosen, spectating, late }) {
   const secs = Math.ceil(msLeft / 1000);
   const text = msLeft === 0 ? 'Đang chốt...' : spectating ? 'Chờ mọi người chọn' : chosen ? 'Chờ người khác chọn' : late;
   return (
@@ -30,7 +30,7 @@ function Clock({ msLeft, chosen, spectating, late }) {
       <strong className="tabular-nums">{secs}</strong>
       <span className={styles.clockText}>{text}</span>
       <span className={styles.clockTrack} aria-hidden="true">
-        <span style={{ transform: `scaleX(${msLeft / RESULT_CHOICE_MS})` }} />
+        <span style={{ transform: `scaleX(${msLeft / totalMs})` }} />
       </span>
     </div>
   );
@@ -53,7 +53,8 @@ export default function Modal({
   onToggleReview,
 }) {
   const { spectating, seat, actions } = useRoom();
-  const msLeft = useMsLeft(roomClosed ? null : choice?.endsAt);
+  const totalMs = choice?.totalMs || RESULT_CHOICE_MS;
+  const msLeft = useMsLeft(roomClosed ? null : choice?.endsAt, totalMs);
 
   useEffect(() => {
     const onKey = (e) => {
@@ -116,7 +117,7 @@ export default function Modal({
 
   return (
     <Dialog className={styles.backdrop} aria-labelledby="result-modal-title">
-      <div className={`${styles.card} ${styles[`type_${type}`]}`}>
+      <div className={`${styles.card} ${styles[`type_${type}`]} ${!roomClosed && ranked.length > 4 ? styles.crowdCard : ''}`}>
         <div className={styles.accentStripe} aria-hidden="true" />
         <h2 id="result-modal-title" className={styles.title}>
           {title}
@@ -130,7 +131,7 @@ export default function Modal({
             {!roomClosed && (
               <div className={styles.multiBoard}>
                 <div className={styles.multiBoardTitle}>Tỉ số phiên</div>
-                <div className={styles.multiBoardList}>
+                <div className={`${styles.multiBoardList} ${ranked.length > 5 ? styles.crowd : ''}`}>
                   {ranked.map((p, idx) => {
                     const av = sanitizeAvatar(p.avatar);
                     const col = PLAYER_COLORS[(p.slotIndex ?? idx) % PLAYER_COLORS.length];
@@ -144,7 +145,7 @@ export default function Modal({
                           {p.name} {p.id === socketId ? '(Bạn)' : ''}
                         </span>
                         <span className={`${styles.vote} ${vote ? styles.voteDone : ''}`}>
-                          {vote ? `${vote.icon} ${vote.text}` : 'đang chọn...'}
+                          {ranked.length > 5 ? <span title={vote?.text || 'Đang chọn'}>{vote?.icon || '…'}</span> : vote ? `${vote.icon} ${vote.text}` : 'đang chọn...'}
                         </span>
                         <strong className={`${styles.multiBoardPts} tabular-nums`} style={{ color: col }}>
                           {p.score || 0}

@@ -129,6 +129,18 @@
   gap: 5px;
 }
 
+/* Six people and more: two columns, and only a sign for what each has chosen */
+.crowd {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.crowd .multiBoardRow {
+  gap: 5px;
+  padding: 3px 6px;
+  min-width: 0;
+}
+
 .multiBoardRow {
   display: flex;
   align-items: center;
@@ -469,5 +481,79 @@
   .ghostBtn,
   .exitBtn {
     min-height: 34px;
+  }
+}
+
+/* Five people and more: when the screen is too low the list scrolls, the clock and the buttons always stay in sight */
+.crowdCard > .statsPanel {
+  flex-shrink: 1;
+  min-height: 84px;
+  overflow: hidden auto;
+}
+
+.crowdCard .statsPanel > * {
+  flex-shrink: 0;
+}
+
+@media (max-height: 640px) {
+  .crowdCard {
+    gap: 8px;
+    padding: 14px 16px;
+  }
+}
+
+@media (max-height: 480px) and (min-width: 560px) {
+  .crowdCard {
+    gap: 5px;
+    padding: 8px 14px;
+  }
+
+  .crowdCard .title {
+    font-size: 1.1rem;
+    line-height: 1.25;
+  }
+
+  .crowdCard .msg {
+    font-size: 0.8rem;
+    line-height: 1.3;
+  }
+
+  .crowdCard .multiBoard {
+    padding: 4px;
+  }
+
+  .crowdCard .multiBoardList {
+    gap: 3px 5px;
+  }
+
+  .crowdCard .multiBoardRow {
+    padding: 1px 6px;
+  }
+
+  .crowdCard .multiBoardAvatar {
+    width: 22px;
+    height: 22px;
+    font-size: 0.8rem;
+  }
+
+  .crowdCard .clock {
+    padding: 2px 4px 7px;
+  }
+
+  .crowdCard .clock strong {
+    font-size: 1.3rem;
+  }
+
+  .crowdCard .actions {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    align-items: center;
+  }
+
+  .crowdCard .actions > .exitBtn,
+  .crowdCard .actions > .utilityRow {
+    grid-column: auto;
+    min-height: 42px;
   }
 }

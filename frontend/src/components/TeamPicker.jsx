@@ -1,21 +1,24 @@
-import { TEAM_COLORS, TEAM_LABELS, sanitizeAvatar } from '../constants';
-import { TEAMS } from '../../shared/teams.js';
+import { TEAM_COLORS, TEAM_ICONS, TEAM_LABELS, sanitizeAvatar } from '../constants';
+import { ALL_TEAMS } from '../../shared/teams.js';
 import styles from './TeamPicker.module.css';
 
-/** Two columns like a lobby in Valorant: tap the other side to move there, as often as you like. */
-export default function TeamPicker({ playersList, teams, socketId, isHost, readyStatus, problem, bots = 0, badgeOf, onPick, onShuffle }) {
+/** One box per team, like a lobby in Valorant: tap another side to move there, as often as you like. */
+export default function TeamPicker({ playersList, teams, socketId, isHost, readyStatus, problem, teamCount = 2, bots = 0, badgeOf, onPick, onShuffle }) {
+  const sides = ALL_TEAMS.slice(0, teamCount);
   const canMove = (p) => p.id === socketId || isHost;
   return (
     <div className={styles.box}>
-      <div className={styles.teams}>
-        {TEAMS.map((team, i) => {
+      <div className={`${styles.teams} ${teamCount > 2 ? styles.many : ''}`}>
+        {sides.map((team, i) => {
           const members = playersList.filter((p) => teams[p.id] === team);
           const mine = teams[socketId] === team;
-          const other = TEAMS[1 - i];
+          const other = sides[(i + 1) % teamCount]; // With more than two teams, tapping on goes through all of them
           return (
             <div key={team} className={`${styles.team} ${mine ? styles.mine : ''}`} style={{ '--team': TEAM_COLORS[team] }} data-team={team}>
               <span className={styles.teamName}>
-                {TEAM_LABELS[team]}
+                <span>
+                  <span aria-hidden="true">{TEAM_ICONS[team]}</span> {TEAM_LABELS[team]}
+                </span>
                 <span className="tabular-nums">{members.length}</span>
               </span>
               {members.map((p) => (
