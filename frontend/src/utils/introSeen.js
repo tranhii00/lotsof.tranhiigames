@@ -19,9 +19,21 @@ export function markIntroSeen() {
   }
 }
 
-// The way straight into the lobby is open once per page load: after that, whoever stands at the door came out on purpose
+// People with an account see the opening once per visit: reloading the same tab is not a new one
+const VISIT = 'dtm_visit';
 let used = false;
-export const doorUsed = () => used;
-export const markDoorUsed = () => {
+export function doorUsed() {
+  try {
+    return used || Boolean(sessionStorage.getItem(VISIT));
+  } catch {
+    return used;
+  }
+}
+export function markDoorUsed() {
   used = true;
-};
+  try {
+    sessionStorage.setItem(VISIT, '1');
+  } catch {
+    // Then it plays again after a reload
+  }
+}

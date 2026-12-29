@@ -1541,6 +1541,27 @@ export class GameRoom extends DurableObject {
       return;
     }
 
+    // ── NAME AND CHARACTER, changed in the profile. During a match everybody stays who they are ──
+    if (event === EVENTS.SET_PROFILE) {
+      const v = validateCreateRoom(payload);
+      if (!v.ok || !['waiting', 'lobby', 'rules_ready'].includes(room.status)) return;
+      const others = [...Object.values(room.players), ...Object.values(room.spectators || {})].filter((p) => p.id !== clientId);
+      const before = { name: member.name, avatar: member.avatar?.id };
+      const taken = others.some((p) => p.avatar?.id === v.avatar.id);
+      const tellTaken = taken && room.wantedAvatars?.[clientId] !== v.avatar.id;
+      member.name = v.playerName;
+      if (taken) room.wantedAvatars = { ...room.wantedAvatars, [clientId]: v.avatar.id };
+      else {
+        member.avatar = v.avatar;
+        if (room.wantedAvatars) delete room.wantedAvatars[clientId];
+      }
+      if (member.name !== before.name || member.avatar?.id !== before.avatar) this.publishMembers(room);
+      else this.saveRoom(room);
+      if (member.name !== before.name) this.broadcast(EVENTS.SYSTEM_MSG, this.sysMsg(`${before.name} đổi tên thành ${member.name}.`));
+      if (tellTaken) this.sendTo(clientId, EVENTS.SYSTEM_MSG, this.sysMsg(`${v.avatar.name} đã có người chọn, trong phòng này bạn vẫn là ${member.avatar.name} nha.`));
+      return;
+    }
+
     // ── VOICE CHAT: who talks and listens; the sound itself never comes through here ──
     if (event === EVENTS.VOICE_STATE) {
       const state = cleanVoiceState(payload);

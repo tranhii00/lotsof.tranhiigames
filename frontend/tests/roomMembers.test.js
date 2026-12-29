@@ -38,6 +38,34 @@ async function play(ids, gameType, settings) {
 beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
 afterEach(() => vi.useRealTimers());
 
+describe('A new name or character from the profile', () => {
+  const change = (ws, playerName, id) => ws.emit(EVENTS.SET_PROFILE, { playerName, avatar: { id } });
+
+  it('is seen by everybody in the room, whoever changes it', async () => {
+    const { ws, state } = await lobby(['a', 'b', 'c']);
+    await change(ws.b, 'Bé Na', 'bee');
+    expect(state().players.b).toMatchObject({ name: 'Bé Na', avatar: { id: 'bee' } });
+    expect(members(ws.c).players.b).toMatchObject({ name: 'Bé Na', avatar: { id: 'bee' } });
+  });
+
+  it('does not take the character of somebody else', async () => {
+    const { ws, state } = await lobby(['a', 'b']);
+    const [mine, theirs] = [state().players.b.avatar.id, state().players.a.avatar.id];
+    expect(mine).not.toBe(theirs);
+    await change(ws.b, 'Bé Na', theirs);
+    expect(state().players.b).toMatchObject({ name: 'Bé Na', avatar: { id: mine } });
+  });
+
+  it('needs a name, and waits while a match is running', async () => {
+    const { ws, state } = await play(['a', 'b'], GAME_TYPES.CARO);
+    await change(ws.b, 'Bé Na', 'bee');
+    expect(state().players.b.name).toBe('B');
+    const other = await lobby(['a', 'b']);
+    await change(other.ws.b, '   ', 'bee');
+    expect(other.state().players.b.name).toBe('B');
+  });
+});
+
 describe('Host powers', () => {
   it('removes somebody, who is told and cannot resume', async () => {
     const { ws, state, connect } = await lobby(['a', 'b', 'c']);

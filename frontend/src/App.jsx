@@ -1,11 +1,12 @@
-import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GAME_META, GAME_TYPES, SOLO_GAMES } from './constants';
 import { createSoloLoader } from './utils/soloLoad';
 import { useGameSocket } from './hooks/useGameSocket';
 import { useSoloGame } from './hooks/useSoloGame';
+import { useRoomBack } from './hooks/useRoomBack';
 import { RoomContext } from './state/RoomContext';
-import { fetchTicket, needsName, startAccount, syncIfChanged, takeLoginNote, useAccount, wasSignedIn } from './utils/account';
-import { introduceAgain, openFriends } from './utils/friends';
+import { fetchTicket, livesInLobby, needsName, startAccount, syncIfChanged, takeLoginNote, useAccount, wasSignedIn } from './utils/account';
+import { introduceAgain, inviteFriend, openFriends } from './utils/friends';
 import { inApp } from './utils/inApp';
 import { startDucking } from './utils/ducking';
 import { markDoorUsed } from './utils/introSeen';
@@ -15,6 +16,7 @@ import ConnectionBanner from './components/ConnectionBanner';
 import AudioControl from './components/AudioControl';
 import FriendCalls from './components/FriendCalls';
 import FrontDoor from './components/FrontDoor';
+import HomeScreen from './components/HomeScreen';
 import RoomScreen from './components/RoomScreen';
 import RoomCall from './components/RoomCall';
 import RulesReadyScreen from './components/RulesReadyScreen';
@@ -142,7 +144,30 @@ export default function App() {
     if (screen === 'menu') setLastGame('');
     else if (GAME_META[screen]) setLastGame(screen);
   }, [screen]);
-  const roomValue = useMemo(() => ({ ...room, actions, covered, lastGame, resting: inRoom && !covered }), [room, actions, covered, lastGame, inRoom]);
+  // Out of the lobby into a room of my own, and what to do as soon as it is there: call a friend, or choose a game
+  const account = useAccount();
+  const [errand, setErrand] = useState(null); // { pub } | { game }
+  const { createRoom, selectGame } = actions;
+  const lobbyName = myName || account.user?.name || '';
+  const openRoom = useCallback(
+    (then = null) => {
+      if (pendingAction) return;
+      setErrand(then);
+      createRoom(lobbyName, myAvatar);
+    },
+    [pendingAction, createRoom, lobbyName, myAvatar]
+  );
+  useEffect(() => {
+    if (!errand || pendingAction) return;
+    setErrand(null);
+    if (screen !== 'waiting' || !roomId) return; // No server: the room is only on this device
+    if (errand.pub) inviteFriend(errand.pub, roomId);
+    if (errand.game) selectGame(errand.game);
+  }, [errand, pendingAction, screen, roomId, selectGame]);
+  const callFriend = useCallback((pub) => (roomId ? inviteFriend(pub, roomId) : openRoom({ pub })), [roomId, openRoom]);
+  useRoomBack(screen !== 'menu');
+
+  const roomValue = useMemo(() => ({ ...room, actions, covered, lastGame, callFriend, resting: inRoom && !covered }), [room, actions, covered, lastGame, callFriend, inRoom]);
 
   // The others in the room see that I am busy. Asked again after a reconnect, in case the server forgot.
   const toldSolo = room.players.find((p) => p.id === room.me)?.solo || null;
@@ -152,7 +177,6 @@ export default function App() {
   }, [roomId, screen, connStatus, room.spectating, toldSolo, solo.game, tellSolo]);
 
   // ── Account ────────────────────────────────────────────────────
-  const account = useAccount();
   useEffect(() => {
     startAccount();
   }, []);
@@ -197,15 +221,15 @@ export default function App() {
     };
   }, [roomId, screen, connStatus, account.status, myAccount, knownAccount, room.me, linkAccount]);
 
-  // Friends: one connection as long as I am signed in
+  // Friends: one connection as long as I am signed in. They hear of a new name once the account has saved it, not before
+  const shownAs = account.status === 'in' ? account.told : '';
+  useEffect(() => {
+    if (shownAs) introduceAgain(shownAs);
+  }, [shownAs]);
   useEffect(() => {
     if (!myAccount) return undefined;
     return openFriends();
   }, [myAccount]);
-  const shownAs = account.status === 'in' ? `${account.user.name}|${account.user.avatar}` : '';
-  useEffect(() => {
-    if (shownAs) introduceAgain();
-  }, [shownAs]);
 
   // New stars are saved as soon as I come out of a game
   useEffect(() => {
@@ -214,19 +238,25 @@ export default function App() {
 
   // The account knew a newer name or character than this device
   useEffect(() => {
-    if (account.rev === 0 || screen !== 'menu') return;
+    if (account.rev === 0) return;
     const saved = loadProfile();
     setMyName(saved.name);
     setMyAvatar(saved.avatar);
-  }, [account.rev, screen, setMyName, setMyAvatar]);
+  }, [account.rev, setMyName, setMyAvatar]);
 
   const [insideApp, setInsideApp] = useState(inApp);
 
-  // Coming back out of a room or a game, I want the door and not the next room
+  // With an account I live in the lobby: once past the door, every way out of a room or a game leads there
+  const [pastDoor, setPastDoor] = useState(false);
+  const enterLobby = useCallback(() => setPastDoor(true), []);
   const beenInside = Boolean(roomId || solo.game);
   useEffect(() => {
-    if (beenInside) markDoorUsed();
+    if (!beenInside) return;
+    markDoorUsed();
+    setPastDoor(true);
   }, [beenInside]);
+  const invitedIn = pendingAction === 'join' && Boolean(inviteRoomId); // Still on the way from the door to a friend
+  const atHome = screen === 'menu' && !resuming && pastDoor && !invitedIn && livesInLobby(account);
 
   // Fetch the game's bundle while players read the rules so round 1 starts instantly
   useEffect(() => {
@@ -244,13 +274,13 @@ export default function App() {
     if (rulesGameType === GAME_TYPES.WALL_CHESS) loadWalls().catch(() => {});
   }, [rulesGameType]);
 
-  // Fetched while I look around in the room, so they still open when the network goes away
-  const waitingRoom = screen === 'waiting';
+  // Fetched while I look around in the lobby or the room, so they still open when the network goes away
+  const lookingAround = atHome || (screen === 'waiting' && Boolean(roomId));
   useEffect(() => {
-    if (!waitingRoom || !roomId) return undefined;
+    if (!lookingAround) return undefined;
     const timer = setTimeout(() => soloLoader.prefetch(), 1500);
     return () => clearTimeout(timer);
-  }, [waitingRoom, roomId]);
+  }, [lookingAround]);
 
   const [soloProblem, setSoloProblem] = useState('');
   const openingSolo = useRef(false);
@@ -270,7 +300,7 @@ export default function App() {
   // Every screen begins at its top, wherever the one before was scrolled to
   useEffect(() => {
     window.scrollTo(0, 0); // Newer browsers return a promise, which React would take for the clean-up
-  }, [screen, solo.game]);
+  }, [screen, solo.game, atHome]);
 
   return (
     <RoomContext.Provider value={roomValue}>
@@ -278,7 +308,7 @@ export default function App() {
       {/* Single-player games need no server, so losing it is not worth a warning there */}
       {!playingSolo && !(inRoom && !roomId) && <ConnectionBanner status={connStatus} reconnectingPlayers={reconnectingPlayers} />}
 
-      {screen === 'menu' && !playingSolo && (
+      {screen === 'menu' && !playingSolo && !atHome && (
         <div className={styles.floatingAudioSlot}>
           <AudioControl />
         </div>
@@ -366,6 +396,23 @@ export default function App() {
 
       {screen === 'menu' && !playingSolo && (resuming ? (
         <div className={styles.loading3d}>Đang vào lại phòng...</div>
+      ) : atHome ? (
+        <HomeScreen
+          myName={myName}
+          myAvatar={myAvatar}
+          settings={settings}
+          pendingAction={pendingAction}
+          joinError={joinError}
+          offline={connStatus === 'disconnected' || connStatus === 'reconnecting'}
+          inviteRoomId={inviteRoomId}
+          soloProblem={soloProblem}
+          onCreateRoom={() => openRoom()}
+          onJoinRoom={(rid) => actions.joinRoom(lobbyName, rid, myAvatar)}
+          onClearError={actions.clearJoinError}
+          onDismissInvite={actions.dismissInvite}
+          onSelectGame={(game) => openRoom({ game })}
+          onPlaySolo={playSolo}
+        />
       ) : (
         <FrontDoor
           myName={myName}
@@ -374,6 +421,8 @@ export default function App() {
           justSignedIn={Boolean(loginNote?.ok)}
           pendingAction={pendingAction}
           joinError={joinError}
+          onIntroduce={actions.changeMe}
+          onEnterLobby={enterLobby}
           onCreateRoom={actions.createRoom}
           onJoinRoom={actions.joinRoom}
           onClearError={actions.clearJoinError}

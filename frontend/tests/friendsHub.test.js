@@ -117,6 +117,51 @@ describe('Friends', () => {
     expect(minh.view).toMatchObject({ friends: [{ name: 'Huy', on: true }], asks: [] });
   });
 
+  it('see the name of a new account as soon as it has one', async () => {
+    const { env, join } = createHub();
+    const [huy, minh] = [await join('huy', ''), await join('minh')];
+    await huy.say({ t: 'ask', pub: PUB.minh });
+    expect(minh.view.asks).toEqual([{ pub: PUB.huy, name: '', avatar: 'fox' }]);
+    const ticket = await makeTicket(env, { u: 'id-huy', p: PUB.huy, n: 'Huy', a: 'cat', room: FRIENDS_ROOM, client: 'page-huy' });
+    await huy.say({ t: 'hi', ticket, client: 'page-huy' });
+    expect(minh.view.asks).toEqual([{ pub: PUB.huy, name: 'Huy', avatar: 'cat' }]);
+  });
+
+  it('a request can be taken back, and sent again a little later', async () => {
+    const { join } = createHub();
+    const [huy, minh] = [await join('huy'), await join('minh')];
+    await huy.say({ t: 'ask', pub: PUB.minh });
+    await minh.say({ t: 'unask', pub: PUB.huy }); // Not theirs to take back
+    expect(minh.view.asks).toHaveLength(1);
+    await huy.say({ t: 'unask', pub: PUB.minh });
+    expect(huy.view.sent).toEqual([]);
+    expect(minh.view.asks).toEqual([]);
+    await huy.say({ t: 'ask', pub: PUB.minh });
+    expect(huy.all('note')).toHaveLength(1);
+    expect(minh.view.asks).toEqual([]);
+    vi.setSystemTime(START + INVITE_GAP_MS);
+    await huy.say({ t: 'ask', pub: PUB.minh });
+    expect(minh.view.asks).toHaveLength(1);
+  });
+
+  it('taking back does not tell that they had said no, and does not let me ask them again', async () => {
+    const { join } = createHub();
+    const [huy, minh] = [await join('huy'), await join('minh')];
+    await huy.say({ t: 'ask', pub: PUB.minh });
+    await minh.say({ t: 'answer', pub: PUB.huy, yes: false });
+    expect(huy.view.sent).toEqual([PUB.minh]);
+    await huy.say({ t: 'unask', pub: PUB.minh });
+    expect(huy.view.sent).toEqual([]);
+    vi.setSystemTime(START + INVITE_GAP_MS);
+    await huy.say({ t: 'ask', pub: PUB.minh });
+    expect(huy.view.sent).toEqual([PUB.minh]);
+    expect(minh.view.asks).toEqual([]);
+    await huy.say({ t: 'unask', pub: PUB.minh });
+    await minh.say({ t: 'ask', pub: PUB.huy }); // They changed their mind: a request like any other
+    expect(huy.view.asks).toHaveLength(1);
+    expect(minh.view.friends).toEqual([]);
+  });
+
   it('are friends at once when both have asked', async () => {
     const { join } = createHub();
     const [huy, minh] = [await join('huy'), await join('minh')];

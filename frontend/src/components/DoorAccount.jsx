@@ -14,14 +14,13 @@ function GoogleMark() {
   );
 }
 
-/** Signing in at the front door. My own page and my friends are in the game menu (LobbyMenu). onLeave: called before Google's page opens. */
+/** Signing in at the front door. Whoever is signed in lives in the lobby (HomeScreen). onLeave: called before Google's page opens. */
 export default function DoorAccount({ onLeave }) {
   const { status, google } = useAccount();
   const [app] = useState(inApp); // Google refuses to sign anybody in there
   const [leaving, setLeaving] = useState(false);
 
-  if (status === 'in') return <p className={styles.known}>✓ Đã đăng nhập</p>;
-  if (status === 'off' || app) return null;
+  if (status !== 'guest' || app) return null;
 
   const go = (url) => {
     setLeaving(true);

@@ -1,6 +1,7 @@
 // Friends, invites and dates to play on this page: one connection to the friends hub while somebody is signed in.
 import { useSyncExternalStore } from 'react';
 import { FRIENDS_ROOM, INVITE_GAP_MS, INVITE_LIFE_MS, PLAN_SOON_MS } from '../../shared/friends.js';
+import { sanitizeAvatar } from '../../shared/protocol.js';
 import { wsOrigin } from '../socket';
 import { fetchTicket } from './account';
 
@@ -46,6 +47,8 @@ let attempt = 0;
 let tries = 0;
 let retry = 0;
 let heardAt = 0;
+let shown = ''; // My name and character as the account has them...
+let brought = ''; // ...and as the hub got them last
 
 function hear(raw) {
   heardAt = Date.now();
@@ -61,6 +64,7 @@ function hear(raw) {
     skew = m.now - Date.now();
     const { hidden, friends, asks, sent, plans } = m;
     update({ on: true, hidden, friends, asks, sent, plans });
+    if (brought !== shown) introduceAgain(shown); // It changed while the connection was being made
   }
   if (m.t === 'invite') {
     const others = state.invites.filter((i) => i.room !== m.room && serverNow() - i.at < INVITE_LIFE_MS);
@@ -91,6 +95,7 @@ async function connect() {
   const mine = ++attempt;
   const isMine = () => wanted && !ws && mine === attempt;
   let ticket;
+  brought = shown;
   try {
     ticket = await fetchTicket(FRIENDS_ROOM, client);
   } catch {
@@ -143,14 +148,17 @@ export function openFriends() {
   };
 }
 
-/** My name or character changed: the friends should see the new one. */
-export async function introduceAgain() {
-  if (!state.on) return; // Whoever connects later brings the new name anyway
+/** My name or character, once the account has it: the ticket carries what is saved there. */
+export async function introduceAgain(as) {
+  shown = as;
+  if (!state.on || brought === as) return; // The next connection brings it
+  brought = as;
   try {
     const ticket = await fetchTicket(FRIENDS_ROOM, client);
     if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ t: 'hi', ticket, client }));
+    else brought = '';
   } catch {
-    // The next connection brings it
+    brought = ''; // Tried again with the next news from the hub
   }
 }
 
@@ -169,7 +177,11 @@ function send(message) {
   return false;
 }
 
+/** Somebody without a name is called like their character. */
+export const nameOf = (p) => p.name || sanitizeAvatar({ id: p.avatar }).name;
+
 export const askFriend = (pub) => send({ t: 'ask', pub });
+export const takeBackAsk = (pub) => send({ t: 'unask', pub });
 export const answerFriend = (pub, yes) => send({ t: 'answer', pub, yes });
 export const dropFriend = (pub) => send({ t: 'drop', pub });
 export const hideOnline = (on) => send({ t: 'hide', on });

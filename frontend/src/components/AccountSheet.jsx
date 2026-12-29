@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { GAME_META, sanitizeAvatar } from '../constants';
 import { useRoom } from '../state/RoomContext';
 import { deleteAccount, fetchProfile, logout, useAccount } from '../utils/account';
+import AvatarPicker from './AvatarPicker';
 import Dialog from './Dialog';
 import styles from './AccountSheet.module.css';
 
@@ -25,12 +26,73 @@ function Face({ id }) {
   );
 }
 
+/** My name and character. The account, the room I am in and my friends get them right away. */
+function EditMe({ user, onDone }) {
+  const { me, players, spectators, actions } = useRoom();
+  const [name, setName] = useState(user.name);
+  const [avatar, setAvatar] = useState(() => sanitizeAvatar({ id: user.avatar }));
+  const [problem, setProblem] = useState('');
+  const taken = avatar.id !== user.avatar && [...players, ...spectators].some((p) => p.id !== me && p.avatar?.id === avatar.id);
+
+  const save = (e) => {
+    e.preventDefault();
+    const typed = name.trim();
+    if (!typed) {
+      setProblem('Bạn nhập tên đã nha.');
+      return;
+    }
+    if (typed !== user.name || avatar.id !== user.avatar) actions.changeMe(typed, avatar);
+    onDone();
+  };
+
+  return (
+    <form className={styles.edit} onSubmit={save} noValidate>
+      <label htmlFor="profile-name">Tên của bạn</label>
+      <input
+        id="profile-name"
+        type="text"
+        value={name}
+        onChange={(e) => {
+          setName(e.target.value);
+          setProblem('');
+        }}
+        placeholder="Nhập tên"
+        aria-invalid={Boolean(problem) || undefined}
+        maxLength={20}
+        autoComplete="off"
+        data-form-type="other"
+      />
+      {problem && (
+        <p className={styles.problem} role="alert">
+          {problem}
+        </p>
+      )}
+      <span id="profile-avatar">Nhân vật</span>
+      <AvatarPicker value={avatar} onChange={setAvatar} labelledBy="profile-avatar" className={styles.avatars} itemClass={styles.avatar} />
+      {taken && (
+        <p className={styles.note} role="status">
+          Trong phòng này đã có người dùng {avatar.name}. Hồ sơ vẫn đổi, còn ở phòng này bạn giữ nhân vật cũ.
+        </p>
+      )}
+      <div className={styles.row}>
+        <button type="submit" className={styles.save}>
+          Lưu
+        </button>
+        <button type="button" className={styles.quiet} onClick={onDone}>
+          Hủy
+        </button>
+      </div>
+    </form>
+  );
+}
+
 function Mine() {
   const { user, savedAt, trouble, paused } = useAccount();
   const [book, setBook] = useState(null); // null: still loading, false: could not
   const [sure, setSure] = useState('');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
+  const [editing, setEditing] = useState(false);
 
   useEffect(() => {
     let here = true;
@@ -69,6 +131,8 @@ function Mine() {
 
   const saved = trouble || (paused ? 'Hôm nay lưu nhiều quá rồi, mai lưu tiếp. Tiến trình vẫn còn trên máy này.' : savedAt ? `Đã lưu lúc ${whenText(savedAt)}` : 'Có tiến trình là tự lưu');
 
+  if (editing) return <EditMe user={user} onDone={() => setEditing(false)} />;
+
   return (
     <>
       <div className={styles.me}>
@@ -77,6 +141,9 @@ function Mine() {
           <strong>{user.name || sanitizeAvatar({ id: user.avatar }).name}</strong>
           <span className={styles.small}>{saved}</span>
         </span>
+        <button type="button" className={styles.change} onClick={() => setEditing(true)}>
+          Đổi tên, nhân vật
+        </button>
       </div>
 
       <div className={styles.scroll}>

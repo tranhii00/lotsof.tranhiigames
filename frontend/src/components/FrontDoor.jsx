@@ -2,10 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AVATARS, sanitizeAvatar } from '../constants';
 import { extractRoomCode } from '../utils/invite';
 import { bgm } from '../utils/bgm';
-import { logout, needsName, useAccount, wasSignedIn } from '../utils/account';
+import { livesInLobby, logout, needsName, useAccount, wasSignedIn } from '../utils/account';
 import { doorUsed, introSeen, markDoorUsed, markIntroSeen, wantsLessMotion } from '../utils/introSeen';
 import { loadProfile, saveProfile } from '../utils/profile';
-import Critter from './Critter';
+import AvatarPicker from './AvatarPicker';
 import DoorAccount from './DoorAccount';
 import IntroStage from './IntroStage';
 import RecentRooms from './RecentRooms';
@@ -14,10 +14,10 @@ import styles from './FrontDoor.module.css';
 const ACCOUNT_WAIT_MS = 4000; // Longer than this nobody stands before a closed door
 
 /**
- * The way in: who am I, then straight into a room of my own or a friend's. With an account the door opens by itself, except
- * for a new one: that is asked for a name and a character first, and for nothing else.
+ * The way in: who am I, then into a room. With an account the door opens by itself, into the lobby or to the friend who sent
+ * the link; only a new account is asked for a name and a character first, and for nothing else.
  */
-export default function FrontDoor({ myName, myAvatar, inviteRoomId, justSignedIn, pendingAction, joinError, onCreateRoom, onJoinRoom, onClearError, onDismissInvite }) {
+export default function FrontDoor({ myName, myAvatar, inviteRoomId, justSignedIn, pendingAction, joinError, onIntroduce, onEnterLobby, onCreateRoom, onJoinRoom, onClearError, onDismissInvite }) {
   const [name, setName] = useState(() => myName || '');
   const [avatar, setAvatar] = useState(() => sanitizeAvatar(myAvatar));
   const [code, setCode] = useState('');
@@ -41,43 +41,36 @@ export default function FrontDoor({ myName, myAvatar, inviteRoomId, justSignedIn
     setFilm(null);
   }, []);
 
-  // Signed in: on into the lobby, or to the friend who sent the link
   const account = useAccount();
   const signedIn = account.status === 'in';
   const naming = needsName(account);
   const [expecting] = useState(() => justSignedIn || wasSignedIn());
-  const [goingIn, setGoingIn] = useState(() => !doorUsed() && (film || expecting));
-  const [wentIn, setWentIn] = useState(false);
+  const [waited, setWaited] = useState(false); // Long enough: in with what this device knows
+  const [named, setNamed] = useState(false);
+  const sure = account.known || waited || named;
+  const waiting = !film && expecting && !sure;
+  const through = !film && !naming && sure && livesInLobby(account);
   useEffect(() => {
     markDoorUsed();
   }, []);
   useEffect(() => {
-    if (film || !goingIn) return undefined;
-    if (!account.known && expecting) {
-      const timer = setTimeout(() => setGoingIn(false), ACCOUNT_WAIT_MS);
-      return () => clearTimeout(timer);
-    }
-    setGoingIn(false);
-    if (signedIn && !naming) {
-      setWentIn(true);
+    if (!waiting) return undefined;
+    const timer = setTimeout(() => setWaited(true), ACCOUNT_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [waiting]);
+  const entered = useRef(false);
+  useEffect(() => {
+    if (!through || entered.current) return;
+    entered.current = true;
+    if (inviteRoomId) {
       const me = loadProfile(); // As the account knows me
-      if (inviteRoomId) onJoinRoom(me.name, inviteRoomId, me.avatar);
-      else onCreateRoom(me.name, me.avatar);
+      onJoinRoom(me.name || myName, inviteRoomId, me.name ? me.avatar : myAvatar);
     }
-    return undefined;
-  }, [film, goingIn, expecting, account.known, signedIn, naming, inviteRoomId, onCreateRoom, onJoinRoom]);
-  const passing = !film && (goingIn || (wentIn && busy));
+    onEnterLobby(); // With an invite it only shows when that room does not let me in
+  }, [through, inviteRoomId, myName, myAvatar, onJoinRoom, onEnterLobby]);
+  const passing = waiting || through;
   const closed = film || passing;
 
-  /** Tab stops once at the characters, the arrows walk through them. */
-  const walkAvatars = (e) => {
-    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
-    if (!step) return;
-    e.preventDefault();
-    const next = (AVATARS.findIndex((a) => a.id === avatar.id) + step + AVATARS.length) % AVATARS.length;
-    setAvatar(AVATARS[next]);
-    e.currentTarget.children[next].focus();
-  };
   // My account may bring a newer name a moment later. Whatever was typed or picked meanwhile stays.
   const given = useRef({ name, avatar: avatar.id });
   useEffect(() => {
@@ -125,23 +118,24 @@ export default function FrontDoor({ myName, myAvatar, inviteRoomId, justSignedIn
     if (joinError) onClearError();
   };
 
-  /** Friends know an account by its name, so it always has one. Guests may stay without. */
-  const mayGoIn = () => {
-    if (!signedIn || name.trim()) return true;
-    setNameError('Bạn nhập tên đã nha.');
-    nameRef.current?.focus();
-    return false;
+  /** Friends know an account by its name, so it always has one. Guests may stay without. Then the door opens by itself. */
+  const introduce = () => {
+    if (!name.trim()) {
+      setNameError('Bạn nhập tên đã nha.');
+      nameRef.current?.focus();
+      return;
+    }
+    setNamed(true);
+    onIntroduce(name, avatar);
   };
 
   const join = (raw) => {
-    if (!mayGoIn()) return;
     const rid = extractRoomCode(raw);
     if (rid.length !== 6) {
       setCodeError('Mã phòng gồm đúng 6 ký tự, ví dụ AB12CD.');
       return;
     }
     forgetError();
-    setWentIn(naming); // The door stays shut behind somebody who has just got a name
     onJoinRoom(name, rid, avatar);
   };
 
@@ -159,11 +153,9 @@ export default function FrontDoor({ myName, myAvatar, inviteRoomId, justSignedIn
   const submit = (e) => {
     e.preventDefault();
     if (busy || leaving) return;
-    if (inviteRoomId) join(inviteRoomId);
-    else if (mayGoIn()) {
-      setWentIn(naming);
-      onCreateRoom(name, avatar);
-    }
+    if (naming) introduce();
+    else if (inviteRoomId) join(inviteRoomId);
+    else onCreateRoom(name, avatar);
   };
 
   return (
@@ -237,22 +229,7 @@ export default function FrontDoor({ myName, myAvatar, inviteRoomId, justSignedIn
             <span id="avatar-label" className={naming ? styles.label : styles.srOnly}>
               {naming ? 'Chọn nhân vật' : 'Nhân vật'}
             </span>
-            <div className={styles.avatars} role="radiogroup" aria-labelledby="avatar-label" onKeyDown={walkAvatars}>
-              {AVATARS.map((av) => (
-                <button
-                  key={av.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={avatar.id === av.id}
-                  tabIndex={avatar.id === av.id ? 0 : -1}
-                  aria-label={av.name}
-                  className={styles.avatar}
-                  onClick={() => setAvatar(av)}
-                >
-                  <Critter kind={av.id} color={av.color} size={36} head />
-                </button>
-              ))}
-            </div>
+            <AvatarPicker value={avatar} onChange={setAvatar} labelledBy="avatar-label" className={styles.avatars} itemClass={styles.avatar} />
           </div>
 
           <button type="submit" className={styles.go} disabled={busy}>

@@ -6,6 +6,8 @@ import Dialog from './Dialog';
 import MembersSheet from './MembersSheet';
 import VoiceControl from './VoiceControl';
 import { useRoom } from '../state/RoomContext';
+import { useAccount } from '../utils/account';
+import { ROOM_BACK } from '../hooks/useRoomBack';
 import styles from './GameShell.module.css';
 
 export default function GameShell({
@@ -31,6 +33,7 @@ export default function GameShell({
   children,
 }) {
   const { me, players, spectators, spectating, seat, actions, covered } = useRoom();
+  const { status } = useAccount();
   const [membersOpen, setMembersOpen] = useState(false);
   const [chatOpenMobile, setChatOpenMobile] = useState(false);
   const [unread, setUnread] = useState(0);
@@ -41,6 +44,18 @@ export default function GameShell({
   useEffect(() => {
     if (covered) setConfirmAction(null);
   }, [covered]);
+
+  // The phone's Back button: the same question as Thoát, and once more takes it away
+  useEffect(() => {
+    if (solo) return undefined;
+    const onBack = () => {
+      if (covered) return;
+      if (alone && !roomId) onLeave();
+      else setConfirmAction((now) => (now ? null : 'leave'));
+    };
+    window.addEventListener(ROOM_BACK, onBack);
+    return () => window.removeEventListener(ROOM_BACK, onBack);
+  }, [solo, covered, alone, roomId, onLeave]);
 
   // Track unread opponent messages when mobile chat drawer is closed
   useEffect(() => {
@@ -238,7 +253,7 @@ export default function GameShell({
                 : confirmAction === 'leave'
                 ? alone
                   ? 'Chỉ có mình bạn nên phòng sẽ đóng lại, link đã gửi cũng không dùng được nữa.'
-                  : 'Phòng vẫn mở khi còn người. Muốn vào lại thì ra Trang chủ, mục Phòng gần đây.'
+                  : `Phòng vẫn mở khi còn người. Muốn vào lại thì ra ${status === 'in' ? 'sảnh' : 'Trang chủ'}, mục Phòng gần đây.`
                 : isMultiplayer
                   ? 'Bạn sẽ rút khỏi trận đấu này (những người còn lại vẫn tiếp tục), nhưng vẫn ở trong phòng chờ ván sau.'
                   : 'Đối thủ sẽ thắng ván hiện tại, nhưng hai bạn vẫn ở nguyên trong phòng để chơi lại hoặc về Menu game.'}

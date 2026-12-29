@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { PLAYER_COLORS, sanitizeAvatar } from '../constants';
 import { RESULT_CHOICE_MS } from '../../shared/protocol.js';
 import { useRoom } from '../state/RoomContext';
+import { useAccount } from '../utils/account';
 import Dialog from './Dialog';
 import styles from './Modal.module.css';
 
@@ -53,6 +54,7 @@ export default function Modal({
   onToggleReview,
 }) {
   const { spectating, seat, actions } = useRoom();
+  const { status } = useAccount();
   const totalMs = choice?.totalMs || RESULT_CHOICE_MS;
   const msLeft = useMsLeft(roomClosed ? null : choice?.endsAt, totalMs);
 
@@ -180,7 +182,7 @@ export default function Modal({
             </div>
           ) : (
             <button type="button" className={styles.exitBtn} onClick={onLeaveRoom}>
-              {roomClosed ? 'Quay về Trang chủ' : 'Rời phòng'}
+              {!roomClosed ? 'Rời phòng' : status === 'in' ? 'Về sảnh' : 'Quay về Trang chủ'}
             </button>
           )}
         </div>

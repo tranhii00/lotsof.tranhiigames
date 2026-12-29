@@ -1,0 +1,111 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 820;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  background: rgba(4, 6, 12, 0.68);
+}
+
+.card {
+  position: relative;
+  width: 100%;
+  max-width: 330px;
+  max-height: 100%;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 18px 16px 16px;
+  border-radius: var(--r-xl);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-float);
+  color: var(--text);
+  text-align: center;
+}
+
+.card > * {
+  flex-shrink: 0;
+}
+
+.close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-weight: 700;
+}
+
+.name {
+  max-width: 100%;
+  font-size: 1.15rem;
+  font-weight: 900;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.tag,
+.versus {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.friend,
+.host {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.host {
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.btn {
+  flex: 1 1 116px;
+  min-height: 46px;
+  padding: 0 12px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+
+.yes {
+  background: var(--key);
+  border-color: var(--key);
+  color: var(--key-ink);
+}
+
+.kick {
+  color: var(--rose);
+  border-color: var(--rose-ring);
+  background: var(--rose-dim);
+}
+
+.note {
+  font-size: 0.88rem;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+/* A phone held sideways: the character goes, everything that can be pressed stays */
+@media (max-height: 360px) {
+  .card canvas {
+    display: none;
+  }
+}

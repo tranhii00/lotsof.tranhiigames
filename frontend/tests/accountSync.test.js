@@ -68,6 +68,22 @@ describe('A new name', () => {
   });
 });
 
+describe('What friends may be told', () => {
+  it('is the name the account has saved, not the one still on its way', async () => {
+    await answerSync(0);
+    expect(account.accountNow().told).toBe('Minh|fox');
+    profile.saveProfile('Minh Mới', { id: 'cat' });
+    await vi.waitFor(() => {
+      account.introduceMe();
+      expect(syncs()).toHaveLength(2);
+    });
+    expect(account.accountNow().user).toMatchObject({ name: 'Minh Mới', avatar: 'cat' }); // I see it at once
+    expect(account.accountNow().told).toBe('Minh|fox');
+    await answerSync(1);
+    expect(account.accountNow().told).toBe('Minh Mới|cat');
+  });
+});
+
 describe('A new account', () => {
   const answer = async (i, sent) => {
     syncs()[i].reply({ progress: syncs()[i].body.progress, profile: sent, savedAt: 1 });

@@ -67,7 +67,9 @@
   font-size: 0.7rem;
 }
 
+/* .personSeat: the seat of somebody else opens their card */
 .seat,
+.personSeat,
 .emptySeat {
   min-width: 0;
   display: flex;
@@ -76,9 +78,31 @@
   text-align: center;
 }
 
-.emptySeat {
+.emptySeat,
+.personSeat {
   width: 100%;
   border-radius: var(--r-lg);
+}
+
+.personSeat:hover .manage svg {
+  background: #6b46c9;
+}
+
+.ask {
+  max-width: 100%;
+  margin-top: 5px;
+  padding: 3px 9px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-size: 0.74rem;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.askNow {
+  background: var(--key);
+  color: var(--key-ink);
 }
 
 .emptySeat:disabled {
@@ -200,7 +224,7 @@
   font-weight: 800;
 }
 
-/* Kick and hand over, right where the person sits */
+/* There is more to do with this person */
 .manage {
   position: absolute;
   top: -6px;
@@ -217,10 +241,6 @@
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.14);
   color: #fff;
-}
-
-.manage:hover svg {
-  background: #6b46c9;
 }
 
 .tools {

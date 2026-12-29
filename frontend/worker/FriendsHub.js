@@ -30,8 +30,10 @@ export class FriendsHub extends DurableObject {
     super(ctx, env);
     this.invited = new Map(); // 'from to' -> when
     this.sent = new Map(); // pub -> { n, at }
+    this.tookBack = new Map(); // 'from to' -> when a request was taken back
     this.sql('CREATE TABLE IF NOT EXISTS people (pub TEXT PRIMARY KEY, name TEXT NOT NULL, avatar TEXT NOT NULL, hidden INTEGER NOT NULL DEFAULT 0)');
-    // One row for two people, x < y. state: 'asked' | 'friends' | 'no' (turned down; whoever asked is not told)
+    // One row for two people, x < y. state: 'asked' | 'friends' | 'no' (turned down; whoever asked is not told) | 'quiet'
+    // (turned down, then taken back by whoever asked: asking once more looks as always and bothers nobody)
     this.sql('CREATE TABLE IF NOT EXISTS ties (x TEXT NOT NULL, y TEXT NOT NULL, state TEXT NOT NULL, asker TEXT NOT NULL, PRIMARY KEY (x, y))');
     this.sql('CREATE INDEX IF NOT EXISTS ties_y ON ties (y)');
     this.sql('CREATE TABLE IF NOT EXISTS plans (id TEXT PRIMARY KEY, value TEXT NOT NULL)');
@@ -112,8 +114,9 @@ export class FriendsHub extends DurableObject {
       if (state === 'friends') {
         const p = this.person(pub);
         friends.push({ ...this.face(pub), on: online.has(pub) && !p?.hidden });
-      } else if (asker === me) sent.push(pub); // Also when they said no
-      else if (state === 'asked') asks.push(this.face(pub));
+      } else if (asker === me) {
+        if (state !== 'quiet') sent.push(pub); // Also when they said no
+      } else if (state === 'asked') asks.push(this.face(pub));
     }
     const plans = [...this.plans.values()]
       .filter((p) => Object.hasOwn(p.say, me))
@@ -162,6 +165,7 @@ export class FriendsHub extends DurableObject {
     if (m.t === 'hide') this.hide(me, m.on === true);
     if (isPub(m.pub) && m.pub !== me) {
       if (m.t === 'ask') this.ask(ws, me, m.pub);
+      if (m.t === 'unask') this.takeBack(me, m.pub);
       if (m.t === 'answer') this.answer(ws, me, m.pub, m.yes === true);
       if (m.t === 'drop') this.drop(me, m.pub);
       if (m.t === 'invite') await this.invite(ws, me, m.pub, m.room);
@@ -189,7 +193,8 @@ export class FriendsHub extends DurableObject {
       this.sql('INSERT OR REPLACE INTO people (pub, name, avatar, hidden) VALUES (?, ?, ?, ?)', pub, name, avatar, old?.hidden || 0);
     }
     ws.serializeAttachment({ pub, at: Date.now() });
-    this.publish(pub, ...this.friendsOf(pub));
+    const asked = this.tiesOf(pub).filter((t) => t.state === 'asked' && t.asker === pub); // They see my name on the request
+    this.publish(pub, ...this.friendsOf(pub), ...asked.map((t) => t.pub));
   }
 
   webSocketClose(ws) {
@@ -216,11 +221,20 @@ export class FriendsHub extends DurableObject {
   ask(ws, me, pub) {
     const tie = this.tie(me, pub);
     if (tie?.state === 'friends') return;
-    if (tie && tie.asker !== me) {
+    if (tie && tie.asker !== me && tie.state !== 'quiet') {
       this.befriend(ws, me, pub); // They have asked me before
       return;
     }
-    if (tie) return;
+    if (tie && tie.state !== 'quiet') return;
+    if (Date.now() - (this.tookBack.get(`${me} ${pub}`) || 0) < INVITE_GAP_MS) {
+      this.note(ws, 'Bạn vừa rút lời mời này. Chờ vài giây rồi gửi lại nha.');
+      return;
+    }
+    if (tie?.asker === me) {
+      this.setTie(me, pub, 'no', me);
+      this.publish(me);
+      return;
+    }
     if (!this.person(pub)) {
       this.note(ws, 'Chưa gửi được. Nhờ bạn đó tải lại trang rồi bạn thử lại nha.');
       return;
@@ -231,6 +245,16 @@ export class FriendsHub extends DurableObject {
     }
     this.setTie(me, pub, 'asked', me);
     this.publish(me, pub);
+  }
+
+  /** A request of mine is taken back. Whether it had been turned down stays between them and the hub. */
+  takeBack(me, pub) {
+    const tie = this.tie(me, pub);
+    if (tie?.asker !== me || !['asked', 'no'].includes(tie.state)) return;
+    this.tookBack.set(`${me} ${pub}`, Date.now());
+    if (tie.state === 'no') this.setTie(me, pub, 'quiet', me);
+    else this.sql('DELETE FROM ties WHERE x = ? AND y = ?', ...pairOf(me, pub));
+    this.publish(me, ...(tie.state === 'asked' ? [pub] : []));
   }
 
   befriend(ws, me, pub) {

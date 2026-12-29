@@ -525,7 +525,7 @@ export function useGameSocket() {
       const msg =
         payload?.reason === 'replaced'
           ? 'Bạn đang chơi phòng này ở một tab khác. Hãy chơi tiếp ở tab đó.'
-          : 'Bạn mất kết nối quá lâu hoặc phòng đã đóng. Về Trang chủ, mục Phòng gần đây cho biết phòng còn mở không.';
+          : 'Bạn mất kết nối quá lâu hoặc phòng đã đóng. Ra ngoài, mục Phòng gần đây cho biết phòng còn mở không.';
       dispatch({
         type: 'SET_MODAL',
         modal: { title: 'Đã ra khỏi phòng', msg, type: 'info', roomClosed: true },
@@ -546,9 +546,12 @@ export function useGameSocket() {
     setMyName(typed);
     setMyAvatar(me.avatar);
     saveProfile(typed, me.avatar);
-    introduceMe(); // The account and my friends know the new name at once
+    introduceMe({ name: typed, avatar: me.avatar });
     return me;
   }, []);
+
+  /** A new name or character out of my profile. The room learns it in the effect below. */
+  const changeMe = useCallback((name, avatar) => void rememberMe(name, avatar), [rememberMe]);
 
   const createRoom = useCallback(
     (name, avatar) => {
@@ -563,9 +566,34 @@ export function useGameSocket() {
   const { screen, roomId, connStatus } = state;
   useEffect(() => {
     if (screen === 'waiting' && !roomId && connStatus === 'connected') createRoom(myName, myAvatar);
-    // Name and character cannot change while in a room
+    // A new name or character is no reason for a new room
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [screen, roomId, connStatus, createRoom]);
+
+  // The room shows me as my profile does. Between matches only: in the middle of one nobody should turn into somebody else
+  const meHere = state.players[socket.id] || state.spectators[socket.id];
+  const betweenMatches = ['waiting', 'lobby', 'rules_ready'].includes(screen) && !state.showCountdown;
+  const shownName = displayName(myName, myAvatar);
+  const shownAvatar = sanitizeAvatar(myAvatar).id;
+  const nameHere = meHere?.name;
+  const avatarHere = meHere?.avatar?.id;
+  const askedFor = useRef(''); // Once is enough: the character may be taken here
+  useEffect(() => {
+    if (!betweenMatches || !nameHere) {
+      askedFor.current = '';
+      return;
+    }
+    if (nameHere === shownName && avatarHere === shownAvatar) return;
+    const avatar = sanitizeAvatar({ id: shownAvatar });
+    if (!roomId) {
+      dispatch({ type: 'ME_CHANGED', me: { id: socket.id, name: shownName, avatar } });
+      return;
+    }
+    const wish = [roomId, shownName, shownAvatar].join('|');
+    if (connStatus !== 'connected' || askedFor.current === wish) return;
+    askedFor.current = wish;
+    socket.emit(EVENTS.SET_PROFILE, { playerName: shownName, avatar });
+  }, [betweenMatches, nameHere, avatarHere, shownName, shownAvatar, roomId, connStatus]);
 
   // A room that takes this long to come back must not keep anybody from the front door
   useEffect(() => {
@@ -713,6 +741,7 @@ export function useGameSocket() {
     mePlayer,
     oppPlayer,
     actions: {
+      changeMe,
       createRoom,
       joinRoom,
       switchRoom,

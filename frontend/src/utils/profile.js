@@ -31,5 +31,5 @@ export function storeProfile(name, avatarId, at) {
 export function saveProfile(name, avatar) {
   const old = loadProfile();
   const same = old.name === name && old.avatar.id === avatar.id;
-  storeProfile(name, avatar.id, same ? old.at : Date.now());
+  storeProfile(name, avatar.id, same ? old.at : Math.max(Date.now(), old.at + 1)); // A slow clock must not make the new name the older one
 }

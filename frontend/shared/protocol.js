@@ -816,6 +816,7 @@ export const EVENTS = {
   KICK_MEMBER: 'kick_member',
   TRANSFER_HOST: 'transfer_host',
   LOCK_ROOM: 'lock_room',
+  SET_PROFILE: 'set_profile', // My new name and character, between matches: { playerName, avatar }
   LINK_ACCOUNT: 'link_account', // { ticket } from /api/account/ticket, or { ticket: null } after signing out
   WISH_GAME: 'wish_game', // A guest asks the host for a game; the same game again takes it back
   SHUFFLE_TEAMS: 'shuffle_teams',

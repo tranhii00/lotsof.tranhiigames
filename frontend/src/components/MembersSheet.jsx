@@ -2,33 +2,14 @@ import { useEffect, useState } from 'react';
 import { MAX_MEMBERS, sanitizeAvatar } from '../constants';
 import { useRoom } from '../state/RoomContext';
 import { useAccount } from '../utils/account';
-import { answerFriend, askFriend, useFriends } from '../utils/friends';
+import { useFriends } from '../utils/friends';
 import { useInvite } from '../utils/invite';
 import Dialog from './Dialog';
+import FriendButton from './FriendButton';
 import PlanButton from './PlanButton';
 import styles from './MembersSheet.module.css';
 
 const SURE_MS = 3000; // The second tap must follow soon, so nobody is removed by accident
-
-/** Between me and somebody here. Only when both of us are signed in. */
-function FriendButton({ acc }) {
-  const { user } = useAccount();
-  const { on, friends, asks, sent } = useFriends();
-  if (!on || !acc || acc === user?.pub || friends.some((f) => f.pub === acc)) return null;
-  if (asks.some((p) => p.pub === acc)) {
-    return (
-      <button type="button" className={`${styles.btn} ${styles.accept}`} onClick={() => answerFriend(acc, true)}>
-        Đồng ý kết bạn
-      </button>
-    );
-  }
-  const asked = sent.includes(acc);
-  return (
-    <button type="button" className={styles.btn} disabled={asked} onClick={() => askFriend(acc)}>
-      {asked ? 'Đã gửi lời mời' : 'Kết bạn'}
-    </button>
-  );
-}
 
 function Person({ person, away, tag, children }) {
   const { me } = useRoom();
@@ -51,7 +32,7 @@ function Person({ person, away, tag, children }) {
         </span>
       </span>
       <span className={styles.btns}>
-        <FriendButton acc={person.acc} />
+        <FriendButton acc={person.acc} className={styles.btn} yesClass={styles.accept} />
         {children}
       </span>
     </li>
@@ -60,6 +41,7 @@ function Person({ person, away, tag, children }) {
 
 /** Everybody in the room. The host can remove people, hand the room over and lock it. */
 export default function MembersSheet({ onClose }) {
+  const { status } = useAccount();
   const { roomId, me, players, spectators, awayIds, isHost, locked, resting, limit, actions } = useRoom();
   const [sure, setSure] = useState(null); // The button that was tapped once: 'kick:id' or 'host:id'
   const { done, copyLink } = useInvite(roomId);
@@ -130,6 +112,8 @@ export default function MembersSheet({ onClose }) {
         </ul>
 
         {isHost && players.length + spectators.length < 2 && <p className={styles.lockNote}>Có người vào thì bạn mời ra hoặc đưa chủ phòng cho họ ở đây.</p>}
+
+        {status === 'guest' && players.length + spectators.length > 1 && <p className={styles.lockNote}>Đăng nhập Google ở trang đầu là kết bạn được với người có dấu ✓.</p>}
 
         <div className={styles.foot}>
           <button type="button" className={styles.footBtn} onClick={copyLink}>

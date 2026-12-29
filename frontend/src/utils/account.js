@@ -8,7 +8,8 @@ const OWNER = 'dtm_owner'; // Whose progress lies on this device; empty: nobody'
 const CHECK_MS = 60_000;
 
 // status: off (no accounts here, or not known yet) | guest | in. known: the server has answered, or cannot. rev goes up when the account changed something on this device
-let state = { status: 'off', known: false, user: null, google: false, savedAt: null, trouble: '', paused: false, rev: 0 };
+// told: the name and character the account itself has. user may be ahead of it while a change is still being saved
+let state = { status: 'off', known: false, user: null, told: '', google: false, savedAt: null, trouble: '', paused: false, rev: 0 };
 const listeners = new Set();
 const update = (change) => {
   state = { ...state, ...change };
@@ -57,6 +58,7 @@ async function call(path, body, { keepalive = false } = {}) {
 }
 
 // ── Saving ───────────────────────────────────────────────────────
+const faceKey = (name, avatarId) => (name ? `${name}|${avatarId}` : '');
 let sentMark = null; // What the account has, as far as this page knows
 let running = null;
 
@@ -79,7 +81,8 @@ async function runSync(options) {
   if (!answer.paused && !moved) sentMark = markNow();
   const shown = loadProfile();
   update({
-    user: moved || (unnamed && !newer.name) ? before : { ...before, name: shown.name, avatar: shown.avatar.id }, // Friends are told once the account knows
+    user: moved || !shown.name || (unnamed && !newer.name) ? before : { ...before, name: shown.name, avatar: shown.avatar.id },
+    told: answer.paused || !newer.name ? state.told : faceKey(newer.name, newer.avatar), // Now the friends may be told
     savedAt: answer.savedAt,
     paused: Boolean(answer.paused),
     trouble: '',
@@ -109,11 +112,13 @@ export function syncIfChanged(options) {
 /** Signed in, but the account has no name yet: a new one. */
 export const needsName = ({ status, user }) => status === 'in' && !user.name;
 
-/** I have just gone in with the name and character on this device. For a new account that is the answer it waited for. */
-export function introduceMe() {
-  const { name, avatar } = loadProfile();
-  if (needsName(state) && name) {
-    storeProfile(name, avatar.id, Date.now()); // Typed before signing in, it could look older than the account
+/** People with an account and a name belong in the lobby, also while the account cannot be reached. */
+export const livesInLobby = ({ status, user }) => (status === 'in' ? Boolean(user.name) : status === 'off' && wasSignedIn() && Boolean(loadProfile().name));
+
+/** This is me from now on: shown at once, and saved. For a new account that is the answer it waited for. */
+export function introduceMe({ name, avatar } = loadProfile()) {
+  if (needsName(state) && name) storeProfile(name, avatar.id, Date.now()); // Typed before signing in, it could look older than the account
+  if (state.status === 'in' && name && (state.user.name !== name || state.user.avatar !== avatar.id)) {
     update({ user: { ...state.user, name, avatar: avatar.id } });
   }
   syncIfChanged();
@@ -159,7 +164,7 @@ async function refresh(tries = 0) {
       return;
     }
     adopt(me.user);
-    update({ status: 'in', user: me.user });
+    update({ status: 'in', user: me.user, told: faceKey(me.user.name, me.user.avatar) });
     await syncNow();
   } catch {
     // Offline: the games do not need an account

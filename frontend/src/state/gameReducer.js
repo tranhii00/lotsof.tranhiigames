@@ -1063,6 +1063,13 @@ export function gameReducer(state, action) {
     case 'LOCAL_ROOM':
       return localRoom(state, action);
 
+    // A room on this device only: no server passes my new name on
+    case 'ME_CHANGED': {
+      const { id, name, avatar } = action.me;
+      if (state.roomId || !state.players[id]) return state;
+      return { ...state, players: { ...state.players, [id]: { ...state.players[id], name, avatar } } };
+    }
+
     case 'ROOM_CREATED':
       return {
         ...resetPerMatchSlices(state),

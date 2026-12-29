@@ -12,11 +12,11 @@ import {
   clearPlanned,
   dropFriend,
   hideOnline,
-  inviteFriend,
   lookAgain,
   makePlan,
   meetForPlan,
   myAnswer,
+  nameOf,
   openQuestions,
   useFriends,
 } from '../utils/friends';
@@ -26,7 +26,6 @@ import Dialog from './Dialog';
 import styles from './FriendsSheet.module.css';
 
 const SURE_MS = 3000; // The second tap must follow soon
-const nameOf = (p) => p.name || sanitizeAvatar({ id: p.avatar }).name;
 
 function Face({ id, on }) {
   const av = sanitizeAvatar({ id });
@@ -52,13 +51,13 @@ function SureButton({ className, children, onClick }) {
   );
 }
 
-function FriendList() {
+function FriendList({ onClose }) {
   const { friends, asks, hidden, called } = useFriends();
-  const { roomId, players, spectators, awayIds } = useRoom();
+  const { roomId, players, spectators, awayIds, callFriend } = useRoom();
   const connected = new Set([...players, ...spectators].filter((p) => !awayIds.includes(p.id)).map((p) => p.acc));
   // Somebody may be back in a new tab while the seat of the old one still waits
   const lost = new Set(players.filter((p) => awayIds.includes(p.id) && !connected.has(p.acc)).map((p) => p.acc));
-  const here =new Set([...players, ...spectators].map((p) => p.acc).filter(Boolean));
+  const here = new Set([...players, ...spectators].map((p) => p.acc).filter(Boolean));
   const sorted = [...friends].sort((a, b) => b.on - a.on || nameOf(a).localeCompare(nameOf(b), 'vi'));
 
   return (
@@ -96,8 +95,16 @@ function FriendList() {
                   <span className={styles.small}>{lost.has(p.pub) ? 'Mất mạng, đang chờ...' : here.has(p.pub) ? 'Đang ở phòng này' : p.on ? 'Đang online' : 'Không online'}</span>
                 </span>
                 <span className={styles.btns}>
-                  {roomId && p.on && !here.has(p.pub) && (
-                    <button type="button" className={`${styles.btn} ${styles.yes}`} disabled={called[p.pub]} onClick={() => inviteFriend(p.pub, roomId)}>
+                  {p.on && !here.has(p.pub) && (
+                    <button
+                      type="button"
+                      className={`${styles.btn} ${styles.yes}`}
+                      disabled={called[p.pub]}
+                      onClick={() => {
+                        if (!roomId) onClose(); // A room opens for the two of us
+                        callFriend(p.pub);
+                      }}
+                    >
                       {called[p.pub] ? 'Đã mời' : 'Mời'}
                     </button>
                   )}
@@ -109,9 +116,9 @@ function FriendList() {
             ))}
           </ul>
         ) : (
-          <p className={styles.note}>Chưa có bạn nào. Chơi chung phòng với người đã đăng nhập (có dấu ✓ cạnh tên), mở danh sách thành viên rồi bấm Kết bạn.</p>
+          <p className={styles.note}>Chưa có bạn nào. Vào chung phòng với người đã đăng nhập (có dấu ✓ cạnh tên), bấm vào nhân vật của người đó rồi bấm Kết bạn.</p>
         )}
-        {sorted.length > 0 && !roomId && <p className={styles.note}>Mở phòng rồi vào lại đây là mời được bạn đang online.</p>}
+        {sorted.length > 0 && !roomId && <p className={styles.note}>Bấm Mời bạn đang online là phòng tự mở và bạn đó được gọi vào.</p>}
       </div>
       <button type="button" className={styles.switch} role="switch" aria-checked={hidden} onClick={() => hideOnline(!hidden)}>
         <span>
@@ -309,12 +316,12 @@ function PlanList({ now, me, onNew, onClose }) {
   );
 }
 
-/** Friends and dates to play. */
-export default function FriendsSheet({ planning = false, onClose }) {
+/** Friends and dates to play. planning: straight to making a new date. */
+export default function FriendsSheet({ planning = false, first = planning ? 'plans' : 'friends', onClose }) {
   const friends = useFriends();
   const { user } = useAccount();
   const now = useServerNow();
-  const [tab, setTab] = useState(planning ? 'plans' : 'friends');
+  const [tab, setTab] = useState(first);
   const [making, setMaking] = useState(planning && friends.friends.length > 0);
   const [stopMaking] = useState(() => () => setMaking(false)); // The same function every time
   useEffect(() => {
@@ -360,7 +367,7 @@ export default function FriendsSheet({ planning = false, onClose }) {
             Đang nối tới danh sách bạn bè...
           </p>
         )}
-        {tab === 'friends' && friends.on && <FriendList />}
+        {tab === 'friends' && friends.on && <FriendList onClose={onClose} />}
         {tab === 'plans' && friends.on && (making ? <PlanForm now={now} onDone={stopMaking} /> : <PlanList now={now} me={me} onNew={() => setMaking(true)} onClose={onClose} />)}
       </div>
     </Dialog>,
