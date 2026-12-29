@@ -1,20 +1,4 @@
-/* The account window, its button, and the card for people inside another app's browser */
-.open {
-  min-height: 44px;
-  padding: 0 14px;
-  border-radius: var(--r-pill);
-  background: rgba(12, 6, 32, 0.62);
-  border: 1px solid var(--border-strong);
-  color: #fff;
-  font-size: 0.88rem;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.open:hover {
-  background: rgba(40, 26, 84, 0.86);
-}
-
+/* The account window, and the card for people inside another app's browser */
 .backdrop {
   position: fixed;
   inset: 0;
@@ -91,7 +75,6 @@
   color: var(--rose);
 }
 
-.google,
 .main {
   min-height: 50px;
   padding: 0 16px;
@@ -103,15 +86,6 @@
   font-size: 1rem;
   font-weight: 800;
   text-decoration: none;
-}
-
-.google {
-  background: #fff;
-  color: #1f1f1f;
-}
-
-.google:disabled {
-  opacity: 0.7;
 }
 
 .main {

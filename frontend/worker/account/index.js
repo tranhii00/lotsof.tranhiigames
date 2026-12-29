@@ -1,5 +1,6 @@
 // Accounts: signing in with Google, the login cookie, saved progress, and everybody's own history.
 // Everything lives under /api/account/ of the page's own address, so the login cookie never leaves that address.
+import { FRIENDS_ROOM } from '../../shared/friends.js';
 import { AVATARS } from '../../shared/protocol.js';
 import { mergeProgress, progressText } from '../../shared/saves.js';
 import { fromBase64Url, makeTicket, randomCode, sha256, toBase64Url } from './crypto.js';
@@ -345,8 +346,10 @@ async function route(request, env, url) {
   if (what === 'POST sync') return json(await sync(env, user, body), 200, headers);
   if (what === 'POST ticket') {
     const [room, client] = [String(body.room || ''), String(body.client || '')];
-    if (!/^[A-Z0-9]{6}$/.test(room) || !client || client.length > 64) return json({ error: 'body' }, 400);
-    return json({ ticket: await makeTicket(env, { u: user.id, p: user.pub, room, client }) }, 200, headers);
+    const friends = room === FRIENDS_ROOM;
+    if (!(friends || /^[A-Z0-9]{6}$/.test(room)) || !client || client.length > 64) return json({ error: 'body' }, 400);
+    const shown = friends ? { n: user.name, a: user.avatar } : {};
+    return json({ ticket: await makeTicket(env, { u: user.id, p: user.pub, ...shown, room, client }) }, 200, headers);
   }
   const bye = { 'Set-Cookie': setCookie(url, 'sid', '', 0) };
   if (what === 'POST logout') {
@@ -355,9 +358,11 @@ async function route(request, env, url) {
   }
   if (what === 'POST logout-all') {
     await withDb(env, (db) => db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(user.id).run());
+    await env.FRIENDS?.getByName('all').disconnect(user.pub).catch((err) => console.error('friends:', err?.message));
     return json({ ok: true }, 200, bye);
   }
   if (what === 'POST delete' && body.sure === true) {
+    await env.FRIENDS?.getByName('all').forget(user.pub); // First: when it fails the account is still there to try again
     await deleteUser(env, user);
     return json({ ok: true }, 200, bye);
   }

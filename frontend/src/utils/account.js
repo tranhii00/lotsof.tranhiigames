@@ -7,8 +7,8 @@ import { loadProfile, storeProfile } from './profile';
 const OWNER = 'dtm_owner'; // Whose progress lies on this device; empty: nobody's yet
 const CHECK_MS = 60_000;
 
-// status: off (no accounts here, or not known yet) | guest | in. rev goes up when the account changed something on this device
-let state = { status: 'off', user: null, google: false, savedAt: null, trouble: '', paused: false, rev: 0 };
+// status: off (no accounts here, or not known yet) | guest | in. known: the server has answered, or cannot. rev goes up when the account changed something on this device
+let state = { status: 'off', known: false, user: null, google: false, savedAt: null, trouble: '', paused: false, rev: 0 };
 const listeners = new Set();
 const update = (change) => {
   state = { ...state, ...change };
@@ -27,6 +27,8 @@ const getOwner = () => {
     return '';
   }
 };
+/** Somebody signed in on this device and never signed out. The login itself may have run out. */
+export const wasSignedIn = () => Boolean(getOwner());
 const setOwner = (pub) => {
   try {
     if (pub) localStorage.setItem(OWNER, pub);
@@ -62,18 +64,20 @@ const markNow = () => `${progressMark()}|${loadProfile().at}`;
 async function runSync(options) {
   const before = state.user;
   const profile = loadProfile();
+  const sent = markNow();
   const answer = await call('sync', { progress: readProgress(), profile: { name: profile.name, avatar: profile.avatar.id, at: profile.at } }, options);
   if (!before || state.user !== before) return; // Signed out meanwhile
+  const moved = markNow() !== sent; // Changed while this was on its way: the account does not have that yet
   let changed = writeProgress(answer.progress);
   const newer = answer.profile;
-  if (newer.at > profile.at) {
+  if (newer.at > loadProfile().at) {
     storeProfile(newer.name, newer.avatar, newer.at);
     changed = true;
   }
-  if (!answer.paused) sentMark = markNow();
+  if (!answer.paused && !moved) sentMark = markNow();
   const shown = loadProfile();
   update({
-    user: { ...before, name: shown.name, avatar: shown.avatar.id },
+    user: moved ? before : { ...before, name: shown.name, avatar: shown.avatar.id }, // Friends are told once the account knows
     savedAt: answer.savedAt,
     paused: Boolean(answer.paused),
     trouble: '',
@@ -95,7 +99,9 @@ export function syncNow(options) {
 }
 
 export function syncIfChanged(options) {
-  if (state.status === 'in' && markNow() !== sentMark) syncNow(options);
+  if (state.status !== 'in' || markNow() === sentMark) return;
+  if (running && !options) running.then((ok) => ok && syncIfChanged()); // It may have left without the newest change
+  else syncNow(options);
 }
 
 // ── Signing in and out ───────────────────────────────────────────
@@ -110,20 +116,28 @@ function adopt(user) {
   setOwner(user.pub);
 }
 
+const ASK_AGAIN_MS = [1500, 6000]; // After that once a minute
+let answered = false; // The server has said who I am
 let started = false;
 export function startAccount() {
   if (started) return;
   started = true;
   refresh();
-  setInterval(() => document.visibilityState === 'visible' && syncIfChanged(), CHECK_MS);
+  setInterval(() => {
+    if (document.visibilityState !== 'visible') return;
+    if (answered) syncIfChanged();
+    else refresh(ASK_AGAIN_MS.length);
+  }, CHECK_MS);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') syncIfChanged({ keepalive: true });
   });
 }
 
-async function refresh() {
+/** One lost answer must not leave a whole evening unsaved, so it asks again. */
+async function refresh(tries = 0) {
   try {
     const me = await call('me');
+    answered = true;
     if (!me.enabled) return;
     if (!me.user) {
       update({ status: 'guest', google: me.google });
@@ -133,7 +147,10 @@ async function refresh() {
     update({ status: 'in', user: me.user });
     await syncNow();
   } catch {
-    // Offline, or a server without accounts: the games do not need them
+    // Offline: the games do not need an account
+    if (tries < ASK_AGAIN_MS.length) setTimeout(() => refresh(tries + 1), ASK_AGAIN_MS[tries]);
+  } finally {
+    if (answered || tries > 0) update({ known: true });
   }
 }
 
@@ -157,7 +174,7 @@ export function takeLoginNote() {
     if (!result) return null;
     url.searchParams.delete('login');
     window.history.replaceState({}, '', url.pathname + url.search + url.hash);
-    return result === 'ok' ? { ok: true, text: 'Đăng nhập rồi, từ giờ tiến trình được lưu lại.' } : { ok: false, text: LOGIN_NOTES[result] || LOGIN_NOTES.failed };
+    return result === 'ok' ? { ok: true, text: 'Đăng nhập rồi nha!' } : { ok: false, text: LOGIN_NOTES[result] || LOGIN_NOTES.failed };
   } catch {
     return null;
   }

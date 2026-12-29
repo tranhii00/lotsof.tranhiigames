@@ -19,7 +19,7 @@ export const goalLine = (team) => (team === 'A' ? C.GOAL_DEPTH : C.WIDTH - C.GOA
 export const SOCCER_SKILLS = {
   fire: { name: 'Sút Lửa', icon: '🔥', color: '#ff7a33', hint: 'Cú sút kế tiếp bay thẳng về gôn, húc văng người cản.' },
   ice: { name: 'Đóng Băng', icon: '❄️', color: '#6fd6ff', hint: 'Đóng băng đối thủ gần nhất trong 2 giây.' },
-  giant: { name: 'Khổng Lồ', icon: '🦣', color: '#b58cff', hint: 'To gấp rưỡi và sút mạnh hơn trong 7 giây.' },
+  giant: { name: 'Khổng Lồ', icon: '🐘', color: '#b58cff', hint: 'To gấp rưỡi và sút mạnh hơn trong 7 giây.' },
   blink: { name: 'Dịch Chuyển', icon: '⚡', color: '#ffe066', hint: 'Hiện ra ngay sau quả bóng, sẵn sàng sút.' },
   magnet: { name: 'Nam Châm', icon: '🧲', color: '#ff6b8b', hint: 'Hút bóng về chân mình trong 3,5 giây.' },
   wall: { name: 'Tường Chắn', icon: '🧱', color: '#e0a15e', hint: 'Dựng tường che gôn nhà 4 giây, trúng bóng thì mau vỡ.' },

@@ -5,7 +5,9 @@ import { buildResultModal, createInitialState, gameReducer } from '../state/game
 import { seatFor } from '../state/roomInfo';
 import { resultDelayMs } from '../../shared/protocol.js';
 import { displayName, loadProfile, saveProfile } from '../utils/profile';
+import { syncIfChanged } from '../utils/account';
 import { forgetRoom, rememberRoom } from '../utils/recentRooms';
+import { loadGameSettings, saveGameSettings } from '../utils/gameSettings';
 import { sfx } from '../utils/sfx';
 import { voice } from '../utils/voice';
 
@@ -65,8 +67,8 @@ export function useGameSocket() {
 
   const inRoom = state.screen !== 'menu';
   useEffect(() => {
-    voice.sync({ room: inRoom ? state.roomId : '', me: socket.id, states: state.voice, online: state.connStatus === 'connected' });
-  }, [inRoom, state.roomId, state.voice, state.connStatus]);
+    voice.sync({ room: inRoom ? state.roomId : '', me: socket.id, states: state.voice, sides: state.sides, online: state.connStatus === 'connected' });
+  }, [inRoom, state.roomId, state.voice, state.sides, state.connStatus]);
 
   const scheduleTimeout = useCallback((fn, ms) => {
     const id = setTimeout(() => {
@@ -146,21 +148,12 @@ export function useGameSocket() {
     socket.on(EVENTS.VOICE_SIGNAL, (payload) => voice.signal(payload));
     voice.send = (kind, payload) => socket.emit(kind === 'state' ? EVENTS.VOICE_STATE : EVENTS.VOICE_SIGNAL, payload);
 
-    socket.on(EVENTS.REMOVED_FROM_ROOM, ({ reason, roomId } = {}) => {
+    socket.on(EVENTS.REMOVED_FROM_ROOM, ({ roomId } = {}) => {
       clearAllTimers();
-      const kicked = reason === 'kicked';
-      if (kicked) forgetRoom(roomId);
+      forgetRoom(roomId);
       dispatch({
         type: 'SET_MODAL',
-        modal: {
-          title: kicked ? 'Bạn đã bị mời ra khỏi phòng' : 'Hết giờ chọn!',
-          msg: kicked
-            ? 'Chủ phòng đã mời bạn ra khỏi phòng này.'
-            : 'Bạn chưa chọn kịp Chơi lại hay Menu game nên đã ra khỏi phòng.',
-          type: 'info',
-          roomClosed: true,
-          rejoinId: kicked ? null : roomId,
-        },
+        modal: { title: 'Bạn đã bị mời ra khỏi phòng', msg: 'Chủ phòng đã mời bạn ra khỏi phòng này.', type: 'info', roomClosed: true },
       });
     });
 
@@ -404,6 +397,14 @@ export function useGameSocket() {
       showResult(GAME_TYPES.LANTERN_RUN, payload);
     });
 
+    // ── TRAP ALLEY ────────────────────────────────────────────
+    socket.on(EVENTS.ALLEY_VIEW, (payload) => dispatch({ type: 'ALLEY_VIEW', payload }));
+    socket.on(EVENTS.ALLEY_GAME_OVER, (payload) => {
+      dispatch({ type: 'ALLEY_OVER_MARK', payload });
+      playOutcome(payload.winnerId === myId && !payload.stats?.quit?.[myId], Boolean(payload.winnerId));
+      showResult(GAME_TYPES.TRAP_ALLEY, payload);
+    });
+
     // ── PUPPET ARCHERS ────────────────────────────────────────
     socket.on(EVENTS.ARCHER_MATCH, (payload) => dispatch({ type: 'ARCHER_MATCH', payload }));
     socket.on(EVENTS.ARCHER_QUIT, (payload) => dispatch({ type: 'ARCHER_QUIT', payload }));
@@ -541,6 +542,7 @@ export function useGameSocket() {
     setMyName(typed);
     setMyAvatar(me.avatar);
     saveProfile(typed, me.avatar);
+    syncIfChanged(); // Friends see the new name at once
     return me;
   }, []);
 
@@ -548,7 +550,7 @@ export function useGameSocket() {
     (name, avatar) => {
       const me = rememberMe(name, avatar);
       dispatch({ type: 'SET_PENDING', pending: 'create' });
-      socket.emit(EVENTS.CREATE_ROOM, me);
+      socket.emit(EVENTS.CREATE_ROOM, { ...me, settings: loadGameSettings() });
     },
     [rememberMe]
   );
@@ -577,10 +579,11 @@ export function useGameSocket() {
     [rememberMe]
   );
 
-  /** Back into a room I dropped out of, with the name and character from before. */
-  const rejoinRoom = useCallback(
+  /** Out of wherever I am and over to a friend's room, with the name and character from before. */
+  const switchRoom = useCallback(
     (rid) => {
       clearAllTimers();
+      socket.emit(EVENTS.LEAVE_ROOM);
       dispatch({ type: 'RESET_TO_MENU' });
       joinRoom(myName, rid, myAvatar);
     },
@@ -605,10 +608,12 @@ export function useGameSocket() {
   const selectGame = useCallback((gameType) => socket.emit(EVENTS.SELECT_GAME, { gameType }), []);
   const tellSolo = useCallback((game) => socket.emit(EVENTS.SOLO_PLAY, { game }), []);
   const linkAccount = useCallback((ticket) => socket.emit(EVENTS.LINK_ACCOUNT, { ticket }), []);
-  const signingIn = useCallback(() => socket.emit(EVENTS.SIGNING_IN), []);
   const cancelGameSelect = useCallback(() => socket.emit(EVENTS.CANCEL_GAME_SELECT), []);
   const updateSettings = useCallback(
-    (gameType, settings) => socket.emit(EVENTS.UPDATE_SETTINGS, { gameType, settings }),
+    (gameType, settings) => {
+      saveGameSettings(gameType, settings);
+      socket.emit(EVENTS.UPDATE_SETTINGS, { gameType, settings });
+    },
     []
   );
   const toggleReady = useCallback(
@@ -644,6 +649,8 @@ export function useGameSocket() {
   const shootArrow = useCallback((shot) => sendLive(EVENTS.ARCHER_SHOOT, shot), [sendLive]);
   const pickBlessing = useCallback((id) => sendLive(EVENTS.ARCHER_BLESS, { id }), [sendLive]);
   const sendTunnelInput = useCallback((input) => sendLive(EVENTS.TUNNEL_INPUT, input), [sendLive]);
+  const sendAlleyInput = useCallback((input) => sendLive(EVENTS.ALLEY_INPUT, input), [sendLive]);
+  const playAlley = useCallback((action) => sendLive(EVENTS.ALLEY_ACTION, action), [sendLive]);
   const pickShoes = useCallback((pick) => socket.emit(EVENTS.TUNNEL_PICK, pick), []);
   const sendPoolAim = useCallback((aim) => socket.emit(EVENTS.POOL_AIM, aim), []);
   const shootPool = useCallback((shot) => socket.emit(EVENTS.POOL_SHOOT, shot), []);
@@ -651,7 +658,9 @@ export function useGameSocket() {
   const playLudo = useCallback((action) => sendLive(EVENTS.LUDO_ACTION, action), [sendLive]);
   const playJungle = useCallback((from, to) => sendLive(EVENTS.JUNGLE_MOVE, { from, to }), [sendLive]);
   const playWall = useCallback((action) => sendLive(EVENTS.WALL_ACTION, action), [sendLive]);
-  const sendChat = useCallback((message) => socket.emit(EVENTS.CHAT_MSG, { message }), []);
+  const sendChat = useCallback((message, team = false) => socket.emit(EVENTS.CHAT_MSG, { message, team: team === true }), []);
+  const wishGame = useCallback((gameType) => socket.emit(EVENTS.WISH_GAME, { gameType }), []);
+  const shuffleTeams = useCallback(() => socket.emit(EVENTS.SHUFFLE_TEAMS), []);
   const requestRematch = useCallback(() => socket.emit(EVENTS.REQUEST_REMATCH), []);
   const requestLobby = useCallback(() => socket.emit(EVENTS.REQUEST_LOBBY), []);
   const kickMember = useCallback((id) => socket.emit(EVENTS.KICK_MEMBER, { id }), []);
@@ -682,6 +691,9 @@ export function useGameSocket() {
       isHost: Boolean(state.hostId) && state.hostId === socket.id,
       spectating,
       locked: state.locked,
+      sides: state.sides,
+      wishes: state.wishes,
+      game: state.screen === 'rules_ready' ? state.rulesGameType : state.screen,
       seat: spectating ? seatFor(state, socket.id) : null,
     },
     myName,
@@ -696,14 +708,13 @@ export function useGameSocket() {
     actions: {
       createRoom,
       joinRoom,
-      rejoinRoom,
+      switchRoom,
       clearJoinError,
       dismissInvite,
       leaveRoom,
       selectGame,
       tellSolo,
       linkAccount,
-      signingIn,
       cancelGameSelect,
       updateSettings,
       toggleReady,
@@ -733,6 +744,8 @@ export function useGameSocket() {
       pickBlessing,
         sendTunnelInput,
       pickShoes,
+      sendAlleyInput,
+      playAlley,
       sendPoolAim,
       shootPool,
       playUno,
@@ -740,6 +753,8 @@ export function useGameSocket() {
       playJungle,
       playWall,
       sendChat,
+      wishGame,
+      shuffleTeams,
       requestRematch,
       requestLobby,
       kickMember,

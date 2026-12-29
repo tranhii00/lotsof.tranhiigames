@@ -47,7 +47,7 @@ export const SHAPES = [
 export const SHOES = [
   { id: 'gio', name: 'Hài Gió', icon: '💨', hint: 'Chạy nhanh hơn một chút, nhảy thấp hơn.', speed: 1.01, jump: 0.94 },
   { id: 'loxo', name: 'Hài Lò Xo', icon: '🦘', hint: 'Nhảy cao và xa hơn hẳn.', jump: 1.13 },
-  { id: 'longvu', name: 'Hài Lông Vũ', icon: '🪶', hint: 'Nhẹ tênh: không làm vỡ ô nứt, rơi chậm.', light: true, fall: 0.86 },
+  { id: 'longvu', name: 'Hài Lông Vũ', icon: '🕊️', hint: 'Nhẹ tênh: không làm vỡ ô nứt, rơi chậm.', light: true, fall: 0.86 },
   { id: 'dinh', name: 'Hài Đinh', icon: '🥾', hint: 'Bám chắc: không trượt băng, rẽ nhanh, vấp thùng đỡ đau.', grip: true, side: 1.15 },
 ];
 
@@ -62,8 +62,8 @@ export function normalizeShoes(ids, picks) {
 export const ITEMS = [
   null,
   { id: 'hoatien', name: 'Hỏa Tiễn', icon: '🚀', hint: 'Phóng nhanh trong 1,6 giây' },
-  { id: 'canh', name: 'Cánh Chuồn', icon: '🪽', hint: 'Nhảy thêm lần nữa trên không, 8 giây' },
-  { id: 'khien', name: 'Khiên Sen', icon: '🪷', hint: 'Đỡ một lần rơi hoặc một lần bị phá' },
+  { id: 'canh', name: 'Cánh Chuồn', icon: '🦋', hint: 'Nhảy thêm lần nữa trên không, 8 giây' },
+  { id: 'khien', name: 'Khiên Sen', icon: '🌸', hint: 'Đỡ một lần rơi hoặc một lần bị phá' },
   { id: 'set', name: 'Sét Trời', icon: '⚡', hint: 'Người phía trước chạy chậm lại' },
   { id: 'lat', name: 'Lộn Ngược', icon: '🙃', hint: 'Hất người phía trước sang vách đối diện' },
 ];

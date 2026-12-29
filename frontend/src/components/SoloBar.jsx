@@ -14,8 +14,8 @@ export default function SoloBar({ onExit, className = '' }) {
     <>
     <header className={`${styles.bar} ${className}`}>
       <div className={styles.row}>
-      <button type="button" className={styles.back} onClick={onExit}>
-        ← {inside ? 'Về phòng' : 'Trang chủ'}
+      <button type="button" className={`${styles.back} ${roomId ? styles.beforeRoom : ''}`} onClick={onExit}>
+        ← <span>{inside ? 'Về phòng' : 'Trang chủ'}</span>
       </button>
       {roomId && (
         <button type="button" className={styles.room} onClick={() => setOpen(true)} aria-haspopup="dialog" title="Mời bạn bè vào phòng">

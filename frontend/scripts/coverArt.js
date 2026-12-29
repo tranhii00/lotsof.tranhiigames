@@ -3,6 +3,8 @@
 import { DOWN, LEFT, RIGHT } from '../shared/bombRules.js';
 import { Quaternion, Vector3 } from 'three';
 import { BONES, poseOf } from '../shared/archerRules.js';
+import * as alleyArt from '../src/canvas/alleyArt.js';
+import { FAR } from '../src/canvas/alleyScene.js';
 import * as puppet from '../src/canvas/archerArt.js';
 import * as bomb from '../src/canvas/bombArt.js';
 import { drawCritter, drawCritterHead } from '../src/canvas/critters.js';
@@ -797,14 +799,15 @@ function invite(g, w, h) {
   g.drawImage(ball.canvas, 560, 522, 80, 80);
 }
 
-function icon(g, w) {
+/** share: how much of the picture the head takes. Android cuts a maskable icon into a circle, so its head is smaller. */
+function icon(g, w, _h, share = 1) {
   g.beginPath();
   g.rect(0, 0, w, w);
   g.save();
   g.clip();
   backdrop(g, w, w, '#1fb6d6', '#1b3f8f');
   g.restore();
-  at(g, w / 2, w * 0.57, w / 54, () => drawCritterHead(g, 'fox', '#fde047', {}));
+  at(g, w / 2, w * (0.5 + 0.07 * share), (w / 54) * share, () => drawCritterHead(g, 'fox', '#fde047', {}));
 }
 
 // The lion leaps over the river, the mouse looks the elephant in the eye
@@ -850,7 +853,45 @@ function jungle(g) {
   g.restore();
 }
 
+// Nearly at the bread van: over the mop, past the slippers, and somebody has not made it
+let market = null; // The painted houses, loaded in drawAll
+function alley(g) {
+  const u = 47;
+  const thing = (item, x, y, look) => at(g, x, y, 1, () => alleyArt.drawItem(g, item, look));
+  const animal = (kind, color, x, y, look, rot = 0) => at(g, x, y, 1.75 / 66, () => drawCritter(g, kind, color, { ...STILL, face: RIGHT, ...look }), rot);
+  g.save();
+  g.beginPath();
+  g.rect(0, 0, W, H);
+  g.clip();
+  g.scale(u, u);
+  g.translate(-6, -3.7);
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+  alleyArt.paintAlley(g, { id: 'cho-dem', blocks: [[4, 9.4, 5.2, 5], [15.4, 8.6, 6, 6]] }, market);
+  at(g, 18, 8.6, 1.42, () => alleyArt.drawVan(g, 0, 0, 0.4));
+  thing('grill', 9.7, 10.1, { heat: 'hot' });
+  thing('plank', 12.2, 9.7);
+  thing('slipper', 6.2, 5.1, { rot: 0 });
+  alleyArt.drawSlipper(g, 8.3, 5.5, 0.35);
+  alleyArt.drawSlipper(g, 10, 5.2, -0.4);
+  const hub = [12.6, 6.6];
+  const turn = -0.55;
+  alleyArt.drawMopArms(g, ...hub, [1, -1].map((s) => [hub[0] + s * Math.cos(turn) * 1.9, hub[1] + s * Math.sin(turn) * 1.9]));
+  thing('mop', hub[0] - 0.5, hub[1] - 0.5, { ends: [] });
+  animal('panda', ROSE, 7.6, 9.4, { walk: 1.1, moving: true });
+  animal('fox', CYAN, 14.6, 8.1, { walk: 1.1, moving: true, cheer: true }, 0.12);
+  animal('frog', AMBER, 9.9, 9.1, { scared: true }, -0.75);
+  g.restore();
+  // A little darkness below, where the name of the game stands
+  const shade = g.createLinearGradient(0, H * 0.6, 0, H);
+  shade.addColorStop(0, 'rgba(20, 12, 38, 0)');
+  shade.addColorStop(1, 'rgba(20, 12, 38, 0.45)');
+  g.fillStyle = shade;
+  g.fillRect(0, 0, W, H);
+}
+
 const COVERS = {
+  trap_alley: alley,
   jungle,
   caro,
   othello,
@@ -874,6 +915,9 @@ const COVERS = {
 /** { name: data URL } of every picture, or only of the covers in `only`. */
 export async function drawAll(only = []) {
   await Promise.all([700, 800, 900].map((w) => document.fonts.load(`${w} 40px 'Be Vietnam Pro'`, 'Đấu Trường')));
+  market = new Image();
+  market.src = FAR['cho-dem'];
+  await market.decode();
   const out = {};
   const shoot = (name, w, h, type, quality, paint) => {
     const [c, g] = canvas(w, h);
@@ -881,9 +925,9 @@ export async function drawAll(only = []) {
     out[name] = c.toDataURL(type, quality);
   };
   for (const [id, paint] of Object.entries(COVERS)) if (!only.length || only.includes(id)) shoot(`${id}.webp`, W, H, 'image/webp', 0.84, paint);
-  if (only.length) return out;
-  shoot('invite.jpg', 1200, 630, 'image/jpeg', 0.86, invite);
-  shoot('icon-180.png', 180, 180, 'image/png', 1, icon);
-  shoot('icon-64.png', 64, 64, 'image/png', 1, icon);
+  if (only.length && !only.includes('icons')) return out;
+  if (!only.length) shoot('invite.jpg', 1200, 630, 'image/jpeg', 0.86, invite);
+  for (const size of [64, 180, 192, 512]) shoot(`icon-${size}.png`, size, size, 'image/png', 1, icon);
+  shoot('icon-maskable-512.png', 512, 512, 'image/png', 1, (g, w, h) => icon(g, w, h, 0.72));
   return out;
 }

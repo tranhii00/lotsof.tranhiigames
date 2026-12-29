@@ -22,9 +22,9 @@ function useMsLeft(endsAt) {
   return endsAt ? Math.max(0, Math.min(RESULT_CHOICE_MS, endsAt - now)) : null;
 }
 
-function Clock({ msLeft, chosen, spectating }) {
+function Clock({ msLeft, chosen, spectating, late }) {
   const secs = Math.ceil(msLeft / 1000);
-  const text = msLeft === 0 ? 'Đang chốt...' : spectating ? 'Chờ mọi người chọn' : chosen ? 'Chờ người khác chọn' : 'Chọn nhanh, hết giờ là ra khỏi phòng';
+  const text = msLeft === 0 ? 'Đang chốt...' : spectating ? 'Chờ mọi người chọn' : chosen ? 'Chờ người khác chọn' : late;
   return (
     <div className={`${styles.clock} ${!chosen && !spectating && secs <= 3 ? styles.clockHot : ''}`} role="timer">
       <strong className="tabular-nums">{secs}</strong>
@@ -42,7 +42,6 @@ export default function Modal({
   detail,
   type = 'info',
   roomClosed = false,
-  rejoinId = null,
   canReviewBoard = false,
   reviewingBoard = false,
   playersList = [],
@@ -51,7 +50,6 @@ export default function Modal({
   onRematch,
   onBackToLobby,
   onLeaveRoom,
-  onRejoin,
   onToggleReview,
 }) {
   const { spectating, seat, actions } = useRoom();
@@ -74,7 +72,7 @@ export default function Modal({
     const n = count(vote);
     return `${myVote === vote ? '✓ ' : ''}${VOTE[vote].text}${n > 0 ? ` (${n}/${playersList.length})` : ''}`;
   };
-  const clock = msLeft !== null && <Clock msLeft={msLeft} chosen={Boolean(myVote)} spectating={spectating} />;
+  const clock = msLeft !== null && <Clock msLeft={msLeft} chosen={Boolean(myVote)} spectating={spectating} late={playersList.length > 2 ? 'Không chọn thì ván sau bạn ngồi xem' : 'Hết giờ là về Menu game'} />;
   const choose = (vote, className) => (
     <button
       type="button"
@@ -168,11 +166,6 @@ export default function Modal({
           {!roomClosed && spectating && seat?.free && seatButton(styles.secondaryBtn)}
           {!roomClosed && spectating && !seat?.free && (
             <p className={styles.seatNote}>Game này đủ người rồi. Khi mọi người về Menu game, còn chỗ là bạn được vào chơi.</p>
-          )}
-          {roomClosed && rejoinId && (
-            <button type="button" className={styles.primaryBtn} onClick={() => onRejoin(rejoinId)}>
-              Vào lại phòng
-            </button>
           )}
 
           {!roomClosed && canReviewBoard ? (

@@ -249,6 +249,38 @@ function buildTunnelResult({ winnerId, winnerName, scores, stats, reason, myId }
   return { title: 'Chưa vô địch', msg: `${winnerName || 'Đối thủ'} đã vô địch Đèn Kéo Quân.`, detail, type: 'lose' };
 }
 
+export const initialAlleyState = () => ({
+  view: null, // The last ALLEY_VIEW, with its times turned into moments on this page
+  seq: 0,
+  heard: [], // [{ n, e }]: what happened, numbered, so nothing is lost when two messages arrive together
+  count: 0,
+  phase: 'fighting', // 'fighting' | 'game_over'
+  syncToken: 0, // Changes when there is nothing to go on from: a new match, or back after a lost connection
+});
+
+function alleyFromPayload(prev, p, fresh = false) {
+  const now = performance.now();
+  const events = fresh ? [] : p.events || [];
+  return {
+    view: { ...p, startAt: now + (p.startIn || 0), deadline: p.msLeft === null || p.msLeft === undefined ? null : now + p.msLeft },
+    seq: prev.seq + 1,
+    heard: [...prev.heard, ...events.map((e, i) => ({ n: prev.count + i + 1, e }))].slice(-60),
+    count: prev.count + events.length,
+    phase: p.phase || 'fighting',
+    syncToken: prev.syncToken + (fresh ? 1 : 0),
+  };
+}
+
+const freshAlley = (prev) => ({ ...initialAlleyState(), seq: prev.seq + 1, count: prev.count, syncToken: prev.syncToken + 1 });
+
+function buildAlleyResult({ winnerId, winnerName, scores, stats, reason, myId }) {
+  if (stats?.quit?.[myId]) return { title: 'Đã bỏ cuộc', msg: 'Bạn đã bỏ cuộc trận này.', type: 'lose' };
+  const detail = scores && myId in scores ? `Bạn gom được ${scores[myId]} xu` : null;
+  if (!winnerId) return { title: 'Hòa nhau!', msg: 'Bằng xu, bằng cả thứ hạng vòng cuối.', detail, type: 'draw' };
+  if (winnerId === myId) return { title: 'Trùm hẻm!', msg: reason === 'win' ? 'Bẫy nào cũng né, bánh mì nào cũng có phần.' : 'Mọi người đã bỏ cuộc, bạn thắng.', detail, type: 'win' };
+  return { title: 'Hết bánh mì', msg: `${winnerName || 'Đối thủ'} đã thắng Hẻm Lắm Bẫy.`, detail, type: 'lose' };
+}
+
 export const initialArchersState = () => ({
   mode: 'ffa', // 'ffa' | '2v2' | 'coop'
   targetScore: DEFAULT_SETTINGS.puppet_archers.targetScore,
@@ -328,7 +360,9 @@ export function createInitialState() {
     spectators: {}, // { [id]: { id, name, avatar, wantsSeat } }
     teams: {}, // { [playerId]: 'A' | 'B' }
     locked: false,
-    voice: {}, // { [id]: { mic, ear } } of everybody who takes part in the voice chat
+    voice: {}, // { [id]: { mic, ear, micTeam?, earTeam? } } of everybody who takes part in the voice chat
+    sides: null, // { [playerId]: 'A' | 'B' } while people play in teams: who "only my team" means
+    wishes: {}, // { [playerId]: the game this guest asked the host for }
     choice: null, // After a match: { votes: { [playerId]: 'rematch' | 'lobby' }, endsAt }
     notice: '', // Why I am suddenly alone in the room, or have none yet
     renewed: false, // My empty room was lost, the next code is a new one
@@ -350,6 +384,7 @@ export function createInitialState() {
       [GAME_TYPES.LUDO]: { ...DEFAULT_SETTINGS.ludo },
       [GAME_TYPES.JUNGLE]: { ...DEFAULT_SETTINGS.jungle },
       [GAME_TYPES.WALL_CHESS]: { ...DEFAULT_SETTINGS.wall_chess },
+      [GAME_TYPES.TRAP_ALLEY]: { ...DEFAULT_SETTINGS.trap_alley },
     },
     pendingAction: null, // 'create' | 'join' | null
     joinError: '',
@@ -370,6 +405,7 @@ export function createInitialState() {
     ice: initialIceState(),
     archers: initialArchersState(),
     tunnel: initialTunnelState(),
+    alley: initialAlleyState(),
     pool: initialPoolState(),
     uno: initialPacketState(),
     ludo: initialPacketState(),
@@ -857,6 +893,7 @@ function buildOwnResult({
   }
 
   if (gameType === GAME_TYPES.LANTERN_RUN) return buildTunnelResult({ winnerId, winnerName, scores, stats, reason, myId });
+  if (gameType === GAME_TYPES.TRAP_ALLEY) return buildAlleyResult({ winnerId, winnerName, scores, stats, reason, myId });
   if (gameType === GAME_TYPES.PUPPET_ARCHERS) return buildArchersResult({ winnerId, winnerTeam, winnerName, scores, teamMap, stats, reason, myId });
 
   if (gameType === GAME_TYPES.POOL) {
@@ -895,6 +932,8 @@ function membersFrom(state, p, myId) {
     teams: p.teams || {},
     locked: Boolean(p.locked),
     voice: p.voice || {},
+    sides: p.sides || null,
+    wishes: p.wishes || {},
     roomRole: players[myId]?.role || null,
   };
 }
@@ -921,6 +960,7 @@ function resetPerMatchSlices(state) {
     ice: { ...initialIceState(), syncToken: state.ice.syncToken + 1 },
     archers: initialArchersState(),
     tunnel: initialTunnelState(),
+    alley: freshAlley(state.alley),
     pool: initialPoolState(),
     uno: freshPackets(state.uno),
     ludo: freshPackets(state.ludo),
@@ -940,6 +980,9 @@ function localRoom(state, { me, renewed = false }) {
     players: { [me.id]: me },
     spectators: {},
     teams: {},
+    voice: {},
+    sides: null,
+    wishes: {},
     locked: false,
     rulesGameType: null,
     readyStatus: {},
@@ -982,6 +1025,9 @@ export function gameReducer(state, action) {
         players: action.payload.players || {},
         spectators: {},
         teams: {},
+        voice: {},
+        sides: null,
+        wishes: {},
         locked: false,
         notice: state.renewed ? 'Phòng cũ đã đóng vì mất kết nối lâu. Đây là mã mới, gửi lại link cho bạn nha.' : '',
         renewed: false,
@@ -1190,6 +1236,7 @@ export function gameReducer(state, action) {
       if (p.gameType === GAME_TYPES.LANTERN_RUN) {
         return { ...base, screen: GAME_TYPES.LANTERN_RUN, tunnel: { ...initialTunnelState(), rounds: p.targetScore, syncToken: state.tunnel.syncToken + 1 } };
       }
+      if (p.gameType === GAME_TYPES.TRAP_ALLEY) return { ...base, screen: GAME_TYPES.TRAP_ALLEY, alley: freshAlley(state.alley) };
       if (p.gameType === GAME_TYPES.PUPPET_ARCHERS) {
         return { ...base, screen: GAME_TYPES.PUPPET_ARCHERS, archers: { ...initialArchersState(), targetScore: p.targetScore, syncToken: state.archers.syncToken + 1 } };
       }
@@ -1352,6 +1399,8 @@ export function gameReducer(state, action) {
           next.archers = archersFromPayload(state.archers, gs);
         } else if (gs && snap.selectedGame === GAME_TYPES.LANTERN_RUN) {
           next.tunnel = tunnelFromPayload(state.tunnel, gs);
+        } else if (gs && snap.selectedGame === GAME_TYPES.TRAP_ALLEY) {
+          next.alley = alleyFromPayload(state.alley, gs, true);
         } else if (gs && snap.selectedGame === GAME_TYPES.POOL) {
           next.pool = { packet: gs, syncToken: state.pool.syncToken + 1 };
         } else if (gs && snap.selectedGame === GAME_TYPES.UNO) {
@@ -1783,6 +1832,13 @@ export function gameReducer(state, action) {
 
     case 'TUNNEL_OVER_MARK':
       return { ...state, players: action.payload.players || state.players, tunnel: { ...state.tunnel, scores: action.payload.scores || state.tunnel.scores, phase: 'game_over' } };
+
+    // ── Trap Alley (30Hz state goes straight to the canvas) ─────
+    case 'ALLEY_VIEW':
+      return { ...state, alley: alleyFromPayload(state.alley, action.payload || {}) };
+
+    case 'ALLEY_OVER_MARK':
+      return { ...state, players: action.payload.players || state.players, alley: { ...state.alley, phase: 'game_over' } };
 
     // ── Puppet Archers (30Hz state goes straight to the canvas) ──
     case 'ARCHER_MATCH':

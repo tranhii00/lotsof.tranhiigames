@@ -1,7 +1,9 @@
 import { useCallback, useEffect } from 'react';
 import { DEFAULT_SETTINGS, GAME_META, GAME_TYPES, sanitizeAvatar, soloGame } from '../constants';
+import { LEVELS as ALLEYS } from '../../shared/alleyRules.js';
 import { PERCHES } from '../../shared/archerData.js';
 import { POOL_MODES, POOL_MODE_INFO } from '../../shared/poolRules.js';
+import { ALLEY_PACE } from '../../shared/protocol.js';
 import { SOCCER_SKILLS, normalizePicks, usesBots } from '../../shared/soccerRules.js';
 import { teamProblem, usesTeams } from '../../shared/teams.js';
 import { SHAPES, normalizeShoes } from '../../shared/tunnelRules.js';
@@ -226,6 +228,26 @@ function ArcherSettings({ settings, patch, canUse2v2 }) {
   );
 }
 
+function AlleySettings({ settings, patch }) {
+  return (
+    <>
+      <SettingGroup
+        label="Màn"
+        value={settings.level}
+        onChange={(level) => patch({ level })}
+        options={[{ label: '🎲 Ngẫu nhiên', value: 'random' }, ...ALLEYS.map((l, i) => ({ label: l.name, value: i }))]}
+      />
+      <SettingGroup label="Đích" value={settings.targetScore} onChange={(targetScore) => patch({ targetScore })} options={[12, 20, 30].map((n) => ({ label: `${n} xu`, value: n }))} />
+      <SettingGroup
+        label="Giờ đặt đồ"
+        value={settings.pace}
+        onChange={(pace) => patch({ pace })}
+        options={[['quick', 'Gấp'], ['normal', 'Vừa'], ['slow', 'Thong thả']].map(([value, name]) => ({ label: `${name}, ${ALLEY_PACE[value].place} giây`, value }))}
+      />
+    </>
+  );
+}
+
 function TunnelSettings({ settings, patch }) {
   const race = settings.mode !== 'last';
   return (
@@ -408,6 +430,7 @@ export default function RulesReadyScreen({
     gameType === GAME_TYPES.ICE_CREAM ||
     gameType === GAME_TYPES.PUPPET_ARCHERS ||
     gameType === GAME_TYPES.LANTERN_RUN ||
+    gameType === GAME_TYPES.TRAP_ALLEY ||
     gameType === GAME_TYPES.POOL ||
     gameType === GAME_TYPES.UNO ||
     gameType === GAME_TYPES.JUNGLE ||
@@ -513,6 +536,7 @@ export default function RulesReadyScreen({
                 bots={iceBots || (isSoccer && usesBots(currentSettings.bots, ids.length)) ? 2 : 0}
                 badgeOf={isSoccer ? (id) => <span title={SOCCER_SKILLS[picks[id].skill].name}>{SOCCER_SKILLS[picks[id].skill].icon}</span> : null}
                 onPick={onPickTeam}
+                onShuffle={actions.shuffleTeams}
               />
             </div>
           )}
@@ -643,6 +667,7 @@ export default function RulesReadyScreen({
                 )}
 
                 {gameType === GAME_TYPES.LANTERN_RUN && <TunnelSettings settings={currentSettings} patch={patch} />}
+                {gameType === GAME_TYPES.TRAP_ALLEY && <AlleySettings settings={currentSettings} patch={patch} />}
                 {isArchers && <ArcherSettings settings={currentSettings} patch={patch} canUse2v2={canUse2v2} />}
                 {gameType === GAME_TYPES.JUNGLE && (
                   <SettingGroup

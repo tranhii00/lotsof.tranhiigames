@@ -30,6 +30,28 @@ export function balanceTeams(ids, wanted = {}) {
   return teams;
 }
 
+/**
+ * Who has a teammate, and on which side: { [playerId]: 'A' | 'B' }, or null when nobody does.
+ * This is what "only my team" means for voices and messages; `teams` itself is also filled in games without teams.
+ */
+export function sidesOf(gameType, settings, ids, teams = {}) {
+  if (!usesTeams(gameType, settings, ids.length)) return null;
+  const paired = ids.filter((id) => teams[id] && ids.some((other) => other !== id && teams[other] === teams[id]));
+  return paired.length > 0 ? Object.fromEntries(paired.map((id) => [id, teams[id]])) : null;
+}
+
+/** Everybody gets a side by chance, and at least one person gets another teammate than before. */
+export function shuffleTeams(ids, teams = {}, random = Math.random) {
+  const partners = (map) => ids.map((id) => Number(map[id] === map[ids[0]])).join('');
+  let next = teams;
+  for (let i = 0; i < 20; i++) {
+    const order = ids.map((id) => [random(), id]).sort((a, b) => a[0] - b[0]);
+    next = balanceTeams(order.map(([, id]) => id));
+    if (ids.length < 3 || partners(next) !== partners(teams)) break;
+  }
+  return next;
+}
+
 /** Moves one player. Sides may be uneven while people are choosing; two players simply trade sides. */
 export function pickTeam(ids, teams, id, team) {
   const next = { ...balanceTeams(ids), ...teams, [id]: team };

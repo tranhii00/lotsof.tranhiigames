@@ -214,6 +214,12 @@
   background: #f3e6cd;
 }
 
+.mine {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
 /* While the film runs the whole screen is the skip button */
 .skip {
   position: fixed;
@@ -225,7 +231,8 @@
   padding-bottom: max(18px, env(safe-area-inset-bottom));
 }
 
-.skip span {
+.skip span,
+.passing span {
   padding: 7px 18px;
   border-radius: var(--r-pill);
   background: rgba(12, 6, 32, 0.62);
@@ -234,26 +241,54 @@
   font-weight: 700;
 }
 
-/* Before the first touch: the only thing on the screen */
-.skip.begin {
+/* Signed in: the door stays shut on the way to the lobby */
+.passing {
+  position: fixed;
+  inset: auto 0 max(18px, env(safe-area-inset-bottom));
+  text-align: center;
+}
+
+.login {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+
+.google {
+  flex: 1 1 140px;
+  min-height: 46px;
+  padding: 0 14px;
+  display: flex;
   align-items: center;
-  padding-bottom: 0;
+  justify-content: center;
+  gap: 10px;
+  border-radius: var(--r-lg);
+  background: #fff;
+  border: 2px solid #e4d8c4;
+  color: #1f1f1f;
+  font-size: 0.95rem;
+  font-weight: 800;
 }
 
-.skip.begin span {
-  padding: 15px 30px;
-  background: var(--key);
-  color: var(--key-ink);
-  font-size: 1.2rem;
-  font-weight: 900;
-  box-shadow: 0 5px 0 #c98f1a, 0 14px 34px rgba(0, 0, 0, 0.4);
-  animation: begin 1.3s ease-in-out infinite;
+.google:hover:not(:disabled) {
+  border-color: #6b46c9;
 }
 
-@keyframes begin {
-  50% {
-    transform: scale(1.06);
-  }
+.google:disabled {
+  opacity: 0.7;
+}
+
+.login p {
+  flex: 1 0 100%;
+  text-align: center;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: #5d5376;
+}
+
+.login a {
+  color: #4d2fa8;
+  text-decoration: underline;
 }
 
 .srOnly {

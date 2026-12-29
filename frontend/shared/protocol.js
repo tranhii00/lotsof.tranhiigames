@@ -7,10 +7,8 @@ export const RECONNECT_GRACE_MS = 25_000;
 export const WAITING_GRACE_MS = 5 * 60_000;
 export const COUNTDOWN_MS = 2_400;
 export const MAX_SPECTATORS = 4;
-// After a match everybody chooses what comes next; whoever has not chosen by then leaves the room
+// After a match everybody chooses what comes next; whoever has not chosen by then stays in the room and watches
 export const RESULT_CHOICE_MS = 10_000;
-// When everybody missed it the empty room stays open for a moment, so the same link still works
-export const EMPTY_ROOM_MS = 2 * 60_000;
 
 export const PLAYER_COLORS = ['#22d3ee', '#fb7185', '#f59e0b', '#10b981'];
 export const TEAM_COLORS = { A: '#22d3ee', B: '#fb7185' };
@@ -232,10 +230,12 @@ export const GAME_TYPES = {
   ICE_CREAM: 'ice_cream',
   JUNGLE: 'jungle',
   WALL_CHESS: 'wall_chess',
+  TRAP_ALLEY: 'trap_alley',
 };
 
 /** Games for one person. They run on the device itself, so they also work without a network. gameType: the same game with friends. */
 export const SOLO_GAMES = [
+  { id: 'alley', hash: '#hem', title: 'Hẻm Lắm Bẫy', gameType: GAME_TYPES.TRAP_ALLEY },
   { id: 'walls', hash: '#chantuong', title: 'Cờ Chặn Tường', gameType: GAME_TYPES.WALL_CHESS },
   { id: 'jungle', hash: '#cothu', title: 'Cờ Thú', gameType: GAME_TYPES.JUNGLE },
   { id: 'lantern', hash: '#denkeoquan', title: 'Đèn Kéo Quân', gameType: GAME_TYPES.LANTERN_RUN },
@@ -255,6 +255,13 @@ export const AVATARS = [
   { id: 'dragon', name: 'Rồng', emoji: '🐉', color: '#EF4444' },
   { id: 'alien', name: 'Quái vật', emoji: '👾', color: '#06B6D4' },
 ];
+
+/** Seconds to pick a thing and to place it in "Hẻm Lắm Bẫy". */
+export const ALLEY_PACE = {
+  quick: { pick: 8, place: 14 },
+  normal: { pick: 12, place: 24 },
+  slow: { pick: 25, place: 50 },
+};
 
 export const DEFAULT_SETTINGS = {
   [GAME_TYPES.CARO]: {
@@ -321,6 +328,11 @@ export const DEFAULT_SETTINGS = {
     items: true,
     picks: {}, // { [playerId]: { shoe } }, changed through TUNNEL_PICK only
   },
+  [GAME_TYPES.TRAP_ALLEY]: {
+    level: 'random', // or an index of LEVELS in alleyRules.js
+    targetScore: 20, // Coins to win
+    pace: 'normal', // A key of ALLEY_PACE
+  },
   [GAME_TYPES.POOL]: {
     mode: 'eight', // 'eight' | 'cards' | 'nine' | 'carom'
     racks: 1, // Racks to win (all modes except carom)
@@ -378,7 +390,7 @@ export const GAME_CATEGORIES = [
     title: 'Hành Động & Thể Thao',
     subtitle: '2–4 người chơi',
     accent: 'violet',
-    games: [GAME_TYPES.LANTERN_RUN, GAME_TYPES.PUPPET_ARCHERS, GAME_TYPES.ICE_CREAM, GAME_TYPES.POOL, GAME_TYPES.HEAD_SOCCER, GAME_TYPES.BOMB_ARENA, GAME_TYPES.SUMO_ARENA, GAME_TYPES.RICOCHET_TANKS],
+    games: [GAME_TYPES.TRAP_ALLEY, GAME_TYPES.LANTERN_RUN, GAME_TYPES.PUPPET_ARCHERS, GAME_TYPES.ICE_CREAM, GAME_TYPES.POOL, GAME_TYPES.HEAD_SOCCER, GAME_TYPES.BOMB_ARENA, GAME_TYPES.SUMO_ARENA, GAME_TYPES.RICOCHET_TANKS],
   },
   {
     id: 'english',
@@ -561,6 +573,20 @@ GAME_META[GAME_TYPES.LANTERN_RUN] = {
   ],
 };
 
+GAME_META[GAME_TYPES.TRAP_ALLEY] = {
+  id: GAME_TYPES.TRAP_ALLEY,
+  title: 'Hẻm Lắm Bẫy',
+  badge: '2–4 NGƯỜI • ĐẶT BẪY RỒI ĐUA',
+  tagline: 'Mỗi vòng thêm một món vào con hẻm, rồi cả bọn chạy đua tới xe bánh mì.',
+  accent: 'amber',
+  minPlayers: 2,
+  maxPlayers: 4,
+  getRules: (s = DEFAULT_SETTINGS.trap_alley) => [
+    'Đầu vòng mỗi người chọn đồ rồi đặt vào hẻm: chỗ đứng để đi, bẫy để cản người khác. Sau đó cùng chạy tới xe bánh mì, dính bẫy hay rơi là ở lại.',
+    `Tới trước được nhiều xu hơn (5, 3, 2, 1), người khác dính bẫy của mình được thêm 2 xu. Ai đủ ${s.targetScore} xu trước là thắng, tối đa 8 vòng.`,
+  ],
+};
+
 GAME_META[GAME_TYPES.PUPPET_ARCHERS] = {
   id: GAME_TYPES.PUPPET_ARCHERS,
   title: 'Rối Gỗ Bắn Cung',
@@ -710,6 +736,7 @@ export function resultDelayMs(gameType, reason) {
     case GAME_TYPES.PUPPET_ARCHERS:
       return 1_600;
     case GAME_TYPES.LANTERN_RUN:
+    case GAME_TYPES.TRAP_ALLEY:
       return 600; // The table of places was already shown
     case GAME_TYPES.POOL:
       return 1_300;
@@ -752,8 +779,9 @@ export const EVENTS = {
   TRANSFER_HOST: 'transfer_host',
   LOCK_ROOM: 'lock_room',
   LINK_ACCOUNT: 'link_account', // { ticket } from /api/account/ticket, or { ticket: null } after signing out
-  SIGNING_IN: 'signing_in', // I leave for Google's page and come right back
-  VOICE_STATE: 'voice_state', // My microphone and speaker: { mic, ear }
+  WISH_GAME: 'wish_game', // A guest asks the host for a game; the same game again takes it back
+  SHUFFLE_TEAMS: 'shuffle_teams',
+  VOICE_STATE: 'voice_state', // My microphone and speaker: { mic, ear, micTeam?, earTeam? }
   VOICE_SIGNAL: 'voice_signal', // Passed on to one other person; both directions
 
   // Game Client -> Server
@@ -777,6 +805,8 @@ export const EVENTS = {
   SOCCER_INPUT: 'soccer_input',
   TUNNEL_PICK: 'tunnel_pick',
   TUNNEL_INPUT: 'tunnel_input',
+  ALLEY_INPUT: 'alley_input',
+  ALLEY_ACTION: 'alley_action', // Pick a thing, place it, or place nothing
   ARCHER_INPUT: 'archer_input',
   ARCHER_SHOOT: 'archer_shoot',
   ARCHER_BLESS: 'archer_bless',
@@ -882,6 +912,11 @@ export const EVENTS = {
   TUNNEL_RACE_END: 'tunnel_race_end',
   TUNNEL_QUIT: 'tunnel_quit',
   TUNNEL_GAME_OVER: 'tunnel_game_over',
+
+  // Trap Alley Server -> Client
+  ALLEY_VIEW: 'alley_view', // The whole match, after any change but the running itself
+  ALLEY_STATE: 'alley_state',
+  ALLEY_GAME_OVER: 'alley_game_over',
 
   // Puppet Archers Server -> Client
   ARCHER_MATCH: 'archer_match',

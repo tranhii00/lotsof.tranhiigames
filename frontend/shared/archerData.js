@@ -12,11 +12,11 @@ export const POSE = { hip: [-0.02, 0.77], tilt: 0.04, feet: [[0.2, 0], [-0.22, 0
 
 /** w: half width, h: thickness, follow: how much of the tilt the puppet takes over, y: heights it may have. */
 export const PERCHES = {
-  choi: { name: 'Chòi Tre', icon: '🛖', w: 1.05, h: 0.3, y: [1.2, 5.6] },
+  choi: { name: 'Chòi Tre', icon: '🎍', w: 1.05, h: 0.3, y: [1.2, 5.6] },
   be: { name: 'Bè Tre', icon: '🛶', w: 1.25, h: 0.28, y: [0.3, 0.3], follow: 0.6, move: (t) => ({ x: 0.45 * Math.sin(t * 0.5), y: 0.1 * Math.sin(t * 1.5), a: 0.075 * Math.sin(t * 1.1) }) },
   rua: { name: 'Lưng Rùa', icon: '🐢', w: 0.95, h: 0.35, y: [0.55, 0.55], follow: 0.5, move: (t) => ({ x: 1.35 * Math.sin(t * 0.42), y: 0.09 * Math.sin(t * 1.9), a: 0.04 * Math.cos(t * 1.9) }) },
-  cot: { name: 'Cọc Gỗ', icon: '🪵', w: 0.52, h: 0.3, y: [1.2, 5.4] },
-  du: { name: 'Xích Đu', icon: '🪢', w: 0.85, h: 0.16, y: [1.7, 5.4], follow: 1, move: (t) => { const a = 0.24 * Math.sin(t * 1.25); return { x: 4.2 * Math.sin(a), y: 4.2 * (1 - Math.cos(a)), a }; } },
+  cot: { name: 'Cọc Gỗ', icon: '🌲', w: 0.52, h: 0.3, y: [1.2, 5.4] },
+  du: { name: 'Xích Đu', icon: '🎠', w: 0.85, h: 0.16, y: [1.7, 5.4], follow: 1, move: (t) => { const a = 0.24 * Math.sin(t * 1.25); return { x: 4.2 * Math.sin(a), y: 4.2 * (1 - Math.cos(a)), a }; } },
   mai: { name: 'Mái Ngói', icon: '🏯', w: 1.3, h: 0.28, y: [1.6, 5], follow: 0.2, move: () => ({ x: 0, y: 0, a: 0.2 }) },
   may: { name: 'Mây Trôi', icon: '☁️', w: 0.98, h: 0.3, y: [3, 5.4], move: (t) => ({ x: 0.7 * Math.sin(t * 0.55), y: 0.75 * Math.sin(t * 0.8), a: 0 }) },
   con: { name: 'Cọn Nước', icon: '🎡', w: 0.8, h: 0.16, y: [2.3, 3.4], move: (t) => ({ x: 1.35 * Math.cos(t * 0.6), y: 1.35 * Math.sin(t * 0.6), a: 0 }) },
@@ -28,7 +28,7 @@ export const ARROWS = [
   { id: 'phao', name: 'Tên Pháo', icon: '🧨', color: '#ff5a3c', hint: 'Nổ một vùng, hất văng cả đám.', dmg: 0.6, knock: 1.6, blast: 1.9 },
   { id: 'chum', name: 'Tên Chùm', icon: '🎋', color: '#8ee07a', hint: 'Bắn 3 mũi một lần.', dmg: 0.56, knock: 0.8, count: 3 },
   { id: 'bang', name: 'Tên Băng', icon: '🧊', color: '#8be4ff', hint: 'Đông cứng đối thủ hơn 2 giây.', dmg: 0.7, knock: 0.5, freeze: 2.3 },
-  { id: 'da', name: 'Tên Đá Tảng', icon: '🪨', color: '#c9b79c', hint: 'Nặng và chậm, hất đối thủ xuống nước.', dmg: 1.25, knock: 3.6, speed: 0.88 },
+  { id: 'da', name: 'Tên Đá Tảng', icon: '🌑', color: '#c9b79c', hint: 'Nặng và chậm, hất đối thủ xuống nước.', dmg: 1.25, knock: 3.6, speed: 0.88 },
   { id: 'ong', name: 'Tên Ong', icon: '🐝', color: '#ffd23f', hint: 'Tự lượn về phía đối thủ.', dmg: 1.5, knock: 1.4, homing: 4 },
   { id: 'loc', name: 'Tên Lốc', icon: '🌪️', color: '#c9b6ff', hint: 'Cuốn đối thủ bay lên trời.', dmg: 0.95, knock: 0.8, lift: 8 },
 ];
@@ -48,14 +48,14 @@ export const BLESSINGS = {
   gan: { name: 'Gân Thép', icon: '💪', hint: 'Kéo cung nhanh hơn 22%', max: 3 },
   nhon: { name: 'Mũi Nhọn', icon: '🗡️', hint: 'Sát thương thêm 18%', max: 4 },
   mat: { name: 'Mắt Chim Cắt', icon: '🦅', hint: 'Trúng đầu đau thêm 30%', max: 3 },
-  tim: { name: 'Tim Gỗ Lim', icon: '🪵', hint: 'Máu tối đa thêm 25', max: 4 },
+  tim: { name: 'Tim Gỗ Lim', icon: '💚', hint: 'Máu tối đa thêm 25', max: 4 },
   thuoc: { name: 'Nồi Lá Xông', icon: '🍲', hint: 'Hồi ngay 60 máu', max: 99 },
-  phoi: { name: 'Lá Phổi Lớn', icon: '🫁', hint: 'Hồi hơi nhanh hơn 35%', max: 2 },
+  phoi: { name: 'Lá Phổi Lớn', icon: '🌬️', hint: 'Hồi hơi nhanh hơn 35%', max: 2 },
   re: { name: 'Bén Rễ', icon: '🌱', hint: 'Bị hất nhẹ đi 40%', max: 2 },
   nhua: { name: 'Nhựa Cây', icon: '🍯', hint: 'Mỗi lần trúng đích hồi 4 máu', max: 3 },
   nong: { name: 'Máu Nóng', icon: '🔥', hint: 'Thanh nộ đầy nhanh hơn 40%', max: 2 },
   doi: { name: 'Tên Đôi', icon: '🥢', hint: 'Cứ 3 phát thì có 1 phát ra 2 mũi', max: 1 },
-  bua: { name: 'Bùa Nước', icon: '🫧', hint: 'Đầu mỗi đợt có sẵn một lớp khiên', max: 1 },
+  bua: { name: 'Bùa Nước', icon: '💧', hint: 'Đầu mỗi đợt có sẵn một lớp khiên', max: 1 },
   hat: { name: 'Cú Hất', icon: '🥋', hint: 'Hất mạnh hơn 60%', max: 2 },
 };
 export const BLESSING_IDS = Object.keys(BLESSINGS);
@@ -76,7 +76,7 @@ export const FOES = {
 export const BOSS_IDS = Object.keys(FOES).filter((id) => FOES[id].boss);
 
 export const MAPS = [
-  { id: 'sen', name: 'Ao Sen', icon: '🪷' },
+  { id: 'sen', name: 'Ao Sen', icon: '🌸' },
   { id: 'den', name: 'Phố Đèn Lồng', icon: '🏮' },
   { id: 'nui', name: 'Vịnh Đá', icon: '⛰️' },
   { id: 'lua', name: 'Ruộng Lúa Chín', icon: '🌾' },

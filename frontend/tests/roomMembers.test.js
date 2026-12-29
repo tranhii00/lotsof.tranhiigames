@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  EMPTY_ROOM_MS,
   EVENTS,
   GAME_TYPES,
   MAX_SPECTATORS,
@@ -236,7 +235,7 @@ describe('Watching', () => {
   });
 });
 
-describe('Five seconds to choose', () => {
+describe('Ten seconds to choose', () => {
   const over = async (ids = ['a', 'b'], game = GAME_TYPES.CARO) => {
     const env = await play(ids, game);
     for (const id of ids.slice(1)) await env.ws[id].emit(EVENTS.FORFEIT_GAME);
@@ -273,17 +272,18 @@ describe('Five seconds to choose', () => {
     expect(state().status).toBe('lobby');
   });
 
-  it('removes whoever did not choose; one person left waits as the host', async () => {
-    const { ws, state, advance, join } = await over();
+  it('keeps whoever did not choose; two people go back to the menu, led by the one who is there', async () => {
+    const { ws, state, advance } = await over();
     await ws.b.emit(EVENTS.REQUEST_REMATCH);
     await advance(RESULT_CHOICE_MS + 2_000);
-    expect(ws.a.last(EVENTS.REMOVED_FROM_ROOM)).toMatchObject({ reason: 'idle', roomId: 'ROOM01' });
-    expect(state()).toMatchObject({ status: 'waiting' });
-    expect(state().players.b.role).toBe('host');
-    expect((await join('a')).last(EVENTS.ROOM_READY)).toBeTruthy();
+    expect(ws.a.last(EVENTS.REMOVED_FROM_ROOM)).toBeUndefined();
+    expect(ws.a.last(EVENTS.RETURNED_TO_LOBBY)).toMatchObject({ alone: false, hostId: 'b' });
+    expect(state().status).toBe('lobby');
+    expect(Object.keys(state().players)).toEqual(['a', 'b']);
+    expect(state().players.a.role).toBe('guest');
   });
 
-  it('goes on with those who chose, by majority', async () => {
+  it('goes on with those who chose, by majority, while the late one watches with a right to come back', async () => {
     const env = await over(['a', 'b', 'c', 'd'], GAME_TYPES.SUMO_ARENA);
     await env.ws.a.emit(EVENTS.REQUEST_REMATCH);
     await env.ws.b.emit(EVENTS.REQUEST_REMATCH);
@@ -291,6 +291,29 @@ describe('Five seconds to choose', () => {
     await env.advance(RESULT_CHOICE_MS + 2_000);
     expect(env.state().status).toBe('countdown');
     expect(Object.keys(env.state().players)).toEqual(['a', 'b', 'c']);
+    expect(env.state().spectators.d).toMatchObject({ name: 'D', wantsSeat: false });
+    expect(env.ws.d.last(EVENTS.REMOVED_FROM_ROOM)).toBeUndefined();
+    await env.advance(2_500);
+    expect(env.ws.d.last(EVENTS.GAME_STARTED)).toBeTruthy();
+    expect(env.state().gameState.scores?.d).toBeUndefined();
+    await env.ws.d.emit(EVENTS.TAKE_SEAT, { wants: true });
+    expect(env.state().spectators.d.wantsSeat).toBe(true);
+  });
+
+  it('hands the room on when the host is the one who did not choose, and a lost connection keeps its time to return', async () => {
+    const env = await over(['a', 'b', 'c'], GAME_TYPES.SUMO_ARENA);
+    const token = tokenOf(env.ws.a);
+    await env.advance(8_000);
+    await env.ws.a.drop();
+    await env.ws.b.emit(EVENTS.REQUEST_REMATCH);
+    await env.ws.c.emit(EVENTS.REQUEST_REMATCH);
+    await env.advance(5_000);
+    expect(env.state().status).not.toBe('finished');
+    expect(env.state().players.b.role).toBe('host');
+    expect(env.state().spectators.a).toBeTruthy();
+    expect(env.ws.b.last(EVENTS.OPPONENT_RECONNECTED)).toMatchObject({ clientId: 'a' }); // No "waiting for A" on the screen
+    const back = await env.connect('a', EVENTS.RESUME_ROOM, { sessionToken: token });
+    expect(back.last(EVENTS.ROOM_STATE_SYNC).spectators.a).toBeTruthy();
   });
 
   it('opens the menu on a tie', async () => {
@@ -302,22 +325,11 @@ describe('Five seconds to choose', () => {
     expect(Object.keys(state().players)).toEqual(['a', 'b']);
   });
 
-  it('keeps the empty room for a while when nobody chose', async () => {
-    const { room, state, advance, join } = await over();
+  it('brings everybody to the menu when nobody chose, with the same host', async () => {
+    const { room, state, advance } = await over();
     await advance(RESULT_CHOICE_MS + 2_000);
-    expect(state()).toMatchObject({ status: 'waiting', players: {} });
-    expect(await room.describe()).toMatchObject({ players: 0 });
-    const back = await join('b');
-    expect(back.last(EVENTS.ROOM_STATE_SYNC)).toMatchObject({ status: 'waiting', hostId: 'b' });
-    await advance(EMPTY_ROOM_MS + 1_000);
-    expect(state()).not.toBeNull();
-  });
-
-  it('closes the empty room in the end', async () => {
-    const { state, advance } = await over();
-    await advance(RESULT_CHOICE_MS + 2_000);
-    await advance(EMPTY_ROOM_MS + 1_000);
-    expect(state()).toBeNull();
+    expect(state()).toMatchObject({ status: 'lobby', players: { a: { role: 'host' }, b: { role: 'guest' } } });
+    expect(await room.describe()).toMatchObject({ players: 2 });
   });
 
   it('acts at once when the only one who disagreed leaves', async () => {

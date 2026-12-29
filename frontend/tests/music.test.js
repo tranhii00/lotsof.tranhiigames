@@ -68,7 +68,6 @@ describe('Background music', () => {
 
   it('stays quiet when it is switched off, also through the film', async () => {
     const music = new Music();
-    music.waitForFilm();
     music.startFilm();
     music.endFilm();
     await sleep();
@@ -119,15 +118,11 @@ describe('Music a game brings along', () => {
 });
 
 describe('Music of the film', () => {
-  it('waits, plays, and hands over to the loop exactly when the title lands', async () => {
+  it('plays, and hands over to the loop exactly when the title lands', async () => {
     expect(FILM_LANDS).toBeCloseTo(ARENA + LANDED, 5);
     const music = new Music();
     music.play();
     await sleep();
-    music.waitForFilm();
-    await sleep();
-    expect(sounding()).toHaveLength(0);
-    music.play(); // The page also hears the touch that starts the film
     music.startFilm();
     music.play();
     await sleep();
@@ -144,7 +139,6 @@ describe('Music of the film', () => {
   it('skipped: the film stops and the loop begins at once', async () => {
     const music = new Music();
     music.play();
-    music.waitForFilm();
     music.startFilm();
     await sleep();
     FakeContext.last.currentTime = 12;
@@ -153,6 +147,36 @@ describe('Music of the film', () => {
     expect(sounding()).toHaveLength(1);
     expect(sounding()[0]).toMatchObject({ buffer: '/nhac-nen.mp3', offset: 0.5 });
     expect(sounding()[0].when).toBeLessThan(12.5);
+  });
+
+  it('silent until somebody touches the page, then it joins in at the right place', async () => {
+    touched = false;
+    const music = new Music();
+    music.play();
+    music.startFilm();
+    await sleep();
+    expect(FakeContext.last).toBeNull(); // The browser would only complain
+    touched = true;
+    music.filmBegan -= 3000;
+    music.play();
+    music.play();
+    await sleep();
+    const now = Object.fromEntries(sounding().map((s) => [s.buffer, s]));
+    expect(sounding()).toHaveLength(2);
+    expect(now['/nhac-intro.mp3'].offset).toBeCloseTo(3, 0);
+    expect(now['/nhac-nen.mp3'].when).toBeCloseTo(10 + FILM_LANDS - 3, 0);
+  });
+
+  it('the touch that skips a silent film starts the loop', async () => {
+    touched = false;
+    const music = new Music();
+    music.play();
+    music.startFilm();
+    touched = true;
+    music.endFilm();
+    music.play();
+    await sleep();
+    expect(sounding().map((s) => s.buffer)).toEqual(['/nhac-nen.mp3']);
   });
 
   it('knows every sound it asks for', () => {

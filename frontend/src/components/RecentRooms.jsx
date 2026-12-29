@@ -8,7 +8,6 @@ function describe(info) {
   if (info === undefined) return 'Đang kiểm tra...';
   if (info === null) return 'Phòng đã đóng';
   if (info.locked) return '🔒 Phòng đang khóa';
-  if (info.players === 0) return 'Phòng còn giữ, đang trống';
   const people = `${info.players} người`;
   const game = GAME_META[info.game]?.title;
   if (game && ['playing', 'countdown', 'finished'].includes(info.status)) return `${people} • đang chơi ${game}`;

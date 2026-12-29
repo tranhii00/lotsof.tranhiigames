@@ -1,10 +1,11 @@
-import { BOARD_SIZE, BOMB_CONFIG, DEFAULT_SETTINGS, GAME_TYPES, ICE_CONFIG, sanitizeAvatar } from '../shared/protocol.js';
+import { ALLEY_PACE, BOARD_SIZE, BOMB_CONFIG, DEFAULT_SETTINGS, GAME_TYPES, ICE_CONFIG, sanitizeAvatar } from '../shared/protocol.js';
 import { AIM_UNIT, POWER_UNIT, SPIN_UNIT } from '../shared/poolPhysics.js';
 import { POOL_MODES } from '../shared/poolRules.js';
 import { ALL_KEYS as ARCHER_KEYS, isPerch } from '../shared/archerRules.js';
 import { ALL_KEYS } from '../shared/soccerRules.js';
 import { ALL_KEYS as TUNNEL_KEYS, SHAPES } from '../shared/tunnelRules.js';
 import { clampInput } from '../shared/sumoPhysics.js';
+import { COLS as ALLEY_COLS, LEVELS as ALLEY_LEVELS, ROWS as ALLEY_ROWS } from '../shared/alleyRules.js';
 import { ICE_MODES } from '../shared/iceRules.js';
 import { SQUARES as JUNGLE_SQUARES } from '../shared/jungleRules.js';
 import { LUDO_MODES, SKILLS } from '../shared/ludoRules.js';
@@ -52,9 +53,9 @@ export function validateOthelloMove(payload, size = 8) {
   return ok;
 }
 
-export function validateChat({ message } = {}) {
+export function validateChat({ message, team } = {}) {
   if (typeof message !== 'string' || !message.trim()) return err('Tin nhắn trống');
-  return { ok: true, message: message.trim().slice(0, 200) };
+  return { ok: true, message: message.trim().slice(0, 200), team: team === true };
 }
 
 export function validateGameType(gameType) {
@@ -107,6 +108,10 @@ export function sanitizeSettings(gameType, incoming = {}) {
     if ([8, 12, 18].includes(incoming.length)) base.length = incoming.length;
     if ([0, 1, 2].includes(incoming.level)) base.level = incoming.level;
     if (typeof incoming.items === 'boolean') base.items = incoming.items;
+  } else if (gameType === GAME_TYPES.TRAP_ALLEY) {
+    if (incoming.level === 'random' || (Number.isInteger(incoming.level) && ALLEY_LEVELS[incoming.level])) base.level = incoming.level;
+    if ([12, 20, 30].includes(incoming.targetScore)) base.targetScore = incoming.targetScore;
+    if (typeof incoming.pace === 'string' && Object.hasOwn(ALLEY_PACE, incoming.pace)) base.pace = incoming.pace;
   } else if (gameType === GAME_TYPES.PUPPET_ARCHERS) {
     if (['ffa', '2v2', 'coop'].includes(incoming.teamMode)) base.teamMode = incoming.teamMode;
     if ([3, 5].includes(incoming.targetScore)) base.targetScore = incoming.targetScore;
@@ -141,6 +146,12 @@ export function sanitizeSettings(gameType, incoming = {}) {
     if ([20_000, 45_000, 90_000].includes(incoming.turnMs)) base.turnMs = incoming.turnMs;
   }
   return base;
+}
+
+/** The settings of every game for a new room, starting from what the host used last time. */
+export function rememberedSettings(incoming) {
+  const saved = incoming && typeof incoming === 'object' ? incoming : {};
+  return Object.fromEntries(Object.values(GAME_TYPES).map((type) => [type, sanitizeSettings(type, Object.hasOwn(saved, type) ? saved[type] : {})]));
 }
 
 export function validateTankInput(payload = {}) {
@@ -192,15 +203,29 @@ const isShare = (p) => Number.isInteger(p) && p >= 0 && p <= 100;
 const isStep = (n) => Number.isInteger(n) && n >= 0 && n <= 1e6;
 
 /** n: the last step the page has run; e: [step, keys, step, keys, ...] for every change of the keys since the last message. */
-export function validateTunnelInput(payload) {
+function readSteps(payload, most) {
   const { n, e, s } = payload || {};
   if (!isStep(n) || !Array.isArray(e) || e.length > 80 || e.length % 2) return err('Dữ liệu điều khiển không hợp lệ');
   const keys = [];
   for (let i = 0; i < e.length; i += 2) {
-    if (!isStep(e[i]) || !Number.isInteger(e[i + 1]) || e[i + 1] < 0 || e[i + 1] > TUNNEL_KEYS) return err('Dữ liệu điều khiển không hợp lệ');
+    if (!isStep(e[i]) || !Number.isInteger(e[i + 1]) || e[i + 1] < 0 || e[i + 1] > most) return err('Dữ liệu điều khiển không hợp lệ');
     keys.push([e[i], e[i + 1]]);
   }
   return { ok: true, n, keys, race: Number.isInteger(s) ? s : null };
+}
+
+export const validateTunnelInput = (payload) => readSteps(payload, TUNNEL_KEYS);
+export const validateAlleyInput = (payload) => readSteps(payload, 7);
+
+/** { r: round, a: 'pick', slot } | { r, a: 'place', x, y, rot } | { r, a: 'skip' } */
+export function validateAlleyAction(payload) {
+  const { r, a, slot, x, y, rot } = payload || {};
+  const below = (v, top) => Number.isInteger(v) && v >= 0 && v < top;
+  if (!below(r, 100)) return err('Dữ liệu không hợp lệ');
+  if (a === 'pick' && below(slot, 12)) return { ok: true, round: r, a, slot };
+  if (a === 'place' && below(x, ALLEY_COLS) && below(y, ALLEY_ROWS) && below(rot, 4)) return { ok: true, round: r, a, x, y, rot };
+  if (a === 'skip') return { ok: true, round: r, a };
+  return err('Dữ liệu không hợp lệ');
 }
 
 /** Only what changed: k keys, a aim in thousandths of a radian, p power 0..100, d drawing, x special arrow. */

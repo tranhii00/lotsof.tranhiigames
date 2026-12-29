@@ -5,7 +5,7 @@ import Dialog from './Dialog';
 import styles from './AccountSheet.module.css';
 
 /** How to get from an app's own browser into the real one. The steps stay visible: some apps ignore the button. */
-export function OpenOutside({ app }) {
+function OpenOutside({ app }) {
   const [copied, setCopied] = useState('');
   const url = outsideUrl(window.location.href, app.phone);
   const browser = app.phone === 'ios' ? 'Safari' : app.phone === 'android' ? 'Chrome' : 'trình duyệt';

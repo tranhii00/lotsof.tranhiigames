@@ -1,7 +1,8 @@
+import { FriendsHub } from './FriendsHub.js';
 import { GameRoom } from './GameRoom.js';
 import { handleAccount } from './account/index.js';
 
-export { GameRoom };
+export { FriendsHub, GameRoom };
 
 const ROOM_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -83,6 +84,11 @@ export default {
         ids.slice(0, 6).map(async (id) => [id, await env.GAME_ROOMS.getByName(id).describe()])
       );
       return jsonWithCors(request, { rooms: Object.fromEntries(found) });
+    }
+
+    if (url.pathname === '/ws/friends') {
+      if (!env.FRIENDS || env.ACCOUNTS_OFF) return new Response('Not found', { status: 404 });
+      return env.FRIENDS.getByName('all').fetch(request);
     }
 
     if (url.pathname.startsWith('/ws/')) {

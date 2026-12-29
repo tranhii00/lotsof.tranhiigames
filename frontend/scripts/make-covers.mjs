@@ -1,4 +1,4 @@
-// Redraws the game covers, the invite-link picture and the icons. With names (`make-covers.mjs ludo uno`) only those covers.
+// Redraws the game covers, the invite-link picture and the icons. With names (`make-covers.mjs ludo uno`) only those covers, with `icons` only the icons.
 // Needs `npm run dev` on port 5173 (or its address in ORIGIN) and playwright-core with a Chromium; set PLAYWRIGHT_CORE to its folder if it is elsewhere.
 import fs from 'node:fs';
 import { createRequire } from 'node:module';

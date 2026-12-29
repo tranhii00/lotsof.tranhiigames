@@ -115,3 +115,23 @@
     display: none;
   }
 }
+
+/* Too narrow for the way back, the whole room code and the sound: the arrow alone says it, screen readers still hear the words */
+@container solobar (max-width: 285px) {
+  .beforeRoom {
+    flex: none;
+    min-width: 44px;
+  }
+
+  .beforeRoom span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .room {
+    flex: none;
+  }
+}

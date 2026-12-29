@@ -97,6 +97,9 @@ function toWsOrigin(httpOrigin) {
   return httpOrigin.replace(/^http/, 'ws');
 }
 
+/** Where the WebSockets of this page go. */
+export const wsOrigin = () => toWsOrigin(getBaseOrigin());
+
 class CloudflareGameSocket {
   constructor() {
     this.id = getOrCreateClientId();

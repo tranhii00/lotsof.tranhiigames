@@ -39,6 +39,61 @@
   color: #032015;
 }
 
+/* With teams: one row for the microphone and one for the speaker, each off, team or everybody */
+.channels {
+  display: grid;
+  gap: 6px;
+  width: 310px;
+  max-width: 100%;
+}
+
+.channel {
+  display: grid;
+  grid-template-columns: 64px repeat(2, minmax(0, 1fr)) minmax(0, 1.5fr);
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--r-md);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.channelName {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding-left: 4px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #efe9ff;
+}
+
+.channel button {
+  min-height: 40px;
+  border-radius: var(--r-sm, 8px);
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #cfc4f2;
+}
+
+.channel button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.channel button.picked,
+.channel button.picked:hover:not(:disabled) {
+  background: var(--green);
+  color: #032015;
+}
+
+.channel button.picked[data-channel='off'] {
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+}
+
+.channel button.picked[data-channel='team'] {
+  background: var(--key);
+  color: var(--key-ink);
+}
+
 /* Somebody talks and I cannot hear it yet */
 .call {
   box-shadow: 0 0 0 2px var(--amber-soft);
@@ -50,18 +105,18 @@
 
 .speakers {
   list-style: none;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px;
+  display: grid;
+  gap: 5px;
+  width: 310px;
+  max-width: 100%;
 }
 
 .speakers li {
-  max-width: 180px;
-  display: inline-flex;
+  min-width: 0;
+  display: flex;
   align-items: center;
-  gap: 5px;
-  padding: 4px 10px;
+  gap: 6px;
+  padding: 0 2px 0 10px;
   border-radius: var(--r-pill);
   background: rgba(255, 255, 255, 0.1);
   font-size: 0.8rem;
@@ -72,15 +127,51 @@
   flex: none;
 }
 
-.speakers span {
+.speakerName {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .speakers small {
-  flex: none;
   font-weight: 500;
+}
+
+.speakers input {
+  flex: none;
+  width: 84px;
+  accent-color: var(--green);
+}
+
+.speakers button {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  color: #efe9ff;
+}
+
+.speakers button.mutedBtn {
+  color: var(--rose);
+}
+
+.holdRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  font-size: 0.8rem;
+  color: #cfc4f2;
+  cursor: pointer;
+}
+
+.holdRow input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--green);
 }
 
 .note,
@@ -153,17 +244,53 @@
   background: var(--amber-soft);
 }
 
+/* Only my team hears me: worth knowing before I speak */
+.tag {
+  position: absolute;
+  bottom: -5px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0 5px;
+  border-radius: var(--r-pill);
+  background: var(--key);
+  color: var(--key-ink);
+  font-size: 0.6rem;
+  font-weight: 800;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
 .popover {
   position: absolute;
   top: calc(100% + 8px);
   right: 10px;
   z-index: 800;
   max-width: calc(100% - 20px);
+  max-height: calc(100dvh - 72px);
+  overflow-y: auto;
   padding: 12px;
   border-radius: var(--r-lg);
   background: var(--bg-elevated);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-float);
+}
+
+/* A phone held sideways: both rows of switches and three people have to fit */
+@media (max-height: 560px) {
+  .popover {
+    top: calc(100% + 4px);
+    max-height: calc(100dvh - 52px);
+    padding: 7px 8px;
+  }
+
+  .popover .bar {
+    gap: 5px;
+  }
+
+  .popover .channels,
+  .popover .speakers {
+    gap: 3px;
+  }
 }
 
 @media (max-width: 640px) {

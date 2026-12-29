@@ -14,6 +14,9 @@ export default defineConfig({
       GameRoom: exports.durableObject({
         storage: 'sqlite',
       }),
+      FriendsHub: exports.durableObject({
+        storage: 'sqlite',
+      }),
     },
     env: {
       ASSETS: bindings.assets(),
@@ -23,6 +26,11 @@ export default defineConfig({
       GAME_ROOMS: bindings.durableObject({
         worker: 'tranhiigame',
         exportName: 'GameRoom',
+      }),
+      // Friends, invites and dates to play: a single object for the whole site
+      FRIENDS: bindings.durableObject({
+        worker: 'tranhiigame',
+        exportName: 'FriendsHub',
       }),
     },
   },

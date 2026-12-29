@@ -96,8 +96,14 @@
   color: var(--muted);
 }
 
+.btns:empty {
+  display: none;
+}
+
 .btns {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 6px;
   margin-left: auto;
 }
@@ -111,6 +117,16 @@
   font-size: 0.78rem;
   font-weight: 700;
   white-space: nowrap;
+}
+
+.btn:disabled {
+  opacity: 0.65;
+}
+
+.accept {
+  background: var(--key);
+  border-color: var(--key);
+  color: var(--key-ink);
 }
 
 /* Wide enough for "Chắc chưa?", so nothing moves under the finger */
@@ -147,6 +163,30 @@
   color: var(--amber-soft);
   border-color: var(--amber);
   background: var(--amber-dim);
+}
+
+/* Phones held sideways: the whole sheet scrolls, or its buttons would leave room for one person only */
+@media (max-height: 519px) {
+  .sheet {
+    overflow-y: auto;
+    padding-top: 0; /* The head brings its own, or the list would show above it while scrolling */
+  }
+
+  .sheet > * {
+    flex-shrink: 0;
+  }
+
+  .list {
+    overflow-y: visible;
+  }
+
+  .head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding-top: 12px;
+    background: var(--bg-elevated);
+  }
 }
 
 .lockNote {

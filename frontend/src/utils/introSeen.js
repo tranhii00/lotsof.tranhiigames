@@ -18,3 +18,10 @@ export function markIntroSeen() {
     // ignore
   }
 }
+
+// The way straight into the lobby is open once per page load: after that, whoever stands at the door came out on purpose
+let used = false;
+export const doorUsed = () => used;
+export const markDoorUsed = () => {
+  used = true;
+};

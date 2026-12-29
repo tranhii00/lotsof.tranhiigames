@@ -20,6 +20,7 @@
 ### 🃏 Bài & Cờ vui (2–4 người)
 
 * **Cờ Chặn Tường (3D):** cùng ý tưởng với board game Quoridor. Mỗi lượt đi 1 ô hoặc cắm 1 hàng rào tre dài 2 ô, ai tới bờ bên kia trước là thắng; rào không bao giờ được bịt kín đường (dò đường bằng BFS). Kiểu **Chạy sang bờ kia** hoặc **Giành vương miện** ở giữa, bàn `9×9` / `7×7`, búa phá rào, `2v2`, hiện số bước còn lại, xem lại ván từng nước. Luật ở `shared/wallRules.js`, máy chơi ở `shared/wallBot.js`, cảnh 3D ở `src/three/wallScene.js`, nhạc tự soạn bằng `scripts/make-wall-music.mjs`.
+* **Hẻm Lắm Bẫy:** mỗi vòng chọn đồ rồi đặt vào hẻm (chỗ đứng, đồ hỗ trợ, bẫy, búa tháo), sau đó cả nhóm chạy đua tới xe bánh mì. Tới trước được nhiều xu, người khác dính bẫy của mình thì được thêm. 3 màn (Mái tôn, Chợ đêm, Công trường), đích `12` / `20` / `30` xu, chết thì thành hồn ma bay chơi. Luật ở `shared/alleyRules.js` và `shared/alleyRun.js`, trận đấu ở `shared/alleyMatch.js`, máy chơi ở `shared/alleyBot.js`, phần phòng ở `worker/games/trapAlley.js`, nhạc tự soạn bằng `scripts/make-alley-music.mjs`.
 * **UNO:** luật thường hoặc No Mercy (168 lá), chơi tự do hoặc `2v2`.
 * **Cờ Cá Ngựa:** bản nhanh 2 ngựa hoặc đủ ngựa, có kiểu nhặt phép, chơi tự do hoặc `2v2`.
 
@@ -45,6 +46,7 @@ Bấm **Mở phòng** rồi chọn trong mục **Chơi ngay một mình**. Đang
 * **🦁 Cờ Thú:** `/#cothu`. 8 đối thủ từ Chuột Nhắt tới Voi Thần, 7 bài học ngắn, hoặc 2 người một máy. Có gợi ý, đi lại, tự lưu ván dở.
 * **🏹 Rối Gỗ Bắn Cung:** `/#bancung`. Vượt ải, có trùm.
 * **🎋 Cờ Chặn Tường:** `/#chantuong`. 8 đối thủ từ dễ tới rất khó (máy nghĩ trong Web Worker), tự bày ván với 1–3 máy hoặc hai người một máy, 4 bài học ngắn, 24 thế **Xây mê cung** (sinh bằng `scripts/make-mazes.mjs`). Tự lưu ván dở.
+* **Hẻm Lắm Bẫy:** `/#hem`. Đua với 1–3 máy (hiền hoặc lanh), hoặc 2 người chung bàn phím.
 
 ### ✨ Tính năng phòng chơi Online
 
@@ -52,6 +54,10 @@ Bấm **Mở phòng** rồi chọn trong mục **Chơi ngay một mình**. Đang
 * **Nhạc nền riêng của trang**, tự soạn và tự tạo bằng `node scripts/make-music.mjs` (cần ffmpeg): `nhac-intro.mp3` nối liền vào `nhac-nen.mp3`, bài này lặp không có chỗ ngắt.
 * **Chủ phòng** chọn game, mời người khác ra, đưa chủ phòng cho người khác, khóa phòng, xếp đội. Chủ phòng rời đi thì người kế lên thay.
 * **Trò chuyện bằng giọng nói:** nút mic và loa ở phòng và trong mọi trận, người xem cũng dùng được. Tiếng đi thẳng giữa các máy (WebRTC, `src/utils/voice.js`), máy chủ chỉ giúp nối; vài mạng chặn kiểu nối này thì không nghe được nhau.
+* **Kênh Đội:** trận có chia đội thì mic, loa và chat chọn được Đội hoặc Cả phòng (`shared/voiceRules.js`). Tiếng bị cắt ngay trên máy người nói, tin riêng máy chủ chỉ gửi cho đồng đội, xong trận thì tự về Cả phòng. Có tắt tiếng, chỉnh âm lượng từng người, phím M và giữ phím ` để nói.
+* **Khách xin game:** bấm vào thẻ game là chủ phòng thấy tên mình trên thẻ đó; chủ phòng bốc thăm được giữa các game được xin, hoặc bốc đại một game. Trận có chia đội thì chủ phòng xáo đội được.
+* **Bạn bè:** chỉ người đã đăng nhập, hai bên cùng đồng ý (nút Kết bạn trong danh sách thành viên). Bạn bè chỉ thấy mình đang online, ẩn được. Mời thẳng vào phòng, người nhận thấy dòng báo ở đầu trang, đang trong trận thì báo sau trận.
+* **Lên kèo / Hẹn ván sau:** hẹn giờ, game và rủ tối đa 7 bạn, mỗi người bấm Đi hoặc Bận. Trang đang mở nhắc trước 10 phút và lúc tới giờ, người vào trước mở phòng thì cả nhóm được gọi. Trang đóng thì không nhắc được, nên có nút Thêm vào lịch và Gửi Zalo, Mess. Tất cả nằm trong một Durable Object (`worker/FriendsHub.js`), không ghi vào D1.
 * **Một màn phòng duy nhất** (`RoomScreen`): ghế ngồi, link mời và chọn game ở cùng một chỗ, một mình hay đủ bạn đều vậy. Chọn game trước rồi gửi link thì bạn tới thẳng game đó.
 * **Tự động kết nối lại (Reconnect 25s):** Bấm F5 hoặc rớt mạng ngắn sẽ tự khôi phục đúng trạng thái ván đấu đang chơi.
 * **Mời bạn bè siêu nhanh:** Copy Mã phòng / Copy Link / Chia sẻ nhanh / Quét mã QR.
@@ -95,7 +101,7 @@ Toàn bộ mã nguồn nằm trong `frontend/`:
 | `src/` | Giao diện React 18 + Vite 7, CSS Modules, Web Audio API |
 | `src/canvas/` | Cảnh 2D, nhân vật và hiệu ứng của Bóng Đá Đầu To, Đặt Bom và Rối Gỗ Bắn Cung (Canvas) |
 | `src/three/` | Cảnh 3D của Bida, Sumo Rớt Đài, Đèn Kéo Quân và Cờ Chặn Tường (Three.js) |
-| `worker/` | Cloudflare Worker, phòng chơi `GameRoom` (SQLite Durable Object + WebSocket) |
+| `worker/` | Cloudflare Worker, phòng chơi `GameRoom` và bạn bè, kèo `FriendsHub` (SQLite Durable Object + WebSocket) |
 | `worker/games/` | Engine của từng game, chạy phía server |
 | `shared/` | Protocol, luật chơi và vật lý dùng chung giữa Worker và Client |
 | `public/dict/` | Từ điển tiếng Anh chia theo chữ cái đầu |

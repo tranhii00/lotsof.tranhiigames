@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { GAME_CATEGORIES, GAME_META, GAME_TYPES, MAX_PLAYERS, PLAYER_COLORS, SOLO_GAMES, soloGame } from '../constants';
+import { ITEM_IDS, LEVELS as ALLEYS } from '../../shared/alleyRules.js';
 import { LEVELS } from '../../shared/iceLevels.js';
 import { POOL_MODE_INFO } from '../../shared/poolRules.js';
 import { useRoom } from '../state/RoomContext';
+import { useFriends } from '../utils/friends';
 import { fetchVersus, useAccount } from '../utils/account';
 import { FOES as ANIMALS, LESSONS, loadScore } from '../utils/jungleSolo';
 import { loadArcher } from '../utils/archerStore';
@@ -11,6 +13,7 @@ import { TRACKS, loadLantern } from '../utils/tunnelStore';
 import { FOES, loadWalls } from '../utils/wallStore';
 import AccountButton from './AccountButton';
 import Critter from './Critter';
+import FriendsButton from './FriendsButton';
 import GameShell from './GameShell';
 import InviteBar from './InviteBar';
 import MembersSheet from './MembersSheet';
@@ -47,6 +50,8 @@ function summarizeSettings(gameType, s) {
       return `${s.targetScore} bàn • ${s.matchS} giây`;
     case GAME_TYPES.LANTERN_RUN:
       return s.mode === 'last' ? `${s.targetScore} vòng • Ai trụ lâu nhất` : `${s.targetScore} đường đua${s.items ? ' • 5 loại đồ' : ''}`;
+    case GAME_TYPES.TRAP_ALLEY:
+      return `Đích ${s.targetScore} xu • ${ITEM_IDS.length - 1} món đồ`;
     case GAME_TYPES.PUPPET_ARCHERS:
       return s.teamMode === 'coop' ? 'Cả nhóm vượt đợt' : `Đích ${s.targetScore} round${s.teamMode === '2v2' ? ' • Đội 2v2' : ''}`;
     case GAME_TYPES.POOL:
@@ -74,6 +79,7 @@ function soloInfo() {
   const walls = sum(loadWalls().stars);
   const jungle = sum(loadScore().stars);
   return {
+    alley: { cover: GAME_TYPES.TRAP_ALLEY, accent: 'amber', text: 'Đặt bẫy vào hẻm rồi đua với máy, hoặc 2 người chung bàn phím.', chip: `${ALLEYS.length} màn, ${ITEM_IDS.length - 1} món đồ` },
     walls: { cover: GAME_TYPES.WALL_CHESS, accent: 'emerald', text: 'Đấu trí với 8 con thú, cắm rào bẻ đường, giải thế mê cung.', chip: walls ? `${walls}/${FOES.length * 3} sao` : `${FOES.length} đối thủ, từ dễ tới rất khó` },
     jungle: { cover: GAME_TYPES.JUNGLE, accent: 'emerald', text: 'Voi, Sư Tử, Hổ... và Chuột ăn được Voi. Vượt sông, vào hang là thắng.', chip: jungle ? `${jungle}/${ANIMALS.length * 3} sao` : `${ANIMALS.length} đối thủ và ${LESSONS.length} bài học` },
     lantern: { cover: GAME_TYPES.LANTERN_RUN, accent: 'amber', text: 'Đua với máy hoặc chạy vô tận trong lồng đèn khổng lồ.', chip: lantern ? `${lantern}/${TRACKS.length * 3} sao` : `${TRACKS.length} đường đua` },
@@ -83,14 +89,15 @@ function soloInfo() {
   };
 }
 
-/** told: said on the picture after somebody touched a game they may not choose. */
-function GameCard({ cover, accent, title, text, chip, people, locked, readOnly, told, onClick }) {
+/** told: said on the picture after somebody touched a game they may not choose. wishedBy: who asked for this game. */
+function GameCard({ cover, accent, title, text, chip, people, locked, readOnly, told, wishedBy, pressed, onClick }) {
   return (
     <button
       type="button"
       disabled={Boolean(locked)}
       aria-disabled={readOnly || undefined}
-      className={`${styles.gameCard} ${styles[`accent_${accent}`]} ${locked ? styles.gameCardLocked : ''} ${readOnly ? styles.readOnly : ''}`}
+      aria-pressed={pressed}
+      className={`${styles.gameCard} ${styles[`accent_${accent}`]} ${locked ? styles.gameCardLocked : ''} ${readOnly ? styles.readOnly : ''} ${wishedBy ? styles.wished : ''}`}
       onClick={onClick}
     >
       <span className={styles.coverWrap}>
@@ -98,6 +105,7 @@ function GameCard({ cover, accent, title, text, chip, people, locked, readOnly, 
         <span className={`${styles.people} ${told ? styles.told : ''}`} role={told ? 'status' : undefined}>
           {locked || told || people}
         </span>
+        {wishedBy && <span className={styles.wish}>{wishedBy}</span>}
       </span>
       <span className={styles.cardBody}>
         <span className={styles.gameTitle}>{title}</span>
@@ -184,7 +192,8 @@ function Seat({ index, player, isMe, away, showScore, versus, onInvite, onManage
 
 /** The room: who sits where, how to get friends in, and every game, for one person as well as for four. */
 export default function RoomScreen({ roomId, playersList = [], mePlayer, oppPlayer, socketId, settings, notice, connecting, chatMsgs, soloProblem, onSelectGame, onPlaySolo, onRetry, onChat, onLeave }) {
-  const { me, isHost, spectators, awayIds, locked } = useRoom();
+  const { me, isHost, spectators, spectating, awayIds, locked, wishes, lastGame, actions } = useRoom();
+  const { friends } = useFriends();
   const [showMembers, setShowMembers] = useState(false);
   const { rev } = useAccount(); // Goes up when the account brought progress from another device
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -204,6 +213,18 @@ export default function RoomScreen({ roomId, playersList = [], mePlayer, oppPlay
   const full = count >= MAX_PLAYERS;
   const seats = Array.from({ length: MAX_PLAYERS }, (_, i) => playersList.find((p, k) => (p.slotIndex ?? k) === i));
   const soloIds = new Set(SOLO_GAMES.map((s) => s.gameType));
+
+  // A wish counts while the person is a guest here and the game still fits so many people
+  const fits = (gt) => count <= GAME_META[gt].maxPlayers;
+  const wished = {}; // { [gameType]: names }
+  for (const p of playersList) {
+    const gt = wishes[p.id];
+    if (p.role !== 'host' && GAME_META[gt] && fits(gt)) (wished[gt] ||= []).push(p.id === me ? 'Bạn' : p.name);
+  }
+  const wishList = Object.entries(wished).sort((a, b) => b[1].length - a[1].length);
+  // Several wishes: the draw decides between them, otherwise between all the games
+  const drawFrom = wishList.length > 1 ? wishList.map(([gt]) => gt) : GAME_CATEGORIES.flatMap((c) => c.games).filter(fits);
+  const drawGame = () => onSelectGame(drawFrom[Math.floor(Math.random() * drawFrom.length)]);
 
   const toInvite = () => document.getElementById('room-invite')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
 
@@ -251,6 +272,8 @@ export default function RoomScreen({ roomId, playersList = [], mePlayer, oppPlay
             <div className={styles.tools}>
               {(!alone || spectators.length > 0) && <VoiceBar />}
               <AccountButton className={styles.members} />
+              <FriendsButton className={styles.members} />
+              {lastGame && [...playersList, ...spectators].some((p) => friends.some((f) => f.pub === p.acc)) && <FriendsButton planning className={styles.members} />}
               <button type="button" className={styles.members} onClick={() => setShowMembers(true)}>
                 {locked ? '🔒 ' : ''}
                 {isHost ? '👑 Quản lý phòng' : 'Xem thành viên'}
@@ -288,12 +311,34 @@ export default function RoomScreen({ roomId, playersList = [], mePlayer, oppPlay
               {!alone
                 ? isHost
                   ? 'Bạn là chủ phòng nên bạn chọn. Muốn người khác chọn thì đưa chủ phòng cho họ.'
-                  : 'Chủ phòng chọn game cho cả nhóm. Muốn chơi game nào thì nhắn hoặc mở mic nói nha.'
+                  : spectating
+                    ? 'Bạn đang xem, chủ phòng chọn game cho cả nhóm.'
+                    : 'Bấm vào game bạn muốn chơi, chủ phòng sẽ thấy tên bạn ở đó. Bấm lại là thôi.'
                 : roomId
                   ? 'Chọn trước một game rồi gửi link, ai mở link là tới thẳng game đó.'
                   : 'Có mạng lại là chọn được.'}
             </p>
           </div>
+          {!alone && (isHost || wishList.length > 0) && (
+            <div className={styles.wishes}>
+              {wishList.map(([gt, names]) =>
+                isHost ? (
+                  <button key={gt} type="button" onClick={() => onSelectGame(gt)}>
+                    <strong>{GAME_META[gt].title}</strong> {names.join(', ')} xin chơi
+                  </button>
+                ) : (
+                  <span key={gt}>
+                    <strong>{GAME_META[gt].title}</strong> {names.join(', ')} xin chơi
+                  </span>
+                )
+              )}
+              {isHost && (
+                <button type="button" className={styles.draw} onClick={drawGame}>
+                  {wishList.length > 1 ? `Bốc thăm ${wishList.length} game được xin` : 'Bốc đại một game'}
+                </button>
+              )}
+            </div>
+          )}
           <div className={styles.categories}>
           {categories.map((cat) => (
             <div key={cat.id} className={`${styles.category} ${styles[`accent_${cat.accent}`]}`} style={{ '--n': Math.min(4, cat.games.length) }}>
@@ -312,9 +357,11 @@ export default function RoomScreen({ roomId, playersList = [], mePlayer, oppPlay
                       chip={summarizeSettings(gt, settings?.[gt])}
                       people={meta.maxPlayers > 2 ? '2–4 người' : '2 người'}
                       locked={locks}
-                      readOnly={!mayChoose}
+                      readOnly={!mayChoose && spectating}
                       told={asked === gt ? 'Chủ phòng mới chọn được' : ''}
-                      onClick={() => (mayChoose ? onSelectGame(gt) : setAsked(gt))}
+                      wishedBy={!alone && wished[gt] ? `${wished[gt].join(', ')} xin chơi` : ''}
+                      pressed={!mayChoose && !spectating ? wishes[me] === gt : undefined}
+                      onClick={() => (mayChoose ? onSelectGame(gt) : spectating ? setAsked(gt) : actions.wishGame(gt))}
                     />
                   );
                 })}

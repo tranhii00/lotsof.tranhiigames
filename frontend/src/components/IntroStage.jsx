@@ -5,9 +5,11 @@ import styles from './FrontDoor.module.css';
 
 const MAX_PIXELS = 2_600_000; // Enough to be sharp, few enough for an old phone
 const STILL = ARENA + 60; // Everybody has arrived
+/** Before the first touch a browser lets no sound out. Asked anyway, it would play them all at once later. */
+const mayPlay = () => navigator.userActivation?.hasBeenActive !== false;
 
 /**
- * The picture behind the front door. film: 'wait' holds the first picture, 'run' plays the opening, then calls onFilmEnd.
+ * The picture behind the front door. film: plays the opening, then calls onFilmEnd.
  * spaceRef: the element whose place the stage takes once the door is there.
  */
 export default function IntroStage({ film, still, chosen, spaceRef, onFilmEnd, onPick }) {
@@ -60,7 +62,6 @@ export default function IntroStage({ film, still, chosen, spaceRef, onFilmEnd, o
     const paint = () => {
       if (!area) return;
       const now = performance.now();
-      if (me.film === 'wait') start = now;
       if (!me.film && filming) {
         // Skipped or over: straight on with the title standing
         filming = false;
@@ -74,14 +75,17 @@ export default function IntroStage({ film, still, chosen, spaceRef, onFilmEnd, o
       const t = still ? STILL : whole ? seconds : ARENA + seconds;
       g.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0);
       drawIntro(g, w, h, t, { area, chosen: me.chosen, picked: still ? 9 : (now - me.pickedAt) / 1000, backdrop }, whole);
-      if (me.film === 'run') {
-        for (const [at, play] of CUES) if (at > last && at <= t) play(sfx);
+      if (me.film) {
+        for (const [at, play] of CUES) if (at > last && at <= t && mayPlay()) play(sfx);
         last = t;
         if (t >= FILM_END) me.onFilmEnd();
       }
     };
 
+    let shown = false;
     const loop = () => {
+      if (!shown && whole) start = performance.now(); // Opened in a background tab, the film begins when somebody looks
+      shown = true;
       paint();
       raf = requestAnimationFrame(loop);
     };

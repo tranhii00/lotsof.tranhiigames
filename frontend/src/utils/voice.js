@@ -1,18 +1,38 @@
 // Voice chat of a room. Sound goes straight from device to device; the server only introduces them to each other.
-// Two devices meet only while one of them talks and the other one listens.
+// Two devices meet only while one of them talks and the other one listens. While I talk to my team only, my sound is
+// cut here, before it leaves: a device of the other side never receives any of it.
 import { useSyncExternalStore } from 'react';
+import { meet, reaches } from '../../shared/voiceRules.js';
 
 const ICE_SERVERS = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
 const MIC = { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } };
 const CONNECT_MS = 12_000; // Longer than this without a connection: try once more
 const LOST_MS = 5_000; // A short gap heals by itself
 const MAX_TRIES = 3;
+const LINGER_MS = 4_000; // A silent connection waits this long: whoever switches between team and everybody soon needs it again
+const FIRST_ASK_MS = 800; // No call from the other device yet: ask for it...
+const ASK_MS = 3_500; // ...and again
 const LOOK_MS = 140; // How often to look who is talking
 const LOUD = 0.018;
 const STILL_TALKING_MS = 450;
 
-/** Do these two need a connection? a, b: { mic, ear } or undefined. */
-export const linked = (a, b) => Boolean(a && b && ((a.mic && b.ear) || (b.mic && a.ear)));
+const HOLD_KEY = 'voiceHold';
+
+function wantsHold() {
+  try {
+    return localStorage.getItem(HOLD_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/** iPhones ignore the volume of a single sound; there a person can only be muted. */
+function canSetVolume() {
+  if (typeof Audio === 'undefined') return false;
+  const probe = new Audio();
+  probe.volume = 0.5;
+  return probe.volume === 0.5;
+}
 
 function micProblem(error) {
   if (error?.name === 'NotAllowedError' || error?.name === 'SecurityError') return 'Trình duyệt đang chặn mic. Bấm biểu tượng ổ khóa cạnh địa chỉ trang để cho phép.';
@@ -28,12 +48,19 @@ export class VoiceChat {
     this.me = '';
     this.online = false;
     this.states = {}; // What the server says about everybody
+    this.sides = null; // { [id]: 'A' | 'B' } while there are teams
     this.mic = false;
     this.ear = false;
+    this.micTeam = false; // Only my team hears me, as long as there are teams
+    this.earTeam = false; // I only hear my team
+    this.hold = wantsHold(); // Heard only while the key is down
+    this.held = false;
+    this.people = {}; // id -> { muted, volume 0..100 }: how loud I want each person
+    this.canVolume = canSetVolume();
     this.busy = false; // Waiting for the permission
     this.problem = '';
     this.track = null;
-    this.peers = new Map(); // id -> { pc, s, tries, status, el, early, timer, born }
+    this.peers = new Map(); // id -> { pc, s, tries, status, el, early, timer, idle, ask, born, sender, sending }
     this.loudAt = new Map(); // id -> when somebody was last heard
     this.listeners = new Set();
     this.view = this._view();
@@ -42,14 +69,23 @@ export class VoiceChat {
   // ── What the page shows ──
   _view() {
     const now = performance.now();
+    const talking = [...this.loudAt].filter(([, at]) => now - at < STILL_TALKING_MS).map(([id]) => id).sort();
     return {
       supported: this.supported,
       mic: this.mic,
       ear: this.ear,
+      micTeam: this.micTeam,
+      earTeam: this.earTeam,
+      sides: this.sides,
+      hold: this.hold,
+      held: this.held,
+      people: this.people,
+      canVolume: this.canVolume,
+      heard: talking.some((id) => id !== this.me && this._isAudible(id)), // Somebody's voice comes out of my speaker
       busy: this.busy,
       problem: this.problem,
       states: this.states,
-      talking: [...this.loudAt].filter(([, at]) => now - at < STILL_TALKING_MS).map(([id]) => id).sort().join(),
+      talking: talking.join(),
       links: Object.fromEntries([...this.peers].map(([id, p]) => [id, p.status])),
     };
   }
@@ -85,6 +121,7 @@ export class VoiceChat {
         }
         this.track = stream.getAudioTracks()[0];
         this.track.onended = () => this.setMic(false); // Unplugged, or taken by a phone call
+        this._applyHold();
         this.mic = true;
         this.ear = true; // Whoever talks wants to hear the answer
         this._listenToMe(stream);
@@ -93,19 +130,83 @@ export class VoiceChat {
       }
       this.busy = false;
     } else this._stopMic();
-    this._applySound();
-    this._announce();
-    this._match();
-    this._tell();
+    this._changed();
   }
 
   setEar(on) {
     this.ear = on;
     this.problem = '';
-    this._applySound();
+    this._changed();
+  }
+
+  /** to: 'off' | 'team' | 'all' */
+  chooseMic(to) {
+    if (this.busy) return;
+    if (to !== 'off') this.micTeam = to === 'team';
+    if (this.mic === (to !== 'off')) this._changed();
+    else this.setMic(to !== 'off');
+  }
+
+  chooseEar(to) {
+    if (to !== 'off') this.earTeam = to === 'team';
+    this.setEar(to !== 'off');
+  }
+
+  _changed() {
+    this._applySound(); // First of all my sound stops where it may no longer go
     this._announce();
     this._match();
     this._tell();
+  }
+
+  /** How loud one person is for me: { muted?, volume? }. */
+  setPerson(id, change) {
+    this.people = { ...this.people, [id]: { muted: false, volume: 100, ...this.people[id], ...change } };
+    this._applySound();
+    this._tell();
+  }
+
+  // ── Hold a key to talk ──
+  setHold(on) {
+    this.hold = on;
+    try {
+      localStorage.setItem(HOLD_KEY, on ? '1' : '0');
+    } catch {
+      // Not remembered, that is all
+    }
+    this._applyHold();
+    this._tell();
+  }
+
+  press(down) {
+    if (this.held === down) return;
+    this.held = down;
+    this._applyHold();
+    this._tell();
+  }
+
+  _applyHold() {
+    if (this.track) this.track.enabled = !this.hold || this.held;
+  }
+
+  // ── Who hears whom ──
+  /** The server's list, but with my own switches as they are right now. */
+  _all() {
+    return { ...this.states, [this.me]: { mic: this.mic, ear: this.ear, micTeam: this.micTeam, earTeam: this.earTeam } };
+  }
+
+  _isAudible(id) {
+    return !this.people[id]?.muted && this.people[id]?.volume !== 0 && reaches(this._all(), this.sides, id, this.me);
+  }
+
+  /** Gives this person my sound, or silence when they may not hear me. */
+  _share(id, p) {
+    const track = reaches(this._all(), this.sides, this.me, id) ? this.track : null;
+    if (!p.sender || p.sending === track) return Promise.resolve();
+    p.sending = track;
+    return p.sender.replaceTrack(track).catch(() => {
+      if (p.sending === track) p.sending = undefined; // The next change tries again
+    });
   }
 
   _stopMic() {
@@ -121,12 +222,17 @@ export class VoiceChat {
   }
 
   _applySound() {
-    for (const p of this.peers.values()) {
-      p.sender?.replaceTrack(this.track).catch(() => {});
-      if (!p.el) continue;
-      p.el.muted = !this.ear;
-      if (this.ear) this._play(p.el);
+    for (const [id, p] of this.peers) {
+      this._share(id, p);
+      this._setLoudness(id, p);
     }
+  }
+
+  _setLoudness(id, p) {
+    if (!p.el) return;
+    p.el.muted = !this._isAudible(id);
+    p.el.volume = (this.people[id]?.volume ?? 100) / 100;
+    if (!p.el.muted && p.el.paused) this._play(p.el);
   }
 
   /** Right after F5 a page may not make a sound yet: then the next touch or key starts it. */
@@ -141,22 +247,27 @@ export class VoiceChat {
   }
 
   _announce() {
-    if (this.room && this.online) this.send('state', { mic: this.mic, ear: this.ear });
+    if (this.room && this.online) this.send('state', { mic: this.mic, ear: this.ear, micTeam: this.micTeam, earTeam: this.earTeam });
   }
 
   // ── The room ──
-  /** Called whenever the room changes. room is '' outside; states: { [id]: { mic, ear } }. */
-  sync({ room, me, states, online }) {
+  /** Called whenever the room changes. room is '' outside; states and sides: see shared/voiceRules.js. */
+  sync({ room, me, states, sides, online }) {
     if (room !== this.room) {
       this._closeAll();
       if (this.mic) this._stopMic();
       this.problem = '';
       this.room = room;
+      this.micTeam = false;
+      this.earTeam = false;
+      this.people = {};
     }
     const back = online && !this.online;
     this.me = me;
     this.online = online;
     this.states = states || {};
+    this.sides = sides || null;
+    this._applySound();
     // The server forgets me when my connection breaks
     const known = this.states[me];
     if (room && online && (this.mic || this.ear) && (back || !known)) this._announce();
@@ -165,13 +276,29 @@ export class VoiceChat {
   }
 
   _match() {
-    const mine = { mic: this.mic, ear: this.ear };
-    for (const id of [...this.peers.keys()]) if (!this.room || !linked(mine, this.states[id])) this._drop(id);
-    if (!this.room || !this.online || !this.states[this.me]) return;
-    for (const [id, state] of Object.entries(this.states)) {
-      if (id !== this.me && !this.peers.has(id) && linked(mine, state)) this._open(id);
+    for (const [id, p] of [...this.peers]) {
+      if (this.room && this._wanted(id)) {
+        if (!p.idle) continue;
+        clearTimeout(p.idle);
+        p.idle = null;
+        // Half made: the server passed nothing on while the two did not need each other, so begin anew
+        if (p.status === 'connecting') this._drop(id);
+      } else if (!this.room || !(this.mic || this.ear) || !this.states[id]) this._drop(id);
+      else p.idle ||= setTimeout(() => this._forget(id, p), LINGER_MS); // Already silent, see _share and _setLoudness
     }
+    if (!this.room || !this.online || !this.states[this.me]) return;
+    for (const id of Object.keys(this.states)) if (id !== this.me && !this.peers.has(id) && this._wanted(id)) this._open(id);
     this._watch();
+  }
+
+  _wanted(id) {
+    return meet(this._all(), this.sides, this.me, id);
+  }
+
+  _forget(id, p) {
+    if (this.peers.get(id) !== p) return;
+    this._drop(id);
+    this._tell();
   }
 
   // ── One other device ──
@@ -181,13 +308,20 @@ export class VoiceChat {
       // I wait for the call, and ask for it when none comes
       const p = { pc: null, s: 0, tries, status: 'connecting', early: [], born: performance.now() };
       p.timer = setTimeout(() => this._again(id), CONNECT_MS);
+      const ask = (ms) => {
+        p.ask = setTimeout(() => {
+          this.send('signal', { to: id, data: { k: 'again', s: 0 } }); // Ignored over there while a fresh call is on its way
+          ask(ASK_MS);
+        }, ms);
+      };
+      ask(FIRST_ASK_MS);
       this.peers.set(id, p);
       return;
     }
     const p = this._make(id, Date.now() % 1e9, tries);
     p.sender = p.pc.addTransceiver('audio', { direction: 'sendrecv' }).sender;
     this._try(p, async () => {
-      await p.sender.replaceTrack(this.track);
+      await this._share(id, p);
       await p.pc.setLocalDescription(await p.pc.createOffer());
       this.send('signal', { to: id, data: { k: 'offer', s: p.s, sdp: p.pc.localDescription.sdp } });
     });
@@ -206,8 +340,7 @@ export class VoiceChat {
     pc.ontrack = ({ track }) => {
       p.el = new Audio();
       p.el.srcObject = new MediaStream([track]);
-      p.el.muted = !this.ear;
-      this._play(p.el);
+      this._setLoudness(id, p);
     };
     pc.onconnectionstatechange = () => {
       if (this.peers.get(id) !== p) return;
@@ -235,8 +368,12 @@ export class VoiceChat {
     const p = this.peers.get(id);
     if (!p) return;
     this._drop(id);
+    if (!this._wanted(id)) {
+      this._tell();
+      return;
+    }
     if (p.tries + 1 >= MAX_TRIES) {
-      this.peers.set(id, { ...p, pc: null, el: null, sender: null, status: 'blocked', timer: null });
+      this.peers.set(id, { ...p, pc: null, el: null, sender: null, status: 'blocked', timer: null, idle: null, ask: null });
       this._tell();
       return;
     }
@@ -259,7 +396,7 @@ export class VoiceChat {
   _drop(id) {
     const p = this.peers.get(id);
     if (!p) return;
-    clearTimeout(p.timer);
+    for (const timer of [p.timer, p.idle, p.ask]) clearTimeout(timer);
     this.peers.delete(id);
     this.loudAt.delete(id);
     if (p.el) {
@@ -295,7 +432,7 @@ export class VoiceChat {
         const line = mine.pc.getTransceivers()[0];
         line.direction = 'sendrecv';
         mine.sender = line.sender;
-        await line.sender.replaceTrack(this.track);
+        await this._share(from, mine);
         await mine.pc.setLocalDescription(await mine.pc.createAnswer());
         this.send('signal', { to: from, data: { k: 'answer', s: mine.s, sdp: mine.pc.localDescription.sdp } });
         await this._useEarly(mine);
@@ -354,11 +491,18 @@ export class VoiceChat {
       const now = performance.now();
       if (this.mic && this._level(this.me) > LOUD) this.loudAt.set(this.me, now);
       for (const [id, p] of this.peers) if (p.pc && this._level(id, p) > LOUD) this.loudAt.set(id, now);
-      if (this._view().talking !== this.view.talking) this._tell();
+      const seen = this._view();
+      if (seen.talking !== this.view.talking || seen.heard !== this.view.heard) this._tell();
     }, LOOK_MS);
   }
 }
 
 export const voice = new VoiceChat();
+
+/** Whose open microphone is meant for me: what I hear, or would hear with my speaker on. */
+export function speakersFor({ states, sides, ear, earTeam }, me) {
+  const all = { ...states, [me]: { ear: true, earTeam: ear && earTeam } };
+  return Object.keys(states).filter((id) => id !== me && reaches(all, sides, id, me));
+}
 
 export const useVoice = () => useSyncExternalStore(voice.subscribe, voice.snapshot);

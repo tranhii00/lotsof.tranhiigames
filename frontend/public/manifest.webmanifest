@@ -1,0 +1,18 @@
+{
+  "id": "/",
+  "name": "Đấu Trường Mini",
+  "short_name": "Đấu Trường",
+  "description": "Phòng chơi 2–4 người cùng bạn bè, mở link là chơi.",
+  "lang": "vi",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#080b14",
+  "theme_color": "#080b14",
+  "categories": ["games"],
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -1,0 +1,110 @@
+/* ── Menu ──────────────────────────────────────────────────────── */
+.home {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+}
+
+.title {
+  font-size: clamp(1.7rem, 7vw, 2.5rem);
+  font-weight: 900;
+  line-height: 1.1;
+  text-align: center;
+  color: #ffcf6b;
+}
+
+.lead {
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
+.panel {
+  display: grid;
+  gap: 16px;
+  padding: 16px;
+  border-radius: var(--r-lg);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+}
+
+.steps {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 1.3em;
+  list-style: decimal;
+  font-size: 0.92rem;
+  color: var(--text-secondary);
+}
+
+.field > span {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.field > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pill {
+  min-height: 38px;
+  min-width: 44px;
+  padding: 0 13px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+.pill:disabled {
+  opacity: 0.35;
+}
+
+.pillOn {
+  border-color: #ffd76a;
+  background: #5b3a24;
+}
+
+.field > .levels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px;
+}
+
+.level {
+  min-height: 76px;
+  display: flex;
+  align-items: flex-end;
+  padding: 6px;
+  border-radius: var(--r-md);
+  border: 2.5px solid var(--border-strong);
+  background: linear-gradient(150deg, #6b3f72, #2f5a7a) center / cover;
+  font-size: 0.86rem;
+  font-weight: 800;
+}
+
+.level span {
+  padding: 1px 9px;
+  border-radius: var(--r-pill);
+  background: rgba(20, 14, 40, 0.8);
+}
+
+.level[aria-checked='true'] {
+  border-color: #ffd76a;
+}
+
+.note {
+  font-size: 0.82rem;
+  color: var(--muted);
+}

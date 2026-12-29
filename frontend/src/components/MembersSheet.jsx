@@ -1,15 +1,40 @@
 import { useEffect, useState } from 'react';
 import { MAX_PLAYERS, sanitizeAvatar } from '../constants';
 import { useRoom } from '../state/RoomContext';
+import { useAccount } from '../utils/account';
+import { answerFriend, askFriend, useFriends } from '../utils/friends';
 import { useInvite } from '../utils/invite';
 import Dialog from './Dialog';
+import FriendsButton from './FriendsButton';
 import styles from './MembersSheet.module.css';
 
 const SURE_MS = 3000; // The second tap must follow soon, so nobody is removed by accident
 
+/** Between me and somebody here. Only when both of us are signed in. */
+function FriendButton({ acc }) {
+  const { user } = useAccount();
+  const { on, friends, asks, sent } = useFriends();
+  if (!on || !acc || acc === user?.pub || friends.some((f) => f.pub === acc)) return null;
+  if (asks.some((p) => p.pub === acc)) {
+    return (
+      <button type="button" className={`${styles.btn} ${styles.accept}`} onClick={() => answerFriend(acc, true)}>
+        Đồng ý kết bạn
+      </button>
+    );
+  }
+  const asked = sent.includes(acc);
+  return (
+    <button type="button" className={styles.btn} disabled={asked} onClick={() => askFriend(acc)}>
+      {asked ? 'Đã gửi lời mời' : 'Kết bạn'}
+    </button>
+  );
+}
+
 function Person({ person, away, tag, children }) {
   const { me } = useRoom();
+  const { friends } = useFriends();
   const av = sanitizeAvatar(person.avatar);
+  const known = person.acc && friends.some((f) => f.pub === person.acc);
   return (
     <li className={styles.person}>
       <span className={styles.face} style={{ background: av.color }} aria-hidden="true">
@@ -20,16 +45,22 @@ function Person({ person, away, tag, children }) {
           {person.name}
           {person.id === me ? ' (Bạn)' : ''}
         </span>
-        <span className={styles.tag}>{away ? 'Mất mạng, đang chờ...' : tag}</span>
+        <span className={styles.tag}>
+          {away ? 'Mất mạng, đang chờ...' : tag}
+          {known ? ' • Bạn bè' : ''}
+        </span>
       </span>
-      {children}
+      <span className={styles.btns}>
+        <FriendButton acc={person.acc} />
+        {children}
+      </span>
     </li>
   );
 }
 
 /** Everybody in the room. The host can remove people, hand the room over and lock it. */
 export default function MembersSheet({ onClose }) {
-  const { roomId, me, players, spectators, awayIds, isHost, locked, actions } = useRoom();
+  const { roomId, me, players, spectators, awayIds, isHost, locked, resting, actions } = useRoom();
   const [sure, setSure] = useState(null); // The button that was tapped once: 'kick:id' or 'host:id'
   const { done, copyLink } = useInvite(roomId);
 
@@ -67,20 +98,20 @@ export default function MembersSheet({ onClose }) {
           {players.map((p) => (
             <Person key={p.id} person={p} away={awayIds.includes(p.id)} tag={p.role === 'host' ? '👑 Chủ phòng' : 'Người chơi'}>
               {isHost && p.id !== me && (
-                <span className={styles.btns}>
+                <>
                   {!awayIds.includes(p.id) && (
                     <button type="button" className={`${styles.btn} ${styles.crown}`} onClick={() => twice(`host:${p.id}`, () => actions.transferHost(p.id))}>
                       {sure === `host:${p.id}` ? 'Chắc chưa?' : 'Đưa chủ phòng'}
                     </button>
                   )}
                   {kickBtn(p.id)}
-                </span>
+                </>
               )}
             </Person>
           ))}
           {spectators.map((s) => (
             <Person key={s.id} person={s} tag={s.wantsSeat ? '👁 Đang xem, ván sau vào chơi' : '👁 Đang xem'}>
-              {isHost && <span className={styles.btns}>{kickBtn(s.id)}</span>}
+              {isHost && kickBtn(s.id)}
             </Person>
           ))}
         </ul>
@@ -91,6 +122,8 @@ export default function MembersSheet({ onClose }) {
           <button type="button" className={styles.footBtn} onClick={copyLink}>
             {done === 'link' ? 'Đã chép link' : done === 'failed' ? 'Không chép được' : 'Chép link mời'}
           </button>
+          {/* Not during a match: from a date one goes to another room, and that would lose it */}
+          {resting && <FriendsButton planning className={styles.footBtn} />}
           {isHost ? (
             <button
               type="button"

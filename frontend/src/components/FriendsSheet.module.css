@@ -1,0 +1,392 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 820;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  background: rgba(4, 6, 12, 0.68);
+}
+
+.sheet {
+  width: 100%;
+  max-width: 460px;
+  max-height: 100%;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: var(--r-xl);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-float);
+  color: var(--text);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tabs {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--r-lg);
+  background: var(--surface-inset);
+}
+
+.tabs button {
+  min-height: 42px;
+  padding: 0 8px;
+  border-radius: var(--r-md);
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--text-secondary);
+}
+
+.tabs .tabOn {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.badge {
+  display: inline-block;
+  min-width: 20px;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: var(--r-pill);
+  background: var(--key);
+  color: var(--key-ink);
+  font-size: 0.76rem;
+  font-weight: 800;
+  text-align: center;
+}
+
+.close {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-weight: 700;
+}
+
+.scroll {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* The list scrolls and the buttons stay, but only where the window is tall enough for that */
+@media (min-height: 520px) {
+  .sheet {
+    overflow-y: hidden;
+  }
+
+  .scroll {
+    min-height: 0;
+    overflow-y: auto;
+  }
+}
+
+.scroll > * {
+  flex-shrink: 0;
+}
+
+.scroll h3,
+.form legend {
+  margin-bottom: 6px;
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: var(--text-secondary);
+}
+
+.scroll ul {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 8px 10px;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.face {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.15rem;
+}
+
+.on::after {
+  content: '';
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #34d399;
+  border: 2px solid var(--surface);
+}
+
+.who {
+  flex: 1 1 96px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.92rem;
+}
+
+.who strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 800;
+}
+
+.small {
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.note {
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.problem {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--rose);
+}
+
+.btns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.btn {
+  min-height: 42px;
+  padding: 0 12px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.btn:disabled {
+  opacity: 0.65;
+}
+
+.yes {
+  background: var(--key);
+  border-color: var(--key);
+  color: var(--key-ink);
+}
+
+/* Wide enough for "Chắc chưa?", so nothing moves under the finger */
+.quiet {
+  min-width: 92px;
+  background: none;
+  border-color: var(--border);
+  color: var(--text-secondary);
+}
+
+.picked {
+  border-color: var(--key);
+  color: var(--key);
+}
+
+.plan {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 11px 12px;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.plan .small {
+  overflow-wrap: anywhere;
+}
+
+.when {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--key);
+}
+
+.planBtns {
+  justify-content: flex-start;
+  margin: 8px 0 0;
+}
+
+.switch {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 12px;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  text-align: left;
+}
+
+.switch strong {
+  display: block;
+  font-size: 0.88rem;
+}
+
+.knob {
+  position: relative;
+  width: 44px;
+  height: 26px;
+  flex-shrink: 0;
+  border-radius: var(--r-pill);
+  background: var(--surface-inset);
+  border: 1px solid var(--border-strong);
+}
+
+.knob::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--text-secondary);
+  transition: transform 160ms ease;
+}
+
+.switch[aria-checked='true'] .knob {
+  background: var(--key);
+}
+
+.switch[aria-checked='true'] .knob::after {
+  background: var(--key-ink);
+  transform: translateX(18px);
+}
+
+/* ── A new date ── */
+.form label:not(.check) {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: var(--text-secondary);
+}
+
+/* 16px: a smaller field makes an iPhone zoom in */
+.form select,
+.form input[type='datetime-local'] {
+  width: 100%;
+  min-width: 0;
+  height: 46px;
+  padding: 0 12px;
+  border-radius: var(--r-md);
+  background: var(--surface-inset);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  color-scheme: dark;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.form fieldset {
+  min-width: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.quickTimes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 4px 10px;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.check input {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  accent-color: var(--key);
+}
+
+.row {
+  flex-shrink: 0;
+  display: flex;
+  gap: 8px;
+}
+
+.main {
+  flex: 1 0 auto;
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: var(--r-lg);
+  background: var(--key);
+  color: var(--key-ink);
+  box-shadow: inset 0 -4px 0 var(--key-edge);
+  font-size: 0.96rem;
+  font-weight: 800;
+}
+
+.main:disabled {
+  opacity: 0.6;
+}
+
+.row .btn {
+  min-height: 48px;
+  min-width: 72px;
+}

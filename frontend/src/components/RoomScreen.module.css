@@ -336,6 +336,61 @@
   color: var(--key-ink);
 }
 
+/* Who asked for this game */
+.wished {
+  border-color: var(--key);
+}
+
+.wish {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 8px;
+  width: fit-content;
+  max-width: calc(100% - 16px);
+  padding: 2px 9px;
+  border-radius: var(--r-pill);
+  background: var(--key);
+  color: var(--key-ink);
+  font-size: 0.72rem;
+  font-weight: 800;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wishes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.wishes > * {
+  max-width: 100%;
+  min-height: 44px;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 6px;
+  padding: 4px 14px;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 0.84rem;
+  text-align: left;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.wishes button:hover {
+  background: var(--surface-2);
+}
+
+.wishes .draw {
+  font-weight: 700;
+  border-color: var(--border-strong);
+}
+
 .cardBody {
   flex: 1;
   display: flex;

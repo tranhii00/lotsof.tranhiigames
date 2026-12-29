@@ -11,6 +11,9 @@ export const RoomContext = createContext({
   isHost: false,
   spectating: false,
   locked: false,
+  sides: null, // { [playerId]: 'A' | 'B' } while people play in teams
+  wishes: {}, // { [playerId]: the game this guest asked the host for }
+  game: '', // The chosen game, or the name of the screen
   seat: null, // For spectators: { free, now, wanted }
   actions: {},
 });

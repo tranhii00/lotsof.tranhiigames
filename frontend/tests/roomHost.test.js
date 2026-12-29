@@ -1,7 +1,7 @@
 // What only the host may do, and the voice chat of a room
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EVENTS, GAME_TYPES, RECONNECT_GRACE_MS } from '../shared/protocol.js';
-import { linked } from '../src/utils/voice.js';
+import { meet } from '../shared/voiceRules.js';
 import { createRoom } from './roomHarness.js';
 
 beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
@@ -113,6 +113,7 @@ describe('Trò chuyện bằng giọng nói', () => {
 
   it('hai máy chỉ nối thẳng với nhau khi có người nói và có người nghe', () => {
     const [talk, hear, both] = [{ mic: true, ear: false }, { mic: false, ear: true }, { mic: true, ear: true }];
+    const linked = (a, b) => meet({ a, b }, null, 'a', 'b');
     expect(linked(talk, hear)).toBe(true);
     expect(linked(hear, both)).toBe(true);
     expect(linked(hear, hear)).toBe(false);

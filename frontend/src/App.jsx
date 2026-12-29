@@ -1,16 +1,19 @@
 import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { GAME_TYPES, SOLO_GAMES } from './constants';
+import { GAME_META, GAME_TYPES, SOLO_GAMES } from './constants';
 import { createSoloLoader } from './utils/soloLoad';
 import { useGameSocket } from './hooks/useGameSocket';
 import { useSoloGame } from './hooks/useSoloGame';
 import { RoomContext } from './state/RoomContext';
-import { fetchTicket, startAccount, syncIfChanged, takeLoginNote, useAccount } from './utils/account';
+import { fetchTicket, startAccount, syncIfChanged, takeLoginNote, useAccount, wasSignedIn } from './utils/account';
+import { introduceAgain, openFriends } from './utils/friends';
 import { inApp } from './utils/inApp';
+import { startDucking } from './utils/ducking';
+import { markDoorUsed } from './utils/introSeen';
 import { loadProfile } from './utils/profile';
-import AccountButton from './components/AccountButton';
 import InAppCard from './components/InAppCard';
 import ConnectionBanner from './components/ConnectionBanner';
 import AudioControl from './components/AudioControl';
+import FriendCalls from './components/FriendCalls';
 import FrontDoor from './components/FrontDoor';
 import RoomScreen from './components/RoomScreen';
 import RoomCall from './components/RoomCall';
@@ -62,9 +65,13 @@ const loadWalls = () => import('./components/WallScreen');
 const WallScreen = lazy(loadWalls);
 const loadSoloWalls = () => import('./components/SoloWallScreen');
 const SoloWallScreen = lazy(loadSoloWalls);
+const loadAlley = () => import('./components/AlleyScreen');
+const AlleyScreen = lazy(loadAlley);
+const loadSoloAlley = () => import('./components/SoloAlleyScreen');
+const SoloAlleyScreen = lazy(loadSoloAlley);
 
 const soloLoader = createSoloLoader(
-  { kem: loadSoloIce, archers: loadSoloArcher, lantern: loadSoloTunnel, walls: loadSoloWalls, jungle: loadSoloJungle }, // 2048 is part of the page
+  { kem: loadSoloIce, archers: loadSoloArcher, lantern: loadSoloTunnel, walls: loadSoloWalls, jungle: loadSoloJungle, alley: loadSoloAlley }, // 2048 is part of the page
   {
     isOffline: () => navigator.onLine === false,
     isReachable: () => fetch('/', { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout?.(5000) }).then((r) => r.ok, () => false),
@@ -107,6 +114,7 @@ export default function App() {
     ice,
     archers,
     tunnel,
+    alley,
     pool,
     uno,
     ludo,
@@ -128,7 +136,13 @@ export default function App() {
   const solo = useSoloGame(showCountdown || !(screen === 'menu' || inRoom));
   const playingSolo = Boolean(solo.game);
   const covered = showCountdown || (Boolean(modal) && !playingSolo); // A result or the countdown lies over the screen
-  const roomValue = useMemo(() => ({ ...room, actions, covered }), [room, actions, covered]);
+  // What was played last in this room, for the next date
+  const [lastGame, setLastGame] = useState('');
+  useEffect(() => {
+    if (screen === 'menu') setLastGame('');
+    else if (GAME_META[screen]) setLastGame(screen);
+  }, [screen]);
+  const roomValue = useMemo(() => ({ ...room, actions, covered, lastGame, resting: inRoom && !covered }), [room, actions, covered, lastGame, inRoom]);
 
   // The others in the room see that I am busy. Asked again after a reconnect, in case the server forgot.
   const toldSolo = room.players.find((p) => p.id === room.me)?.solo || null;
@@ -142,12 +156,26 @@ export default function App() {
   useEffect(() => {
     startAccount();
   }, []);
+  // The music steps back while somebody talks
+  useEffect(() => {
+    return startDucking();
+  }, []);
+
   const [note, setNote] = useState(loginNote);
   useEffect(() => {
     if (!note) return undefined;
     const timer = setTimeout(() => setNote(null), 6000);
     return () => clearTimeout(timer);
   }, [note]);
+
+  // Signed out from another device while I sit in a room: say so once. At the door the login button says it already
+  const toldLoggedOut = useRef(false);
+  const loggedOut = account.status === 'guest' && inRoom;
+  useEffect(() => {
+    if (!loggedOut || toldLoggedOut.current || !wasSignedIn()) return;
+    toldLoggedOut.current = true;
+    setNote({ ok: false, text: 'Bạn đã bị đăng xuất. Về trang đầu để đăng nhập lại nha.' });
+  }, [loggedOut]);
 
   // The room learns which account I am, and that I signed out. Told again whenever it does not know.
   const myAccount = account.status === 'in' ? account.user.pub : null;
@@ -169,6 +197,16 @@ export default function App() {
     };
   }, [roomId, screen, connStatus, account.status, myAccount, knownAccount, room.me, linkAccount]);
 
+  // Friends: one connection as long as I am signed in
+  useEffect(() => {
+    if (!myAccount) return undefined;
+    return openFriends();
+  }, [myAccount]);
+  const shownAs = account.status === 'in' ? `${account.user.name}|${account.user.avatar}` : '';
+  useEffect(() => {
+    if (shownAs) introduceAgain();
+  }, [shownAs]);
+
   // New stars are saved as soon as I come out of a game
   useEffect(() => {
     syncIfChanged();
@@ -184,6 +222,12 @@ export default function App() {
 
   const [insideApp, setInsideApp] = useState(inApp);
 
+  // Coming back out of a room or a game, I want the door and not the next room
+  const beenInside = Boolean(roomId || solo.game);
+  useEffect(() => {
+    if (beenInside) markDoorUsed();
+  }, [beenInside]);
+
   // Fetch the game's bundle while players read the rules so round 1 starts instantly
   useEffect(() => {
     if (rulesGameType === GAME_TYPES.SUMO_ARENA) loadSumoArena().catch(() => {});
@@ -192,6 +236,7 @@ export default function App() {
     if (rulesGameType === GAME_TYPES.HEAD_SOCCER) loadSoccer().catch(() => {});
     if (rulesGameType === GAME_TYPES.PUPPET_ARCHERS) loadArchers().catch(() => {});
     if (rulesGameType === GAME_TYPES.LANTERN_RUN) loadTunnel().catch(() => {});
+    if (rulesGameType === GAME_TYPES.TRAP_ALLEY) loadAlley().catch(() => {});
     if (rulesGameType === GAME_TYPES.POOL) loadPool().catch(() => {});
     if (rulesGameType === GAME_TYPES.UNO) loadUno().catch(() => {});
     if (rulesGameType === GAME_TYPES.LUDO) loadLudo().catch(() => {});
@@ -235,7 +280,6 @@ export default function App() {
 
       {screen === 'menu' && !playingSolo && (
         <div className={styles.floatingAudioSlot}>
-          <AccountButton />
           <AudioControl />
         </div>
       )}
@@ -245,6 +289,17 @@ export default function App() {
         <p className={accountStyles.toast} role="status">
           {note.text}
         </p>
+      )}
+
+      {myAccount && (
+        <FriendCalls
+          quiet={resuming || covered || !(playingSolo || inRoom || (screen === 'menu' && !pendingAction))}
+          inMatch={covered || !(playingSolo || inRoom || screen === 'menu')}
+          solo={solo.game}
+          onExitSolo={solo.exit}
+          name={myName}
+          avatar={myAvatar}
+        />
       )}
 
       {showCountdown && (
@@ -289,6 +344,12 @@ export default function App() {
         </Suspense>
       )}
 
+      {solo.game === 'alley' && (
+        <Suspense fallback={<div className={styles.loading3d}>Đang dọn hẻm...</div>}>
+          <SoloAlleyScreen myName={myName} myAvatar={myAvatar} onExit={solo.exit} />
+        </Suspense>
+      )}
+
       {playingSolo && inRoom && (
         <RoomCall
           key={solo.game}
@@ -310,6 +371,7 @@ export default function App() {
           myName={myName}
           myAvatar={myAvatar}
           inviteRoomId={inviteRoomId}
+          justSignedIn={Boolean(loginNote?.ok)}
           pendingAction={pendingAction}
           joinError={joinError}
           onCreateRoom={actions.createRoom}
@@ -567,6 +629,26 @@ export default function App() {
         </Suspense>
       )}
 
+      {screen === 'trap_alley' && (
+        <Suspense fallback={<div className={styles.loading3d}>Đang dọn hẻm...</div>}>
+          <AlleyScreen
+            roomId={roomId}
+            alley={alley}
+            players={players}
+            playersList={playersList}
+            mePlayer={mePlayer}
+            oppPlayer={oppPlayer}
+            socketId={socketId}
+            chatMsgs={chatMsgs}
+            onInput={actions.sendAlleyInput}
+            onAction={actions.playAlley}
+            onChat={actions.sendChat}
+            onForfeit={actions.forfeitGame}
+            onLeave={actions.leaveRoom}
+          />
+        </Suspense>
+      )}
+
       {screen === 'puppet_archers' && (
         <Suspense fallback={<div className={styles.loading3d}>Đang dựng sân khấu rối...</div>}>
           <ArcherScreen
@@ -699,9 +781,7 @@ export default function App() {
           reviewingBoard={reviewingBoard}
           playersList={playersList}
           socketId={socketId}
-          rejoinId={modal.rejoinId}
           choice={choice}
-          onRejoin={actions.rejoinRoom}
           onRematch={actions.requestRematch}
           onBackToLobby={actions.requestLobby}
           onLeaveRoom={actions.leaveRoom}

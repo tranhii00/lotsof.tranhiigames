@@ -52,6 +52,30 @@
   white-space: nowrap;
 }
 
+/* Narrow phones: the name gets a line of its own, the badge and the button go below it */
+@media (max-width: 420px) {
+  .teams {
+    gap: 8px;
+  }
+
+  .team {
+    padding: 8px;
+  }
+
+  .member {
+    flex-wrap: wrap;
+    gap: 3px 6px;
+  }
+
+  .memberName {
+    flex: 1 0 calc(100% - 28px);
+  }
+
+  .move {
+    margin-left: auto;
+  }
+}
+
 .bot {
   color: var(--muted);
 }
@@ -83,6 +107,21 @@
   background: transparent;
   border-color: transparent;
   color: var(--team);
+}
+
+.shuffle {
+  align-self: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+.shuffle:hover {
+  background: var(--surface-2);
 }
 
 .problem {

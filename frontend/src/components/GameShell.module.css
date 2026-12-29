@@ -419,6 +419,15 @@
   min-height: 0;
 }
 
+/* A phone held sideways, or a very small one: the sheet takes nearly the whole screen */
+@media (max-height: 600px) {
+  .mobileSheet {
+    height: calc(100dvh - 8px);
+    padding: 4px 10px max(8px, env(safe-area-inset-bottom));
+    gap: 4px;
+  }
+}
+
 /* Confirmation Modal */
 .confirmBackdrop {
   position: fixed;

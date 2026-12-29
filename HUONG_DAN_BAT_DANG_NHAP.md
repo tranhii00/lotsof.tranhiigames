@@ -1,6 +1,6 @@
 # Bật đăng nhập Google cho raymondgame.pages.dev
 
-Chưa làm các bước này thì web vẫn chạy như cũ, chỉ là không hiện nút "Lưu tiến trình".
+Chưa làm các bước này thì web vẫn chạy như cũ, chỉ là không hiện nút "Đăng nhập bằng Google".
 Làm một lần, khoảng 10 phút. Bạn tự làm vì cần tài khoản Google của bạn.
 
 ## 1. Tạo mã đăng nhập ở Google
@@ -48,7 +48,7 @@ npx wrangler secret put GOOGLE_CLIENT_ID --name tranhiigame
 npx wrangler secret put GOOGLE_CLIENT_SECRET --name tranhiigame
 ```
 
-Tải lại trang là nút "Lưu tiến trình" hiện ra, không phải đưa lên web lần nữa.
+Tải lại trang là nút "Đăng nhập bằng Google" hiện ra dưới ô mã phòng, không phải đưa lên web lần nữa.
 
 ## Tắt nhanh khi có chuyện
 

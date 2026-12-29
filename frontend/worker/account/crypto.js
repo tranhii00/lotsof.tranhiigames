@@ -26,20 +26,22 @@ function ticketKey(env) {
   return crypto.subtle.importKey('raw', text.encode(`room-ticket:${secret}`), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
 }
 
-export async function makeTicket(env, { u, p, room, client }, now = Date.now()) {
-  const body = toBase64Url(text.encode(JSON.stringify({ u, p, r: room, c: client, e: now + TICKET_MS })));
+/** n and a: name and character, only for the list of friends. */
+export async function makeTicket(env, { u, p, n, a, room, client }, now = Date.now()) {
+  const body = toBase64Url(text.encode(JSON.stringify({ u, p, n, a, r: room, c: client, e: now + TICKET_MS })));
   const mark = await crypto.subtle.sign('HMAC', await ticketKey(env), text.encode(body));
   return `${body}.${toBase64Url(new Uint8Array(mark))}`;
 }
 
-/** { u, p } when the ticket is real, fresh and meant for this seat in this room, otherwise null. */
+/** { u, p, n?, a? } when the ticket is real, fresh and meant for this seat in this room, otherwise null. */
 export async function readTicket(env, ticket, { room, client }, now = Date.now()) {
   try {
     if (typeof ticket !== 'string' || ticket.length > 1000) return null;
     const [body, mark] = ticket.split('.');
     if (!(await crypto.subtle.verify('HMAC', await ticketKey(env), fromBase64Url(mark), text.encode(body)))) return null;
     const t = JSON.parse(new TextDecoder().decode(fromBase64Url(body)));
-    return t.r === room && t.c === client && t.e > now ? { u: t.u, p: t.p } : null;
+    if (t.r !== room || t.c !== client || !(t.e > now)) return null;
+    return t.n === undefined ? { u: t.u, p: t.p } : { u: t.u, p: t.p, n: t.n, a: t.a };
   } catch {
     return null;
   }

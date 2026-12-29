@@ -263,6 +263,50 @@ describe('Matches in a room', () => {
     expect((await a.page.get('profile')).games[0].played).toBe(2);
   });
 
+  it('give the old seat to the same account that comes back in a new tab, except during a match', async () => {
+    const comeBack = async ({ env, connect }, person, id, name) => {
+      const ws = await connect(id, EVENTS.JOIN_ROOM, { playerName: name });
+      const { ticket } = await person.page.post('ticket', { room: 'ROOM01', client: id });
+      await ws.emit(EVENTS.LINK_ACCOUNT, { ticket });
+      return ws;
+    };
+    const lobby = await twoFriends();
+    lobby.room.saveRoom({ ...lobby.room.loadRoom(), players: { ...lobby.room.loadRoom().players, a: { ...lobby.room.loadRoom().players.a, score: 3 } } });
+    await lobby.a.ws.drop(); // The host this time
+    const ws = await comeBack(lobby, lobby.a, 'a2', 'Huy');
+    let room = lobby.room.loadRoom();
+    expect(Object.keys(room.players).sort()).toEqual(['a2', 'b']);
+    expect(room.players.a2).toMatchObject({ role: 'host', score: 3, slotIndex: 0, acc: lobby.a.pub });
+    expect(room.players.b.role).toBe('guest');
+    expect(room.disconnectedPlayers).toEqual({});
+    expect(Object.keys(lobby.b.ws.last(EVENTS.ROOM_MEMBERS).players).sort()).toEqual(['a2', 'b']);
+    await lobby.advance(60_000); // The clock of the old seat is gone too
+    room = lobby.room.loadRoom();
+    expect(Object.keys(room.players).sort()).toEqual(['a2', 'b']);
+
+    // Alone in the room: still alone afterwards, not together with the own ghost
+    await lobby.b.ws.emit(EVENTS.LEAVE_ROOM);
+    await ws.drop();
+    await comeBack(lobby, lobby.a, 'a3', 'Huy');
+    expect(lobby.room.loadRoom()).toMatchObject({ status: 'waiting', players: { a3: { role: 'host' } } });
+    expect(Object.keys(lobby.room.loadRoom().players)).toEqual(['a3']);
+
+    const match = await twoFriends();
+    await match.start();
+    await match.b.ws.drop();
+    await comeBack(match, match.b, 'b2', 'Minh');
+    expect(match.room.loadRoom().players.b).toBeDefined();
+    expect(match.room.loadRoom().spectators.b2).toBeDefined();
+  });
+
+  it('leave two connected devices of one account alone', async () => {
+    const { room, connect, b } = await twoFriends();
+    const second = await connect('b2', EVENTS.JOIN_ROOM, { playerName: 'Minh' });
+    const { ticket } = await b.page.post('ticket', { room: 'ROOM01', client: 'b2' });
+    await second.emit(EVENTS.LINK_ACCOUNT, { ticket });
+    expect(Object.keys(room.loadRoom().players).sort()).toEqual(['a', 'b', 'b2']);
+  });
+
   it('count for whoever stays when the other one leaves, even if the room closes right after', async () => {
     const { room, advance, a, b, start } = await twoFriends();
     await start();
@@ -289,16 +333,6 @@ describe('Matches in a room', () => {
     await advance(31_000);
     expect((await a.page.get('profile')).games[0]).toMatchObject({ wins: 1 });
     vi.restoreAllMocks();
-  });
-
-  it('keep the seat for five minutes while somebody signs in', async () => {
-    const { room, advance, b } = await twoFriends();
-    await b.ws.emit(EVENTS.SIGNING_IN);
-    await b.ws.drop();
-    await advance(120_000);
-    expect(room.loadRoom().players.b).toBeDefined();
-    await advance(200_000);
-    expect(room.loadRoom().players.b).toBeUndefined();
   });
 
   it('forget somebody who deletes the account, but not the matches of the other one', async () => {

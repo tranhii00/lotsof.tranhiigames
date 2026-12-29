@@ -3,7 +3,7 @@ import { TEAMS } from '../../shared/teams.js';
 import styles from './TeamPicker.module.css';
 
 /** Two columns like a lobby in Valorant: tap the other side to move there, as often as you like. */
-export default function TeamPicker({ playersList, teams, socketId, isHost, readyStatus, problem, bots = 0, badgeOf, onPick }) {
+export default function TeamPicker({ playersList, teams, socketId, isHost, readyStatus, problem, bots = 0, badgeOf, onPick, onShuffle }) {
   const canMove = (p) => p.id === socketId || isHost;
   return (
     <div className={styles.box}>
@@ -52,6 +52,11 @@ export default function TeamPicker({ playersList, teams, socketId, isHost, ready
           );
         })}
       </div>
+      {isHost && playersList.length > 2 && onShuffle && (
+        <button type="button" className={styles.shuffle} onClick={onShuffle}>
+          Xáo đội ngẫu nhiên
+        </button>
+      )}
       {problem && (
         <p className={styles.problem} role="status">
           ⚠ {problem}

@@ -4,6 +4,7 @@ import { loadVolume } from './volume';
 // because an mp3 never starts or ends exactly where it was cut.
 const LOOP = { url: '/nhac-nen.mp3', from: 0.5, seconds: 96 };
 const FILM = { url: '/nhac-intro.mp3' };
+const DUCKED = 0.3; // How much of the music stays while somebody talks
 /** Seconds into the opening film: the title lands and the loop takes over (ARENA + LANDED in introScene.js). */
 export const FILM_LANDS = 6.47;
 
@@ -23,8 +24,10 @@ function isWanted() {
 export class Music {
   constructor() {
     this.volume = loadVolume('bgmVolume', 30) / 100;
+    this.ducked = false;
     this.on = false; // The person wants music
-    this.mode = 'loop'; // 'loop' | 'wait' (the film is about to start) | 'film'
+    this.mode = 'loop'; // 'loop' | 'film'
+    this.landsAt = null; // When the film's title lands, on the clock of ctx; null while its music has not begun
     this.ctx = null;
     this.out = null;
     this.playing = {}; // { loop, film }: what sounds or is about to
@@ -46,14 +49,29 @@ export class Music {
     if (this.guest) this.guest.pause();
     else this.ctx?.suspend().catch(() => {});
     this.guest = guest;
-    guest?.setVolume(this.volume);
+    guest?.setVolume(this._loudness());
     if (isWanted()) this.play();
+  }
+
+  _loudness() {
+    return this.volume * (this.ducked ? DUCKED : 1);
+  }
+
+  _applyVolume(seconds) {
+    this.guest?.setVolume(this._loudness());
+    if (this.out) this.out.gain.setTargetAtTime(this._loudness(), this.ctx.currentTime, seconds);
+  }
+
+  /** Steps back while somebody talks (see ducking.js). The volume the person chose stays as it is. */
+  duck(on) {
+    if (this.ducked === on) return;
+    this.ducked = on;
+    this._applyVolume(on ? 0.07 : 0.3);
   }
 
   setVolume(vol) {
     this.volume = Math.max(0, Math.min(1, vol));
-    this.guest?.setVolume(this.volume);
-    if (this.out) this.out.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.03);
+    this._applyVolume(0.03);
     try {
       localStorage.setItem('bgmVolume', Math.round(this.volume * 100).toString());
     } catch {
@@ -73,7 +91,9 @@ export class Music {
       return;
     }
     if (!this._wake()) return;
-    if (this.mode === 'loop' && !this.playing.loop) this._startLoop(this.ctx.currentTime);
+    if (this.mode === 'film') {
+      if (this.landsAt === null) this._joinFilm((performance.now() - this.filmBegan) / 1000);
+    } else if (!this.playing.loop) this._startLoop(this.ctx.currentTime);
   }
 
   pause() {
@@ -82,18 +102,20 @@ export class Music {
     this.ctx?.suspend().catch(() => {});
   }
 
-  /** The door shows "touch to begin": quiet until then. */
-  waitForFilm() {
-    this.mode = 'wait';
-    this._stop();
-    if (this.on) this._bytes(FILM).catch(() => {});
-  }
-
+  /** Nobody may have touched the page yet: then the film is silent, and its music comes in with the first touch. */
   startFilm() {
     this._stop();
     this.mode = 'film';
-    if (!this.on || !this._wake()) return;
-    const begin = this.ctx.currentTime;
+    this.landsAt = null;
+    this.filmBegan = performance.now();
+    if (!this.on) return;
+    if (!mayPlay()) this._bytes(FILM).catch(() => {});
+    else if (this._wake()) this._joinFilm(0);
+  }
+
+  /** passed: how many seconds of the film are over. */
+  _joinFilm(passed) {
+    const begin = this.ctx.currentTime - passed;
     this.landsAt = begin + FILM_LANDS;
     const turn = this.turn;
     this._sound(FILM)
@@ -109,7 +131,11 @@ export class Music {
   endFilm() {
     const { mode } = this;
     this.mode = 'loop';
-    if (mode !== 'film' || !this.on || !this.ctx) return;
+    if (mode !== 'film' || !this.on) return;
+    if (this.landsAt === null) {
+      this.play();
+      return;
+    }
     if (this.ctx.currentTime < this.landsAt) {
       this._stop(0.3);
       this._startLoop(this.ctx.currentTime + 0.12);
@@ -126,7 +152,7 @@ export class Music {
         this.ctx = new AudioCtx();
       }
       this.out = this.ctx.createGain();
-      this.out.gain.value = this.volume;
+      this.out.gain.value = this._loudness();
       this.out.connect(this.ctx.destination);
     }
     if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});

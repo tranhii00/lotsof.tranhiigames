@@ -37,6 +37,19 @@ export async function copyText(text) {
 // Phones have a proper share sheet (Zalo, Messenger...); on a laptop copying is what people expect
 const hasShareSheet = () => typeof navigator.share === 'function' && window.matchMedia('(pointer: coarse)').matches;
 
+/** Hands a text to Zalo, Messenger... on a phone, otherwise copies it: 'shared' | 'copied' | 'failed' | 'closed' */
+export async function shareText(text) {
+  if (hasShareSheet()) {
+    try {
+      await navigator.share({ text });
+      return 'shared';
+    } catch (err) {
+      if (err?.name === 'AbortError') return 'closed';
+    }
+  }
+  return (await copyText(text)) ? 'copied' : 'failed';
+}
+
 /** done: 'link' | 'code' | 'failed' for a moment after copying, otherwise null. */
 export function useInvite(roomId) {
   const [done, setDone] = useState(null);
