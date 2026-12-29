@@ -154,9 +154,15 @@ export default function App() {
   const [errand, setErrand] = useState(null); // { pub } | { game }
   const { createRoom, selectGame } = actions;
   const lobbyName = myName || account.user?.name || '';
+  // Quick taps land before React has greyed out the button: without this each one would open its own room
+  const openingRoom = useRef(false);
+  useEffect(() => {
+    if (!pendingAction) openingRoom.current = false;
+  }, [pendingAction]);
   const openRoom = useCallback(
     (then = null) => {
-      if (pendingAction) return;
+      if (pendingAction || openingRoom.current) return;
+      openingRoom.current = true;
       setErrand(then);
       createRoom(lobbyName, myAvatar);
     },

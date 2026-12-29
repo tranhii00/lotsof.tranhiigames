@@ -68,7 +68,7 @@ function EditMe({ user, onDone }) {
         </p>
       )}
       <span id="profile-avatar">Nhân vật</span>
-      <AvatarPicker value={avatar} onChange={setAvatar} labelledBy="profile-avatar" className={styles.avatars} itemClass={styles.avatar} />
+      <AvatarPicker value={avatar} onChange={setAvatar} labelledBy="profile-avatar" className={styles.avatars} itemClass={styles.avatar} enterSubmits />
       {taken && (
         <p className={styles.note} role="status">
           Trong phòng này đã có người dùng {avatar.name}. Hồ sơ vẫn đổi, còn ở phòng này bạn giữ nhân vật cũ.

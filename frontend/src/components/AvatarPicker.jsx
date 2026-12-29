@@ -2,8 +2,14 @@ import { AVATARS } from '../constants';
 import Critter from './Critter';
 
 /** The twelve characters. Tab stops once at them, the arrows walk through. */
-export default function AvatarPicker({ value, onChange, labelledBy, className, itemClass }) {
+export default function AvatarPicker({ value, onChange, labelledBy, className, itemClass, enterSubmits }) {
   const walk = (e) => {
+    // The character under the finger is chosen already, so Enter saves the form. Not at the front door, where it would open a room
+    if (e.key === 'Enter' && enterSubmits) {
+      e.preventDefault();
+      e.currentTarget.closest('form').requestSubmit();
+      return;
+    }
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
     if (!step) return;
     e.preventDefault();

@@ -99,7 +99,7 @@ export default function HomeScreen({ myName, myAvatar, settings, pendingAction, 
                 setCode(extractRoomCode(e.clipboardData.getData('text')));
                 forgetError();
               }}
-              placeholder="Mã phòng bạn bè"
+              placeholder="Mã phòng"
               autoCapitalize="characters"
               autoComplete="off"
               spellCheck={false}

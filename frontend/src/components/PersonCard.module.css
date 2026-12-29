@@ -108,4 +108,10 @@
   .card canvas {
     display: none;
   }
+
+  /* Without the character the name starts at the top, beside the close button */
+  .name,
+  .tag {
+    padding: 0 40px;
+  }
 }
