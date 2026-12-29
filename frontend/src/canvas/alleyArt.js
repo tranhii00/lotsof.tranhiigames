@@ -393,7 +393,7 @@ export function paintCard(canvas, item, rot = 0) {
 
 /** Water out of a bucket: k = 0..1 through the time it runs. */
 export function drawJet(g, bucket, k) {
-  const far = (bucket.reach + 0.45) * Math.min(1, k * 3.5);
+  const far = Math.max(0.7, bucket.reach + 0.45) * Math.min(1, k * 3.5); // Right against something it still splashes on it
   const thin = k > 0.7 ? (1 - k) / 0.3 : 1;
   g.save();
   g.translate(bucket.x + bucket.dx * 0.35, bucket.y);

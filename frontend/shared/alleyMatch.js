@@ -3,7 +3,7 @@
 // server for games in a room (there everybody picks and places at the same time).
 import { DT, ITEMS, ITEM_IDS, LEVELS, covers, placeProblem } from './alleyRules.js';
 import { newRacer, newRun, placeHome, stepRun } from './alleyRun.js';
-import { PathSearch, choosePick, choosePlace, planKeys } from './alleyBot.js';
+import { PathSearch, choosePick, choosePlace, planKeys, shapeSearch } from './alleyBot.js';
 
 /** The van only has a few hot loaves left: coins for arriving first, second... */
 export const PRIZES = [5, 3, 2, 1];
@@ -17,8 +17,10 @@ export const READY = 2.2; // Before a run: a look at the alley
 const RUN_SECONDS = { 1: 35, 2: 35, 3: 40, 4: 45 }; // Then the van leaves
 const RESULT = 5;
 const BOT_THINKS = 0.75;
-const AWAY_WAITS = 2; // Seconds the others wait for somebody without a connection
+const AWAY_WAITS = 3; // Seconds without a connection before the others stop waiting: loading the page again takes less
 const SEARCH_MS = 7; // Per step of the clock, so the picture does not stutter
+const SHAPE_NODES = 4; // So many times faster: that search is cheap, and everybody is waiting for it
+const BOT_TRIES = 12_000;
 const FEW = { slipper: 2, speaker: 2 }; // More of these in one alley is only noise
 
 /** Small seeded random numbers, so a match can be repeated. */
@@ -51,6 +53,7 @@ export class AlleyMatch {
     this.trail = null;
     this.winner = null;
     this.away = {}; // { [id]: true } without a connection right now
+    this.awayFor = {}; // { [id]: for how many seconds }
     this.runners = [];
     this.gain = {};
     if (saved?.stage === 'run') {
@@ -300,7 +303,7 @@ export class AlleyMatch {
     for (const id of this.waiting) {
       if (this.phase !== phase) return;
       const p = this.player(id);
-      if (late || (p.bot && this.clock >= BOT_THINKS) || (this.away[id] && this.clock >= AWAY_WAITS)) {
+      if (late || (p.bot && this.clock >= BOT_THINKS) || this.awayFor[id] >= AWAY_WAITS) {
         if (late && !p.bot) this._say('slow', { id });
         this._act(id);
         // Out of time means out of time: the second half of the manholes, too
@@ -312,6 +315,7 @@ export class AlleyMatch {
   // ── Is there still a way through? ─────────────────────────────
   _startCheck() {
     this.search = new PathSearch(this.world, { rng: this.rng });
+    this.shape = null;
     if (this.phase !== 'check') this._enter('check');
   }
 
@@ -322,12 +326,20 @@ export class AlleyMatch {
   }
 
   _check() {
-    if (!this._work(this.search)) return;
-    const { keys, trail } = this.search;
+    if (!this.search.done && !this._work(this.search)) return;
+    if (this.search.gaveUp) {
+      // Too much moves to try every moment. Only a way that is closed for good costs somebody their thing.
+      this.shape ||= shapeSearch(this.world, this.rng);
+      if (this.nodes) this.shape.work(this.nodes * SHAPE_NODES);
+      else this.shape.workFor(SEARCH_MS * 1.5);
+      if (!this.shape.done) return;
+    }
+    const { keys, trail, gaveUp } = this.shape || this.search;
     if (keys) this.trail = trail;
     // Blocked: the newest thing goes, until somebody can get through. The alley itself always can be crossed.
-    const gone = keys ? null : this.pieces.at(-1);
+    const gone = keys || gaveUp ? null : this.pieces.at(-1);
     this.search = null;
+    this.shape = null;
     if (!gone) {
       this._startReady();
       return;
@@ -354,7 +366,7 @@ export class AlleyMatch {
       if (!p.bot) continue;
       const start = Math.round((this.sharp ? 0.3 + this.rng() * 0.8 : 0.9 + this.rng() * 1.9) / DT);
       const blind = this.rng() < (this.sharp ? 0.15 : 0.4);
-      const search = new PathSearch(this.world, { lane: laneOf(p.id), from: start, blind, wobble: this.sharp ? 0.2 : 0.6, rng: this.rng });
+      const search = new PathSearch(this.world, { lane: laneOf(p.id), from: start, blind, wobble: this.sharp ? 0.2 : 0.6, limit: BOT_TRIES, rng: this.rng });
       this.plans[p.id] = { search, start };
     }
     this._enter('ready');
@@ -496,6 +508,7 @@ export class AlleyMatch {
 
   tickClock() {
     this.clock += DT;
+    for (const { id } of this.players) this.awayFor[id] = this.away[id] ? (this.awayFor[id] || 0) + DT : 0;
     if (this.phase === 'pick' || this.phase === 'place') this._build();
     else if (this.phase === 'check') this._check();
     else if (this.phase === 'score' && this.clock >= RESULT) this._afterScore();

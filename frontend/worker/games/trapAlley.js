@@ -166,7 +166,7 @@ function runAlleyTick(ctx) {
     for (const r of match.runners) if (!match.player(r.id).out) advance(rt, r, now, Boolean(match.away[r.id]));
     if (!match.watch(passed / 1000)) {
       const e = match.drain().filter((o) => !SILENT.has(o.k));
-      ctx.broadcast(EVENTS.ALLEY_STATE, { s: match.round, r: packAll(match), f: match.run.fell, e });
+      ctx.broadcast(EVENTS.ALLEY_STATE, { s: match.round, n: Math.floor(now), r: packAll(match), f: match.run.fell, e });
       return;
     }
   }

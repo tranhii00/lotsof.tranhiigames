@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { COLS, KEY_JUMP, KEY_RIGHT, ROWS } from '../shared/alleyRules.js';
+import { AlleyMatch } from '../shared/alleyMatch.js';
+import { COLS, KEY_JUMP, KEY_RIGHT, LEVELS, ROWS, placeProblem } from '../shared/alleyRules.js';
+import { newRacer, newRun, stepRun } from '../shared/alleyRun.js';
 import { DEFAULT_SETTINGS, EVENTS, GAME_TYPES } from '../shared/protocol.js';
 import { buildResultModal, createInitialState, gameReducer } from '../src/state/gameReducer.js';
 import { RemoteAlley } from '../src/utils/alleySource.js';
@@ -88,9 +90,74 @@ function build(source, id) {
   source.skip(id);
 }
 
+const piece = (item, x, y, rot = 0, more = {}) => ({ id: x * 100 + y, item, x, y, rot, by: 'z', ...more });
+
 const hop = ({ source }) => KEY_RIGHT | (Math.floor(source.time * 3) % 2 ? KEY_JUMP : 0);
 
+describe('Luật Hẻm Lắm Bẫy', () => {
+  it.each([[9.75, 9.66], [11.25, 11.34]])('cửa cuốn sập ngay mép người đứng ở %f thì đẩy ra ngoài, không hút vào', (x, out) => {
+    const run = newRun(LEVELS[0], [piece('plank', 9, 8), piece('door', 10, 5)], 1e6);
+    const r = Object.assign(newRacer(LEVELS[0], 'a', 0), { x, y: 8 });
+    for (let i = 0; i < 200; i++) stepRun(run, r, 0, []);
+    expect(r.state).toBe('run');
+    expect(r.x).toBeCloseTo(out, 2);
+  });
+
+  it('không cho bít miệng nắp cống đã đặt', () => {
+    const pieces = [piece('hole', 10, 6)];
+    for (const item of ['box', 'plank', 'hole']) expect(placeProblem(LEVELS[0], pieces, item, 11, 6)).not.toBe('');
+    expect(placeProblem(LEVELS[0], pieces, 'box', 13, 6)).toBe('');
+  });
+
+  it('trượt khay dầu rồi rơi là dính bẫy của người đặt', () => {
+    const run = newRun(LEVELS[0], [piece('oil', 11, 10)], 1e6);
+    const r = Object.assign(newRacer(LEVELS[0], 'a', 0), { x: 11.5, y: 10 });
+    for (let i = 0; i < 300 && r.state === 'run'; i++) stepRun(run, r, KEY_RIGHT, []);
+    expect(r).toMatchObject({ state: 'dead', hit: 0 });
+  });
+
+  it('đội dọn hẻm chỉ bỏ đồ khi đường bịt thật', () => {
+    const wall = (x) => [1, 3, 5, 7, 9, 11].map((y) => piece('chairs', x, y));
+    const cleared = (pieces) => {
+      const saved = { pieces, nextPiece: 9999, round: 1, stage: 'run', coins: {}, missed: {}, places: {} };
+      const match = new AlleyMatch({ seed: 3, nodes: 400, saved, players: ['a', 'b'].map((id) => ({ id, name: id, bot: false })) });
+      for (let i = 0; i < 6000 && match.phase === 'check'; i++) match.step();
+      expect(match.phase).toBe('ready');
+      return match.drain().filter((e) => e.k === 'cleared').length;
+    };
+    expect(cleared([...wall(19), piece('slipper', 17, 12)])).toBe(0);
+    expect(cleared([...wall(12), piece('slipper', 19, 12)])).toBeGreaterThan(0);
+  });
+});
+
 describe('Hẻm Lắm Bẫy trong phòng', () => {
+  it('đồng hồ trang chậm hơn máy chủ 2 giây thì tự bắt kịp và vẫn nghe phím', async () => {
+    const { pages, match, run } = await play(['a', 'b']);
+    await run(70, { stop: () => match()?.phase === 'run' });
+    const { source } = pages.a;
+    source.startAt += 2000;
+    const before = source.clock;
+    await run(1.5);
+    expect(source.clock - before).toBeGreaterThan(150); // A second and a half is 90 steps
+    const { x } = match().runners.find((r) => r.id === 'a');
+    await run(0.4, { keys: ({ id }) => (id === 'a' ? KEY_RIGHT : 0) });
+    expect(match().runners.find((r) => r.id === 'a').x).toBeGreaterThan(x + 1);
+  }, 30_000);
+
+  it('mất mạng một chút lúc đang đặt đồ thì vẫn giữ món', async () => {
+    const { match, run, room } = await play(['a', 'b'], { pace: 'slow' });
+    await run(60, { stop: () => match()?.phase === 'place' });
+    await run(4, { idle: ['a', 'b'] });
+    const held = match().holding('b');
+    expect(held).toBeTruthy();
+    const gone = room();
+    gone.disconnectedPlayers = { ...gone.disconnectedPlayers, b: true };
+    await run(1.5, { idle: ['a', 'b'] });
+    expect(match().holding('b')).toBe(held);
+    await run(3, { idle: ['a', 'b'] });
+    expect(match().holding('b')).not.toBe(held);
+  }, 30_000);
+
   it('cài đặt lạ được đưa về mặc định', () => {
     expect(sanitizeSettings(TYPE, { level: 9, targetScore: 5, pace: 'x' })).toEqual(DEFAULT_SETTINGS[TYPE]);
     expect(sanitizeSettings(TYPE, { level: 2, targetScore: 30, pace: 'slow' })).toEqual({ level: 2, targetScore: 30, pace: 'slow' });

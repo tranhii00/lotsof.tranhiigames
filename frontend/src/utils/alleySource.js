@@ -8,6 +8,10 @@ const TICKS_PER_MS = 0.06;
 const KEEP = 150; // Own steps remembered for corrections
 const AHEAD = 26; // Steps others are carried forward from their last known place
 const PENDING_MS = 2000; // An answer that takes longer is not coming
+const BEHIND = 8; // Steps my clock may be behind the server's before it is put right...
+const HURRY = 2; // ...by so many steps with every message, which is about twice the speed...
+const LOST = 90; // ...or at once when it is this far behind
+const MOST_NEWS = 200; // Events kept while the page is in the background and nobody asks for them
 
 /** Before a step: where the runner was, so the picture can be drawn between two steps. */
 const remember = (r) => {
@@ -320,9 +324,23 @@ export class RemoteAlley {
     r.py = r.ground || r.state !== 'run' ? r.y : r.y - r.vy * DT;
   }
 
-  /** s: round, r: { id: pack }, f: when each pot was set off, e: what happened to the others. */
-  receive({ s, r: packs, f, e: events }) {
+  /**
+   * A phone that slept, or a first message that came late, leaves my clock behind for the whole run. The server does not
+   * wait that long: it moves my runner on by itself, and a clock behind that runner would never read a key again.
+   */
+  _setClock(theirs, mine) {
+    const { clock } = this;
+    let next = clock;
+    if (theirs - clock > LOST) next = theirs;
+    else if (theirs - clock > BEHIND) next = clock + HURRY;
+    if (mine > next) next = mine + 1;
+    this.startAt -= (next - clock) / TICKS_PER_MS;
+  }
+
+  /** s: round, n: the server's clock, r: { id: pack }, f: when each pot was set off, e: what happened to the others. */
+  receive({ s, n = 0, r: packs, f, e: events }) {
     if (!this.running || s !== this.runRound) return;
+    this._setClock(n, packs[this.meId]?.[0] || 0);
     const now = Math.max(0, Math.floor(this.clock));
     const mine = packs[this.meId];
     const heardTick = mine ? mine[0] : 0;
@@ -334,6 +352,7 @@ export class RemoteAlley {
       if (!ahead) this.run.fell[k] = theirs;
     });
     for (const e of events) if (e.id !== this.meId || !this._known(e)) this.events.push(e);
+    if (this.events.length > MOST_NEWS) this.events.splice(0, this.events.length - MOST_NEWS);
     this.told = this.told.filter((t) => t.tick > heardTick - 30);
 
     for (const r of this.runners) {

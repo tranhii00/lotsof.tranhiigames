@@ -11,12 +11,12 @@ export const FILM_LANDS = 6.47;
 /** False until the first touch: browsers keep a page silent before it, and complain when it tries. */
 const mayPlay = () => typeof window !== 'undefined' && navigator.userActivation?.hasBeenActive !== false;
 
-/** Did the person leave the music on? */
-function isWanted() {
+/** Did the person leave the music on? otherwise: the answer where the browser remembers nothing. */
+function isWanted(otherwise) {
   try {
     return localStorage.getItem('bgmMuted') !== '1';
   } catch {
-    return true;
+    return otherwise;
   }
 }
 
@@ -26,6 +26,7 @@ export class Music {
     this.volume = loadVolume('bgmVolume', 30) / 100;
     this.ducked = false;
     this.on = false; // The person wants music
+    this.off = false; // The person has turned it off since the page was opened
     this.mode = 'loop'; // 'loop' | 'film'
     this.landsAt = null; // When the film's title lands, on the clock of ctx; null while its music has not begun
     this.ctx = null;
@@ -50,7 +51,7 @@ export class Music {
     else this.ctx?.suspend().catch(() => {});
     this.guest = guest;
     guest?.setVolume(this._loudness());
-    if (isWanted()) this.play();
+    if (isWanted(!this.off)) this.play();
   }
 
   _loudness() {
@@ -82,6 +83,7 @@ export class Music {
   /** Safe to call on every touch: carries on where it was. */
   play() {
     this.on = true;
+    this.off = false;
     if (this.guest) {
       this.guest.play();
       return;
@@ -98,6 +100,7 @@ export class Music {
 
   pause() {
     this.on = false;
+    this.off = true;
     this.guest?.pause();
     this.ctx?.suspend().catch(() => {});
   }

@@ -413,6 +413,39 @@
   box-shadow: none;
 }
 
+/* Laptops with a low window: closer together, so the button to start is in sight */
+@media (min-width: 561px) and (max-height: 800px) {
+  .mainCard {
+    gap: 11px;
+    padding-top: 13px;
+  }
+
+  .section {
+    gap: 7px;
+  }
+
+  .rulesList,
+  .settingsBox {
+    gap: 6px;
+  }
+
+  .ruleItem {
+    padding-block: 6px;
+  }
+
+  .settingsBox {
+    padding-block: 8px;
+  }
+
+  .playerCard {
+    padding-block: 7px;
+  }
+
+  .ctaRow {
+    padding-top: 9px;
+  }
+}
+
 @media (max-width: 560px) {
   .mainCard {
     padding: 16px;

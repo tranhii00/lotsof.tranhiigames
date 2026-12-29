@@ -1,5 +1,5 @@
 import {
-  COLS, FAN_REACH, ITEMS, MOP, ROWS, SPLASH, WAVE, aimOf, covers, doorAt, gunLoads, heatOf, isCalm, mopEnds, sinceSplash, sizeOf, slippersAt, splashAt, waveAt,
+  COLS, FAN_REACH, ITEMS, MOP, ROWS, SPLASH, WAVE, aimOf, airAt, covers, doorAt, doorsShut, gunLoads, gushAt, heatOf, isCalm, mopEnds, sinceSplash, sizeOf, slippersAt, splashAt, waveAt,
 } from '../../shared/alleyRules.js';
 import { potNow } from '../../shared/alleyRun.js';
 import { DOWN, LEFT, RIGHT } from '../../shared/bombRules.js';
@@ -119,6 +119,7 @@ export class AlleyScene {
     const moving = match.phase === 'run' || match.phase === 'score' || match.phase === 'ready' || match.phase === 'over';
     const t = moving ? match.time : this.clock; // While building, things show what they are going to do
     const still = this.reducedMotion;
+    const shut = doorsShut(match.world, t);
 
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.drawImage(this._backdrop(match.level), 0, 0);
@@ -134,9 +135,9 @@ export class AlleyScene {
     drawVan(g, goal.x + this.vanAway, goal.y, still ? 0.3 : this.clock);
 
     // Wind first, behind everything
-    for (const p of match.pieces) if (p.item === 'fan') this._wind(match, p);
+    for (const p of match.pieces) if (p.item === 'fan') this._wind(match, p, shut);
 
-    for (const wave of match.world.waves) this._wave(wave, waveAt(t), t);
+    for (const wave of match.world.waves) this._wave(wave, wave.reach[shut ? 1 : 0], waveAt(t), t);
     if (match.phase === 'place' || match.phase === 'ready') this._pairs(match);
     match.pieces.forEach((p, i) => this._piece(match, p, i, t, moving, colors));
     this._water(match, t);
@@ -149,7 +150,7 @@ export class AlleyScene {
       const p = match.player(r.id);
       if (p && !(p.out && r.state === 'dead')) this._runner(match, r, p, colors, seats, dt, blend);
     }
-    if (moving) match.world.pots.forEach((pot, k) => this._pot(match, pot, k, t * 60));
+    if (moving) match.world.pots.forEach((pot, k) => this._pot(match, pot, k, t * 60, colors));
 
     this.shouts = this.shouts.filter((s) => (s.life -= dt) > 0);
     this.bits = this.bits.filter((b) => (b.life -= dt) > 0);
@@ -192,7 +193,7 @@ export class AlleyScene {
     }
   }
 
-  _wind(match, p) {
+  _wind(match, p, shut) {
     const { g } = this;
     const { world } = match;
     const [dx, dy] = aimOf(p);
@@ -200,7 +201,7 @@ export class AlleyScene {
     while (n < FAN_REACH) {
       const x = p.x + dx * (n + 1);
       const y = p.y + dy * (n + 1);
-      if (x < 0 || x >= COLS || y < 0 || y >= ROWS || world.cells[y * COLS + x]) break;
+      if (!airAt(world.cells, x, y, dy, shut) || isCalm(match.level, x, y)) break;
       n++;
     }
     if (!n) return;
@@ -220,7 +221,7 @@ export class AlleyScene {
   }
 
   /** Where the loudspeaker is going to blow, and the blast itself. */
-  _wave(wave, state, t) {
+  _wave(wave, reach, state, t) {
     if (state === 'idle') return;
     const { g } = this;
     g.save();
@@ -228,7 +229,7 @@ export class AlleyScene {
     g.rotate(Math.atan2(wave.dy, wave.dx));
     g.lineWidth = state === 'blow' ? 0.14 : 0.06;
     g.strokeStyle = state === 'blow' ? 'rgba(150, 225, 255, 0.95)' : 'rgba(150, 225, 255, 0.45)';
-    for (let k = 1; k <= wave.reach; k++) {
+    for (let k = 1; k <= reach; k++) {
       const shift = state === 'blow' && !this.reducedMotion ? (t * 9) % 1 : 0.4;
       g.beginPath();
       g.arc(k + shift - 0.9, 0, 0.8, -0.75, 0.75);
@@ -239,30 +240,46 @@ export class AlleyScene {
 
   /** Which manhole leads where. */
   _pairs(match) {
-    const { g } = this;
     match.world.mates.forEach((mate, i) => {
-      if (mate < i) return;
-      const [a, b] = [match.pieces[i], match.pieces[mate]];
-      g.setLineDash([0.12, 0.28]);
-      g.lineDashOffset = this.reducedMotion ? 0 : -this.clock * 0.9;
-      g.strokeStyle = 'rgba(160, 240, 230, 0.6)';
-      g.lineWidth = 0.09;
-      g.beginPath();
-      g.moveTo(a.x + 0.5, a.y + 0.5);
-      g.lineTo(b.x + 0.5, b.y + 0.5);
-      g.stroke();
-      g.setLineDash([]);
-      g.lineDashOffset = 0;
+      if (mate >= i) this._thread(match.pieces[i], match.pieces[mate]);
     });
+  }
+
+  _thread(a, b) {
+    const { g } = this;
+    g.setLineDash([0.12, 0.28]);
+    g.lineDashOffset = this.reducedMotion ? 0 : -this.clock * 0.9;
+    g.strokeStyle = 'rgba(160, 240, 230, 0.6)';
+    g.lineWidth = 0.09;
+    g.beginPath();
+    g.moveTo(a.x + 0.5, a.y + 0.5);
+    g.lineTo(b.x + 0.5, b.y + 0.5);
+    g.stroke();
+    g.setLineDash([]);
+    g.lineDashOffset = 0;
+  }
+
+  /** Whose trap this is: coins come from it. */
+  _dot(x, y, color) {
+    if (!color) return;
+    const { g } = this;
+    g.beginPath();
+    g.arc(x, y, 0.13, 0, Math.PI * 2);
+    g.fillStyle = color;
+    g.fill();
+    g.strokeStyle = '#fff';
+    g.lineWidth = 0.05;
+    g.stroke();
   }
 
   /** Water from the buckets, and steam where it meets a hot grill. */
   _water(match, t) {
     const { g } = this;
-    const { buckets, steams } = match.world;
+    const { buckets } = match.world;
     if (!buckets.length) return;
     const since = sinceSplash(t);
-    if (splashAt(t) === 'flow') for (const bucket of buckets) if (bucket.reach) drawJet(g, bucket, since / SPLASH.flow);
+    const { steams, shut } = gushAt(match.world, t);
+    if (splashAt(t) === 'flow') for (const bucket of buckets) drawJet(g, { ...bucket, reach: bucket.reach[shut ? 1 : 0] }, since / SPLASH.flow);
     if (since > SPLASH.steam) return;
     const k = since / SPLASH.steam;
     for (const s of steams) {
@@ -288,16 +305,7 @@ export class AlleyScene {
     drawItem(g, p.item, {
       rot: p.rot, t: this.reducedMotion ? 0 : this.clock, heat: p.item === 'grill' ? heatOf(match.world, i, t) : undefined, squash, ends, door: doorAt(t), wave: waveAt(t), loads: gunLoads(t), splash: splashAt(t), second: Boolean(p.pair && p.pair !== p.id),
     });
-    // Whose it is: coins come from it
-    if (ITEMS[p.item].kind === 'trap' && colors[p.by]) {
-      g.beginPath();
-      g.arc(0.14, 0.86, 0.13, 0, Math.PI * 2);
-      g.fillStyle = colors[p.by];
-      g.fill();
-      g.strokeStyle = '#fff';
-      g.lineWidth = 0.05;
-      g.stroke();
-    }
+    if (ITEMS[p.item].kind === 'trap' && !ends) this._dot(0.14, 0.86, colors[p.by]);
     g.restore();
     if (ends) {
       drawMopArms(g, mop.x, mop.y, ends);
@@ -311,14 +319,15 @@ export class AlleyScene {
       g.arc(0.5, 0.5, MOP.reach + MOP.size, 0, Math.PI * 2);
       g.stroke();
       g.setLineDash([]);
+      this._dot(0.14, 0.86, colors[p.by]);
       g.restore();
     }
   }
 
-  _pot(match, pot, k, tick) {
+  _pot(match, pot, k, tick, colors) {
     const { g } = this;
     const now = potNow(match.run, k, tick);
-    const { id } = match.pieces[pot.i];
+    const { id, by } = match.pieces[pot.i];
     if (now.state === 'gone' && this.pots[id] === 'fall' && pot.floor < ROWS) {
       this._puff(12, pot.x, pot.floor - 0.2, { color: '#c8643c', speed: 5, up: 3, life: 0.6, weight: 20 });
       this.onSmash?.();
@@ -328,7 +337,7 @@ export class AlleyScene {
       // Where it is going to land
       g.fillStyle = 'rgba(255, 90, 76, 0.4)';
       g.beginPath();
-      g.ellipse(pot.x, pot.floor, 0.5, 0.13, 0, 0, Math.PI * 2);
+      g.ellipse(pot.x, Math.min(pot.floor, ROWS - 0.18), 0.5, 0.13, 0, 0, Math.PI * 2);
       g.fill();
     }
     if (now.state === 'gone') {
@@ -346,6 +355,7 @@ export class AlleyScene {
       g.stroke();
     }
     drawPot(g, pot.x, now.y, now.state === 'shake' ? Math.sin(now.t * 60) * 0.16 : 0);
+    this._dot(pot.x - 0.36, now.y - 0.04, colors[by]);
     g.globalAlpha = 1;
   }
 
@@ -366,11 +376,14 @@ export class AlleyScene {
       return;
     }
     const { w, h } = sizeOf(ghost.item, ghost.rot);
+    const half = match.half[ghost.id];
+    const first = ghost.item === 'hole' && half ? match.pieces.find((p) => p === half || p.id === half) : null;
+    if (first) this._thread(first, ghost);
     this._reach(ghost, match);
     g.save();
     g.translate(ghost.x, ghost.y);
     g.globalAlpha = 0.85;
-    drawItem(g, ghost.item, { rot: ghost.rot, t: this.clock, second: Boolean(match.half[ghost.id]) });
+    drawItem(g, ghost.item, { rot: ghost.rot, t: this.clock, second: Boolean(half) });
     g.globalAlpha = 1;
     g.fillStyle = ghost.ok ? 'rgba(74, 222, 128, 0.24)' : 'rgba(255, 82, 82, 0.4)';
     g.strokeStyle = ghost.ok ? '#6ef0a0' : '#ff6b5e';
@@ -398,7 +411,7 @@ export class AlleyScene {
     for (let n = 1; n <= most; n++) {
       const x = ghost.x + dx * n;
       const y = ghost.y + dy * n;
-      if (x < 0 || x >= COLS || y < 0 || y >= ROWS || match.world.cells[y * COLS + x] || isCalm(match.level, x, y)) return;
+      if (!airAt(match.world.cells, x, y, dy, false) || isCalm(match.level, x, y)) break;
       g.globalAlpha = 0.9 - (n / (most + 1)) * 0.6;
       const c = [x + 0.5, y + 0.5];
       g.beginPath();

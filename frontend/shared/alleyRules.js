@@ -67,7 +67,7 @@ export const POT = { near: 0.85, shake: 0.5, gravity: 44, fast: 18, back: 2.6, h
 /** The bucket: water runs for `flow` seconds, keeps a grill cool for `dry` seconds, and the steam of that lifts whoever is above. */
 export const SPLASH = { every: 3.4, warn: 0.6, flow: 0.55, reach: 3, half: 0.55, push: 11, dry: 2, steam: 1.1, up: 3.2 };
 export const HOLES = { rest: 0.3, slow: 10, fast: 16, up: 16 };
-export const SHOVED = 1.6; // Falling this soon after a push is the work of whoever put the pusher there
+export const SHOVED = 1.6; // Falling this soon after a push is the work of whoever put the pusher there. So is slipping off a tray of oil or glue
 
 /**
  * The things in the pile. w, h: cells. turns: how many different ways it can be turned; upright: turning swaps w and h.
@@ -167,12 +167,20 @@ export function sizeOf(item, rot = 0) {
   return upright && rot % 2 ? { w: h, h: w } : { w, h };
 }
 
+/**
+ * Does wind, water, noise or a slipper get through this cell? Only what is really solid stops it: not a ladder, not the
+ * edge of an awning, and a door only while it is down. dy: 0 for what flies sideways.
+ */
+export function airAt(cells, x, y, dy, shut) {
+  if (x < 0 || x >= COLS || y < 0 || y >= ROWS) return false;
+  const cell = cells[y * COLS + x];
+  return cell === EMPTY || cell === LADDER || (cell === AWNING && !dy) || (cell === DOOR && !shut);
+}
+
 /** Everything that is asked thousands of times per second, looked up instead of worked out. */
 export function compile(level, pieces) {
   const cells = new Uint8Array(COLS * ROWS);
   const owner = new Int16Array(COLS * ROWS).fill(-1);
-  const windX = new Float32Array(COLS * ROWS);
-  const windY = new Float32Array(COLS * ROWS);
   for (const [bx, by, bw, bh] of level.blocks) {
     for (let y = by; y < by + bh; y++) for (let x = bx; x < bx + bw; x++) cells[y * COLS + x] = SOLID;
   }
@@ -183,8 +191,6 @@ export function compile(level, pieces) {
   const lines = [];
   const waves = [];
   const buckets = [];
-  const wet = new Uint8Array(pieces.length); // Grills some water reaches
-  const steams = [];
   const mates = new Int16Array(pieces.length).fill(-1);
   pieces.forEach((p, i) => {
     const { w, h } = sizeOf(p.item, p.rot);
@@ -203,60 +209,67 @@ export function compile(level, pieces) {
       cells[p.y * COLS + p.x] = SOLID; // The box it rolls into
     }
   });
-  const free = (x, y) => x >= 0 && x < COLS && y >= 0 && y < ROWS && cells[y * COLS + x] === EMPTY;
+  /** How many cells something from piece p flies, at most `most`. */
+  const flight = (p, most, shut) => {
+    const [dx, dy] = aimOf(p);
+    let n = 0;
+    while (n < most && airAt(cells, p.x + dx * (n + 1), p.y + dy * (n + 1), dy, shut) && !isCalm(level, p.x + dx * (n + 1), p.y + dy * (n + 1))) n++;
+    return n;
+  };
+  const airs = [false, true].map((shut) => ({
+    windX: new Float32Array(COLS * ROWS),
+    windY: new Float32Array(COLS * ROWS),
+    wet: new Uint8Array(pieces.length), // Grills some water reaches
+    steams: [],
+    shut,
+  }));
   pieces.forEach((p, i) => {
     if (!['fan', 'slipper', 'speaker', 'bucket'].includes(p.item)) return;
     const [dx, dy] = aimOf(p);
-    let x = p.x + dx;
-    let y = p.y + dy;
-    let n = 0;
+    const from = { i, x: p.x + 0.5, y: p.y + 0.5, dx, dy };
+    // [while the doors are up, while they are down]
+    const both = (most) => airs.map(({ shut }) => flight(p, most, shut));
     if (p.item === 'fan') {
-      for (; n < FAN_REACH && free(x, y); n++, x += dx, y += dy) {
-        if (isCalm(level, x, y)) continue;
-        windX[y * COLS + x] += dx;
-        windY[y * COLS + x] += dy;
-      }
-    } else if (p.item === 'speaker') {
-      while (n < WAVE.reach && free(x, y) && !isCalm(level, x, y)) {
-        n++;
-        x += dx;
-        y += dy;
-      }
-      waves.push({ i, x: p.x + 0.5, y: p.y + 0.5, dx, dy, reach: n });
-    } else if (p.item === 'bucket') {
-      const soak = (cx, cy) => {
-        const k = cx >= 0 && cx < COLS && cy >= 0 && cy < ROWS ? owner[cy * COLS + cx] : -1;
-        if (k < 0 || pieces[k].item !== 'grill' || wet[k]) return;
-        wet[k] = 1;
-        steams.push({ x0: pieces[k].x, x1: pieces[k].x + 2, y: pieces[k].y });
-      };
-      while (n < SPLASH.reach && free(x, y) && !isCalm(level, x, y)) {
-        soak(x, y + 1);
-        n++;
-        x += dx;
-      }
-      if (n < SPLASH.reach) soak(x, y);
-      buckets.push({ i, x: p.x + 0.5, y: p.y + 0.5, dx, reach: n });
+      both(FAN_REACH).forEach((reach, k) => {
+        for (let n = 1; n <= reach; n++) {
+          const at = (p.y + dy * n) * COLS + p.x + dx * n;
+          airs[k].windX[at] += dx;
+          airs[k].windY[at] += dy;
+        }
+      });
+    } else if (p.item === 'speaker') waves.push({ ...from, reach: both(WAVE.reach) });
+    else if (p.item === 'bucket') {
+      const reach = both(SPLASH.reach);
+      buckets.push({ ...from, reach });
+      reach.forEach((far, a) => {
+        const { wet, steams } = airs[a];
+        const soak = (cx, cy) => {
+          const k = cx >= 0 && cx < COLS && cy >= 0 && cy < ROWS ? owner[cy * COLS + cx] : -1;
+          if (k < 0 || pieces[k].item !== 'grill' || wet[k]) return;
+          wet[k] = 1;
+          steams.push({ x0: pieces[k].x, x1: pieces[k].x + 2, y: pieces[k].y });
+        };
+        for (let n = 1; n <= far; n++) soak(p.x + dx * n, p.y + 1);
+        if (far < SPLASH.reach) soak(p.x + dx * (far + 1), p.y);
+      });
     } else {
-      while (free(x, y) && !isCalm(level, x, y)) {
-        n++;
-        x += dx;
-        y += dy;
-      }
-      slippers.push({ i, x: p.x + 0.5, y: p.y + 0.5, dx, dy, range: n + 0.3 });
+      const reach = flight(p, COLS, false);
+      const gates = []; // How far it is to each door on the way
+      for (let n = 1; n <= reach; n++) if (cells[(p.y + dy * n) * COLS + p.x + dx * n] === DOOR) gates.push(n - 0.7);
+      slippers.push({ ...from, range: reach + 0.3, gates });
     }
   });
   for (const pot of pots) {
     // Everything about a fall is known beforehand: only the moment it starts depends on the people
     const cx = Math.floor(pot.x);
     let floor = Math.floor(pot.y) + 1;
-    while (floor < ROWS && cells[floor * COLS + cx] === EMPTY) floor++;
+    while (airAt(cells, cx, floor, 1, true)) floor++;
     pot.floor = floor;
     pot.land = fallTime((floor < ROWS ? floor : ROWS + 1) - pot.y);
     pot.cycle = POT.shake + pot.land + POT.back;
-    pot.blown = waves.some((w) => inWave(w, pot.x, pot.y - 0.4));
+    pot.blown = airs.map(({ shut }) => waves.some((w) => inWave(w, pot.x, pot.y - 0.4, shut)));
   }
-  return { level, pieces, cells, owner, windX, windY, mops, slippers, pots, doors, lines, waves, buckets, wet, steams, mates, shut: false };
+  return { level, pieces, cells, owner, airs, mops, slippers, pots, doors, lines, waves, buckets, mates, shut: false };
 }
 
 const POT_KNEE = POT.fast / POT.gravity; // Seconds until a pot falls no faster
@@ -294,10 +307,13 @@ export function waveAt(t) {
   return left <= WAVE.blow ? 'blow' : left <= WAVE.blow + WAVE.warn ? 'warn' : 'idle';
 }
 
-export const inWave = (wave, x, y) => {
+/** Are the doors down? Without doors nothing depends on it. */
+export const doorsShut = (world, t) => world.doors.length > 0 && doorAt(t) === 'shut';
+
+export const inWave = (wave, x, y, shut) => {
   const along = (x - wave.x) * wave.dx + (y - wave.y) * wave.dy;
   const beside = Math.abs((x - wave.x) * wave.dy) + Math.abs((y - wave.y) * wave.dx);
-  return along > 0 && along < wave.reach + 0.5 && beside < WAVE.half;
+  return along > 0 && along < wave.reach[shut ? 1 : 0] + 0.5 && beside < WAVE.half;
 };
 
 /** 'idle' | 'warn' | 'flow' */
@@ -312,9 +328,12 @@ export function sinceSplash(t) {
   return t < first ? Infinity : (t - first) % SPLASH.every;
 }
 
-export const inJet = (bucket, x, y) => {
+/** The air as it was when the water came out: a door that moves meanwhile makes no difference to that gush. */
+export const gushAt = (world, t) => world.airs[sinceSplash(t) < SPLASH.every && doorsShut(world, t - sinceSplash(t)) ? 1 : 0];
+
+export const inJet = (bucket, x, y, shut) => {
   const along = (x - bucket.x) * bucket.dx;
-  return along > 0.3 && along < bucket.reach + 0.5 && Math.abs(y - bucket.y) < SPLASH.half;
+  return along > 0.3 && along < bucket.reach[shut ? 1 : 0] + 0.5 && Math.abs(y - bucket.y) < SPLASH.half;
 };
 
 /** Height of a clothesline at x: it runs downhill. */
@@ -339,7 +358,10 @@ export function slippersAt(gun, t) {
   const out = [];
   for (let age = (t - SLIPPER.first) % SLIPPER.every; t >= SLIPPER.first && age * SLIPPER.speed <= gun.range && age <= t - SLIPPER.first + 1e-9; age += SLIPPER.every) {
     const d = 0.3 + age * SLIPPER.speed;
-    if (d <= gun.range + 0.3) out.push([gun.x + gun.dx * d, gun.y + gun.dy * d]);
+    if (d > gun.range + 0.3) continue;
+    // A door that was down when it got there has stopped it
+    if (gun.gates.some((gate) => d > gate && doorAt(t - (d - gate) / SLIPPER.speed) === 'shut')) continue;
+    out.push([gun.x + gun.dx * d, gun.y + gun.dy * d]);
   }
   return out;
 }
@@ -352,7 +374,7 @@ export function grillAt(t) {
 }
 
 /** The same for one grill, which water may have put out: 'wet' then. */
-export const heatOf = (world, i, t) => (world.wet[i] && sinceSplash(t) < SPLASH.dry ? 'wet' : grillAt(t));
+export const heatOf = (world, i, t) => (sinceSplash(t) < SPLASH.dry && gushAt(world, t).wet[i] ? 'wet' : grillAt(t));
 
 export function newRunner(level, lane = 0) {
   return {
@@ -398,6 +420,23 @@ function doorOver(world, r) {
     }
   }
   return -1;
+}
+
+/** A door has come down on the edge of somebody: puts them out on the side they are nearly on, never into it. */
+function squeezeOut(world, r) {
+  if (!hitsSolid(world, r.x, r.y)) return;
+  const left = Math.floor(r.x + FEEL.HALF - 1e-6) - FEEL.HALF;
+  const right = Math.floor(r.x - FEEL.HALF + 1e-6) + 1 + FEEL.HALF;
+  const out = (r.x - left < right - r.x ? [left, right] : [right, left]).find((x) => Math.abs(x - r.x) < 0.2 && x >= FEEL.HALF && x <= COLS - FEEL.HALF && !hitsSolid(world, x, r.y));
+  if (out !== undefined) {
+    r.x = out;
+    return;
+  }
+  const y = Math.floor(r.y - FEEL.TALL + 1e-6) + 1 + FEEL.TALL; // Only the head is in it
+  if (y - r.y < 0.2 && !hitsSolid(world, r.x, y)) {
+    r.y = y;
+    r.vy = Math.max(0, r.vy);
+  }
 }
 
 const toward = (v, to, by) => (v < to ? Math.min(to, v + by) : Math.max(to, v - by));
@@ -448,8 +487,10 @@ export function stepRunner(r, keys, world, t) {
         r.burnt = door;
         return;
       }
+      squeezeOut(world, r);
     }
   }
+  const air = world.airs[world.shut ? 1 : 0];
 
   // Along a clothesline
   if (r.zip >= 0) {
@@ -489,16 +530,17 @@ export function stepRunner(r, keys, world, t) {
   let lifted = false;
   if (wx >= 0 && wx < COLS && wy >= 0 && wy < ROWS) {
     const k = wy * COLS + wx;
-    if (world.windX[k]) r.vx = Math.max(-13, Math.min(13, r.vx + world.windX[k] * (on ? FEEL.WIND * 1.9 : FEEL.WIND) * DT));
-    if (world.windY[k] < 0 && r.vy > -FEEL.LIFT_MAX) {
+    if (air.windX[k]) r.vx = Math.max(-13, Math.min(13, r.vx + air.windX[k] * (on ? FEEL.WIND * 1.9 : FEEL.WIND) * DT));
+    if (air.windY[k] < 0 && r.vy > -FEEL.LIFT_MAX) {
       r.vy -= FEEL.LIFT * DT;
       lifted = true;
-    } else if (world.windY[k] > 0) r.vy += FEEL.WIND * DT;
+    } else if (air.windY[k] > 0) r.vy += FEEL.WIND * DT;
   }
 
-  if (world.steams.length && sinceSplash(t) < SPLASH.steam) {
+  if (world.buckets.length && sinceSplash(t) < SPLASH.steam) {
+    const { steams } = gushAt(world, t);
     const mid = r.y - FEEL.TALL / 2;
-    if (r.vy > -FEEL.LIFT_MAX && world.steams.some((s) => r.x > s.x0 && r.x < s.x1 && mid < s.y && mid > s.y - SPLASH.up)) {
+    if (r.vy > -FEEL.LIFT_MAX && steams.some((s) => r.x > s.x0 && r.x < s.x1 && mid < s.y && mid > s.y - SPLASH.up)) {
       r.vy -= FEEL.LIFT * DT;
       lifted = true;
     }
@@ -516,8 +558,8 @@ export function stepRunner(r, keys, world, t) {
   } else if (r.ladder) {
     r.ladder = false;
     if (jump && r.vy < 0) {
-      r.vy = -11; // Hops off the end
-      r.rising = true;
+      r.vy = -12.5; // Hops off the end, high enough for an awning right above. Letting go does not cut it short
+      r.rising = false;
     }
   }
   if (r.wall && dir === r.wall && r.vy > FEEL.SLIDE) r.vy = FEEL.SLIDE;
@@ -546,7 +588,7 @@ export function stepRunner(r, keys, world, t) {
 
   if (world.waves.length && waveAt(t) === 'blow') {
     for (const wave of world.waves) {
-      if (!inWave(wave, r.x, r.y - FEEL.TALL / 2)) continue;
+      if (!inWave(wave, r.x, r.y - FEEL.TALL / 2, world.shut)) continue;
       if (wave.dx) {
         r.vx = wave.dx * FEEL.PUSH;
         r.lock = 0.2;
@@ -558,8 +600,9 @@ export function stepRunner(r, keys, world, t) {
     }
   }
   if (world.buckets.length && splashAt(t) === 'flow') {
+    const { shut } = gushAt(world, t);
     for (const bucket of world.buckets) {
-      if (!inJet(bucket, r.x, r.y - FEEL.TALL / 2)) continue;
+      if (!inJet(bucket, r.x, r.y - FEEL.TALL / 2, shut)) continue;
       r.vx = bucket.dx * SPLASH.push;
       r.lock = Math.max(r.lock, 0.1);
       r.did = 'splash';
@@ -617,6 +660,9 @@ export function stepRunner(r, keys, world, t) {
         if (under === GRILL) {
           const grill = world.owner[row * COLS + cx];
           if (heatOf(world, grill, t) === 'hot') r.burnt = grill;
+        } else if (under === OIL || under === GLUE) {
+          r.shover = world.owner[row * COLS + cx];
+          r.shove = SHOVED;
         }
         if (!before && r.vy > 4) r.did = 'land';
         r.ground = under;
@@ -629,7 +675,9 @@ export function stepRunner(r, keys, world, t) {
       else {
         const top = Math.floor(ny - FEEL.TALL);
         ny = top + 1 + FEEL.TALL;
-        r.vy = rawAt(world, Math.floor(r.x), top) === TYRE ? 8 : lifted ? -0.5 : 0;
+        const tyre = rawAt(world, Math.floor(r.x), top) === TYRE;
+        r.vy = tyre ? 8 : lifted ? -0.5 : 0;
+        if (tyre) r.did = 'bounce';
         r.rising = false;
       }
     }
@@ -702,6 +750,14 @@ export function placeProblem(level, pieces, item, x, y, rot = 0) {
       if (level.blocks.some((b) => inBox(b, cx, cy)) || pieces.some((p) => covers(p, cx, cy))) return 'Chỗ này có đồ rồi';
       if (isCalm(level, cx, cy)) return 'Chừa chỗ xuất phát và xe bánh mì';
     }
+  }
+  if (ITEMS[item].cell !== EMPTY) {
+    const mouth = pieces.some((p) => {
+      if (p.item !== 'hole') return false;
+      const [dx, dy] = DIRS[p.rot % 4];
+      return covers({ item, x, y, rot }, p.x + dx, p.y + dy);
+    });
+    if (mouth) return 'Chỗ này bít miệng nắp cống';
   }
   if (item === 'hole') {
     const [dx, dy] = DIRS[rot % 4];

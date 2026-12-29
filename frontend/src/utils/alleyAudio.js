@@ -4,6 +4,9 @@ import raceUrl from '../assets/alley/chay-hem.mp3';
 import { loadVolume } from './volume';
 
 const LOOP = { from: 0.5, seconds: 64 }; // Same numbers as in scripts/make-alley-music.mjs
+// How loud the two layers are, while strolling and while running. Measured: together they peak at -1 dBFS and no higher
+const STROLL = [1, 0.7];
+const BAND = [0, 0.58];
 
 /** False until the first touch: browsers keep a page silent before it. */
 const mayPlay = () => navigator.userActivation?.hasBeenActive !== false;
@@ -30,11 +33,31 @@ class AlleyMusic {
       this.out.connect(this.ctx.destination);
     }
     this.ctx.resume().catch(() => {});
+    if (this.halted) {
+      this.halted = false;
+      this._mix(0.12);
+    }
     this._load();
   }
 
   pause() {
+    // Its clock stands still from here on: a band that is only fading out would come back at full strength next time
+    this.halted = true;
+    if (this.band) {
+      const now = this.ctx.currentTime;
+      for (const [{ gain }, level] of [[this.calm, STROLL[0]], [this.band, BAND[0]]]) {
+        gain.cancelScheduledValues(0);
+        gain.setValueAtTime(level, now);
+      }
+    }
     this.ctx?.suspend().catch(() => {});
+  }
+
+  _mix(seconds) {
+    if (!this.band) return;
+    const now = this.ctx.currentTime;
+    this.calm.gain.setTargetAtTime(STROLL[this.tension], now, seconds);
+    this.band.gain.setTargetAtTime(BAND[this.tension], now, seconds);
   }
 
   setVolume(vol) {
@@ -46,7 +69,7 @@ class AlleyMusic {
   setTension(level) {
     if (level === this.tension) return;
     this.tension = level;
-    if (this.band) this.band.gain.setTargetAtTime(level * 0.85, this.ctx.currentTime, level ? 0.12 : 0.7);
+    if (!this.halted) this._mix(level ? 0.12 : 0.7);
   }
 
   _load() {
@@ -69,8 +92,9 @@ class AlleyMusic {
           source.start(at, LOOP.from);
           return gain;
         };
-        start(calm, 1);
-        this.band = start(race, this.tension * 0.85);
+        const now = this.halted ? 0 : this.tension;
+        this.calm = start(calm, STROLL[now]);
+        this.band = start(race, BAND[now]);
       })
       .catch(() => {
         this.loading = null; // No network now: the next touch tries again

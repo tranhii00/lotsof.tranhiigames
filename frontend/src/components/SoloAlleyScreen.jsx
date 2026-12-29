@@ -68,11 +68,13 @@ export default function SoloAlleyScreen({ myName, myAvatar, onExit }) {
             ))}
           </div>
         </div>
-        <Choice label="Ai chơi" value={choice.people} onChange={(people) => set({ people })} options={[[1, 'Một mình'], [2, '2 người, chung bàn phím']]} />
-        <Choice label="Số máy chơi cùng" value={choice.bots} onChange={(bots) => set({ bots })} options={[0, 1, 2, 3].map((n) => [n, `${n}`, n > 4 - choice.people || (choice.people === 1 && n === 0)])} />
-        <Choice label="Máy chơi" value={choice.sharp} onChange={(sharp) => set({ sharp })} options={[[false, 'Hiền'], [true, 'Lanh']]} />
-        <Choice label="Đích" value={choice.goal} onChange={(goal) => set({ goal })} options={[12, 20, 30].map((n) => [n, `${n} xu`])} />
-        <Choice label="Giờ chọn và đặt đồ" value={choice.hurry} onChange={(hurry) => set({ hurry })} options={[[false, 'Thong thả'], [true, `${ALLEY_PACE.normal.pick} giây chọn, ${ALLEY_PACE.normal.place} giây đặt`]]} />
+        <div className={styles.choices}>
+          <Choice label="Ai chơi" value={choice.people} onChange={(people) => set({ people })} options={[[1, 'Một mình'], [2, '2 người, chung bàn phím']]} />
+          <Choice label="Số máy chơi cùng" value={choice.bots} onChange={(bots) => set({ bots })} options={[0, 1, 2, 3].map((n) => [n, `${n}`, n > 4 - choice.people || (choice.people === 1 && n === 0)])} />
+          <Choice label="Máy chơi" value={choice.sharp} onChange={(sharp) => set({ sharp })} options={[[false, 'Hiền'], [true, 'Lanh']]} />
+          <Choice label="Đích" value={choice.goal} onChange={(goal) => set({ goal })} options={[12, 20, 30].map((n) => [n, `${n} xu`])} />
+          <Choice label="Giờ chọn và đặt đồ" value={choice.hurry} onChange={(hurry) => set({ hurry })} options={[[false, 'Thong thả'], [true, `${ALLEY_PACE.normal.pick} giây chọn, ${ALLEY_PACE.normal.place} giây đặt`]]} />
+        </div>
         <button type="button" className={stage.primary} onClick={start}>
           Vào hẻm
         </button>

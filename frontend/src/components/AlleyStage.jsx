@@ -26,13 +26,17 @@ function ItemPicture({ item, className }) {
   return <canvas ref={ref} className={className} width={150} height={110} aria-hidden="true" />;
 }
 
-/** Who picks or places here right now: { id, picks, item }, or null. */
+const FROZEN = 500; // Milliseconds without a picture: the page was in the background
+
+/** Who picks or places here right now: { id, picks, item, busy }, or null. busy: placed, and the server has not answered yet. */
 function actorOf(source, seats) {
   const id = source.current ?? seats[0];
   if (!seats.includes(id)) return null;
   const picks = source.mayPick(id);
   const item = source.holding(id);
-  return picks || item ? { id, picks, item } : null;
+  if (picks || item) return { id, picks, item, busy: false };
+  const sent = source.pending && source.phase === 'place' && source.hands[id]?.[0];
+  return sent ? { id, picks: false, item: sent, busy: true } : null;
 }
 
 /** What React shows; everything that moves goes straight to the canvas. */
@@ -75,7 +79,7 @@ export default function AlleyStage({ source, seats, people, paused = false, onPa
   const ghost = useRef(null); // { key, id, item, x, y, rot, fx, fy, ok }, x and y in whole tiles
   const hand = useRef(null); // The finger that pushes the ghost around
   const [hud, setHud] = useState(() => readHud(source, seats));
-  const [say, setSay] = useState(null); // { text, big, long, key }
+  const [say, setSay] = useState(null); // { text, big, long, keep, key }
   const [problem, setProblem] = useState('');
   const [touchUi, setTouchUi] = useState(detectTouch);
   const [isHybrid] = useState(detectHybrid);
@@ -136,7 +140,7 @@ export default function AlleyStage({ source, seats, people, paused = false, onPa
     const scene = new AlleyScene(canvasRef.current, {
       lowPower: detectTouch(),
       reducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches,
-      onSmash: () => sfx.playWoodRattle(),
+      onSmash: () => seldom('smash', 0.12, () => sfx.playWoodRattle()),
     });
     const root = rootRef.current;
     const slot = slotRef.current;
@@ -197,12 +201,12 @@ export default function AlleyStage({ source, seats, people, paused = false, onPa
       const { round } = source;
       switch (e.k) {
         case 'phase':
-          if (['pick', 'place', 'ready'].includes(e.phase)) letGo();
+          // Not at 'ready': whoever already holds a key or a button then wants to start running
+          if (e.phase === 'pick' || e.phase === 'place') letGo();
           if (e.phase === 'pick') sfx.playShuffle();
-          else if (e.phase === 'check') setSay({ text: 'Đội dọn hẻm đi thử đường...', key: 'check' });
           else if (e.phase === 'ready') {
             // Why something is gone matters more than "get ready"
-            setSay((old) => (old?.long ? old : { text: 'Chuẩn bị...', key: `ready${round}` }));
+            setSay((old) => (old?.long || old?.keep ? old : { text: 'Chuẩn bị...', key: `ready${round}` }));
             sfx.playCountdownBeep();
           } else if (e.phase === 'score') sfx.playStageEnd(source.runners.some((r) => r.state === 'home'));
           else if (e.phase === 'over' && latest.current.onPause) {
@@ -222,7 +226,7 @@ export default function AlleyStage({ source, seats, people, paused = false, onPa
           setSay({ text: `Hẻm còn trống, tặng thêm ${ITEMS[e.piece.item].name.toLowerCase()}`, key: `gift${e.piece.id}`, long: true });
           break;
         case 'slow':
-          if (mine) setSay({ text: 'Hết giờ rồi, máy làm giúp bạn', key: `slow${round}${source.phase}` });
+          if (mine) setSay({ text: 'Hết giờ rồi, máy làm giúp bạn', key: `slow${round}${source.phase}`, keep: true });
           break;
         case 'refused':
           setSay({ text: e.text, key: `no${Math.random()}` });
@@ -241,26 +245,28 @@ export default function AlleyStage({ source, seats, people, paused = false, onPa
           sfx.playWoodRattle();
           break;
         case 'shake':
-          sfx.playTick();
+          seldom('shake', 0.1, () => sfx.playTick());
           break;
         case 'dead':
-          if (e.item === 'slipper') sfx.playArrowHit('body');
-          else if (e.item === 'grill') sfx.playIceBreak(2);
-          else sfx.playBombDeath();
+          seldom(mine ? 'dead' : 'theirs', 0.15, () => {
+            if (e.item === 'slipper') sfx.playArrowHit('body');
+            else if (e.item === 'grill') sfx.playIceBreak(2);
+            else sfx.playBombDeath();
+          });
           if (mine && navigator.userActivation?.hasBeenActive) navigator.vibrate?.(80);
           break;
         case 'home':
-          sfx.playFruit(e.place === 1);
+          seldom(e.place === 1 ? 'first' : 'home', 0.15, () => sfx.playFruit(e.place === 1));
           break;
         case 'boo':
           seldom('boo', 0.25, () => sfx.playHop(3));
           break;
         case 'spring':
         case 'bounce':
-          sfx.playBallBounce(9);
+          seldom('bounce', 0.08, () => sfx.playBallBounce(9));
           break;
         case 'hole':
-          sfx.playWhoosh(0.8);
+          seldom('hole', 0.12, () => sfx.playWhoosh(0.8));
           break;
         case 'splash':
           seldom('splash', 0.5, () => sfx.playSplash(true));
@@ -278,8 +284,13 @@ export default function AlleyStage({ source, seats, people, paused = false, onPa
     let prev = performance.now();
     let nextFit = 0;
     let shown = '';
+    let quietUntil = 0;
     const frame = (at) => {
       raf = requestAnimationFrame(frame);
+      if (at - prev > FROZEN) {
+        quietUntil = at + 300; // Catching up takes a few pictures
+        setSay(null);
+      }
       const dt = Math.min(0.1, Math.max(0, (at - prev) / 1000));
       prev = at;
       if (fill && at > nextFit) {
@@ -288,14 +299,17 @@ export default function AlleyStage({ source, seats, people, paused = false, onPa
       }
       const stopped = latest.current.paused;
       if (!stopped && source.advance(dt, keysOf())) tapped.current = {};
-      for (const e of source.drain()) {
+      let news = source.drain();
+      // Everything that happened behind my back would sound at once: only where the match is now still matters
+      if (at < quietUntil) news = news.filter((e) => e.k === 'phase').slice(-1);
+      for (const e of news) {
         scene.play(e, source);
         hear(e);
       }
 
       // Somebody here has something in hand
       const who = actorOf(source, latest.current.seats);
-      if (who?.item) {
+      if (who?.item && !who.busy) {
         const half = source.half[who.id];
         const key = `${source.round}:${who.id}:${source.hands[who.id].length}:${who.item}:${Boolean(half)}`;
         if (ghost.current?.key !== key) {
@@ -306,7 +320,7 @@ export default function AlleyStage({ source, seats, people, paused = false, onPa
         ghost.current.seen = source.pieces;
       } else if (source.phase !== 'place') ghost.current = null;
 
-      scene.draw(source, stopped ? 0 : dt, { colors, seats: latest.current.seats, ghost: who?.item || source.pending ? ghost.current : null, blend: Math.min(1, source.blend) });
+      scene.draw(source, stopped ? 0 : dt, { colors, seats: latest.current.seats, ghost: who?.item ? ghost.current : null, blend: Math.min(1, source.blend) });
       const next = readHud(source, latest.current.seats);
       const key = JSON.stringify(next);
       if (key !== shown) {
@@ -324,7 +338,7 @@ export default function AlleyStage({ source, seats, people, paused = false, onPa
   }, [source, fill, colors, letGo, settle]);
 
   useEffect(() => {
-    if (!say || say.key === 'check') return undefined;
+    if (!say) return undefined;
     const timer = setTimeout(() => setSay(null), say.long ? 3600 : say.big ? 800 : 1800);
     return () => clearTimeout(timer);
   }, [say]);
@@ -512,26 +526,31 @@ export default function AlleyStage({ source, seats, people, paused = false, onPa
   const item = placing ? ITEMS[actor.item] : null;
   const building = hud.phase === 'pick' || hud.phase === 'place';
   const others = hud.waiting.filter((id) => id !== actor?.id).map(nameOf);
+  const whom = others.length > 2 ? `${others.length} người` : others.join(' và ');
   const line = !building
     ? ''
     : placing
       ? `${shared ? `${nameOf(actor.id)} đặt` : 'Đặt'} ${item.name.toLowerCase()}${actor.item === 'hole' ? (hud.second ? ' (nắp 2)' : ' (nắp 1)') : ''}`
       : !actor && others.length
-        ? `Chờ ${others.join(', ')} ${hud.phase === 'pick' ? 'chọn đồ' : 'đặt đồ'}...`
+        ? `Chờ ${whom} ${hud.phase === 'pick' ? 'chọn đồ' : 'đặt đồ'}...`
         : '';
+  // The runners' own words come last: what was said before them stays until it has been read
+  const word = say || (hud.phase === 'check' ? { text: 'Đội dọn hẻm đi thử đường...', key: 'check' } : null);
+  const talks = hud.phase !== 'score' && hud.phase !== 'over';
+  const covered = Boolean(actor?.picks) || paused || !talks; // Something lies on top of the alley
   const playsHere = seats.length > 0 && !seats.every((id) => hud.out.includes(id));
 
   const placeButtons = (
     <>
       {item?.turns > 1 && (
-        <button type="button" className={styles.tool} onClick={turn}>
+        <button type="button" className={styles.tool} disabled={actor.busy} onClick={turn}>
           Xoay {!touchUi && <kbd>R</kbd>}
         </button>
       )}
-      <button type="button" className={`${styles.tool} ${styles.put}`} disabled={Boolean(problem)} onClick={put}>
+      <button type="button" className={`${styles.tool} ${styles.put}`} disabled={Boolean(problem) || Boolean(actor?.busy)} onClick={put}>
         {actor?.item === 'hammer' ? 'Tháo' : 'Đặt'} {!touchUi && <kbd>Enter</kbd>}
       </button>
-      <button type="button" className={styles.tool} onClick={() => source.skip(actor.id)}>
+      <button type="button" className={styles.tool} disabled={Boolean(actor?.busy)} onClick={() => source.skip(actor.id)}>
         Bỏ món này
       </button>
     </>
@@ -570,18 +589,25 @@ export default function AlleyStage({ source, seats, people, paused = false, onPa
         {after}
       </header>
 
-      <div className={`${styles.wrap} ${touchUi && playsHere ? styles.touch : ''}`}>
+      <div className={`${styles.wrap} ${touchUi && playsHere ? styles.touch : ''}`} data-covered={covered}>
         <div ref={slotRef} className={styles.slot}>
           <div ref={arenaRef} className={styles.arena}>
             <canvas ref={canvasRef} className={styles.canvas} role="img" aria-label="Con hẻm" />
-            {line && <p className={styles.turn}>{line}</p>}
+            <div className={styles.notes}>
+              {line && <p className={styles.turn}>{line}</p>}
+              {hud.phase === 'run' && !say && (hud.fast || hud.haunts) && <p className={styles.turn}>{hud.fast ? 'Tua nhanh, chờ máy chạy xong' : 'Bạn thành hồn ma: bay chơi, bấm nhảy để hù'}</p>}
+              {word && !word.big && talks && (
+                <p key={word.key} className={word.long ? styles.turn : styles.say} role="status">
+                  {word.text}
+                </p>
+              )}
+            </div>
             {placing && problem && <p className={styles.problem}>{problem}</p>}
-            {say && hud.phase !== 'score' && hud.phase !== 'over' && (
-              <p key={say.key} className={say.big ? styles.go : say.long ? `${styles.say} ${styles.news}` : styles.say} role="status">
-                {say.text}
+            {word?.big && talks && (
+              <p key={word.key} className={styles.go} role="status">
+                {word.text}
               </p>
             )}
-            {hud.phase === 'run' && !say && (hud.fast || hud.haunts) && <p className={styles.turn}>{hud.fast ? 'Tua nhanh, chờ máy chạy xong' : 'Bạn thành hồn ma: bay chơi, bấm nhảy để hù'}</p>}
           </div>
         </div>
 
@@ -641,6 +667,7 @@ export default function AlleyStage({ source, seats, people, paused = false, onPa
                 const it = ITEMS[slot.item];
                 return (
                   <button key={i} type="button" className={styles.card} data-kind={it.kind} disabled={Boolean(slot.taken)} onClick={() => pick(i)}>
+                    {!touchUi && <kbd aria-hidden="true">{i + 1}</kbd>}
                     <ItemPicture item={slot.item} className={styles.cardPicture} />
                     <strong>{it.name}</strong>
                     <small>{slot.taken ? `${nameOf(slot.taken)} lấy rồi` : it.hint}</small>
@@ -686,7 +713,9 @@ const PLACE_WORDS = ['', 'Tới đầu tiên', 'Tới thứ hai', 'Tới thứ b
 
 function Ranking({ source, hud, people, final = false }) {
   const rows = people.map((p) => ({ p, coins: hud.coins[p.id] || 0, gain: hud.gain?.[p.id], runner: source.runners.find((r) => r.id === p.id) }));
-  rows.sort((a, b) => b.coins - a.coins);
+  // As many coins: the winner, then whoever got to the van earlier
+  const rank = ({ p, runner }) => (p.id === hud.winner ? 0 : runner?.place || 9);
+  rows.sort((a, b) => b.coins - a.coins || rank(a) - rank(b));
   const why = ({ p, gain, runner }) => {
     if (hud.out.includes(p.id)) return 'Đã bỏ cuộc';
     if (!runner) return '';

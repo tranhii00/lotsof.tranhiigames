@@ -55,6 +55,7 @@ export class PathSearch {
     this.last = from + seconds * 60;
     this.moving = !blind && (world.mops.length > 0 || world.slippers.length > 0 || world.doors.length > 0 || world.waves.length > 0 || world.buckets.length > 0 || world.pieces.some((p) => p.item === 'grill'));
     this.done = false;
+    this.gaveUp = false; // Ran out of tries, so not finding a way means nothing
     this.keys = null; // The answer: [keys, keys, ...], each held for HOLD steps
     this.trail = null; // Where it leads, for whoever wants to put something in the way
     this.tried = 0;
@@ -92,6 +93,7 @@ export class PathSearch {
       const node = this.open.list.length ? this.open.pop() : null;
       if (!node || this.tried++ >= this.limit) {
         this.done = true;
+        this.gaveUp = Boolean(node);
         return;
       }
       for (const keys of CHOICES) {
@@ -136,6 +138,12 @@ export class PathSearch {
     this.seen = null;
   }
 }
+
+/**
+ * Is there a way through at all, whatever moves, burns or blows? Without the time in it every place counts only once, so
+ * this one really gets to the end: about 10 000 tries in an alley that is closed.
+ */
+export const shapeSearch = (world, rng) => new PathSearch({ ...world, airs: [world.airs[0], world.airs[0]], doors: [], waves: [], buckets: [], shut: false }, { blind: true, limit: 30_000, rng });
 
 /** The keys of a plan at a certain step after setting off. */
 export const planKeys = (keys, step) => keys[Math.floor(step / HOLD)] ?? 0;

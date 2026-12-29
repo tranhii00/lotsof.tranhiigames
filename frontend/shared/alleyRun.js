@@ -43,7 +43,7 @@ function pots(run, r, n, out) {
     const now = potNow(run, k, n);
     if (now.state === 'hang') {
       const under = Math.abs(r.x - pot.x) < POT.near && r.y > pot.y && Math.floor(r.y - 0.5) <= pot.floor;
-      if ((under || (pot.blown && waveAt(n * DT) === 'blow')) && !run.quiet && setOff(run, k, n)) out?.push({ k: 'shake', id: r.id, x: pot.x, y: pot.y });
+      if ((under || (pot.blown[world.shut ? 1 : 0] && waveAt(n * DT) === 'blow')) && !run.quiet && setOff(run, k, n)) out?.push({ k: 'shake', id: r.id, x: pot.x, y: pot.y });
     } else if (now.state === 'fall' && touches(r, pot.x, now.y - 0.35, POT.half)) hit = pot.i;
   }
   return hit;
