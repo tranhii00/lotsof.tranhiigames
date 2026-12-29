@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { EVENTS, sanitizeAvatar } from '../constants';
 import { HOUSES } from '../../shared/movingHouses.js';
-import { MOVING, aimThrow, isFragile, pickTarget, throwArc } from '../../shared/movingWorld.js';
+import { MOVING, aimThrow, heaveAim, heaveArc, heaveReady, isFragile, pickTarget, throwArc } from '../../shared/movingWorld.js';
 import { socket } from '../socket';
 import { MovingScene } from '../three/movingScene';
 import { MovingPredictor } from '../utils/movingPredictor';
@@ -87,6 +87,8 @@ export default function MovingScreen({
     keys: [], // Held movement keys, last pressed wins per axis
     joy: null, // { pointerId, x, y }
     aim: null, // The throw being aimed: { by: 'key' | 'button' | 'mouse', since, pointerId, x0, y0, dx, dy, far, px, py }
+    heave: null, // The button held with something heavy in my hands: { by, pointerId }
+    slapAt: 0,
     seq: 0,
     sentMx: 0,
     sentMy: 0,
@@ -153,10 +155,16 @@ export default function MovingScreen({
       const now = performance.now();
       const done = predictor.act(now, what);
       // Not quite there as far as this page knows, but the server may see it differently
-      if (!done && what.a === 'throw') return false;
+      if (!done && what.a !== 'take' && what.a !== 'drop') return false;
       latest.current.onAct(what);
       if (!done) return false;
       mineRef.current.set(what.a, now);
+      if (what.a === 'slap') {
+        sceneRef.current?.slap(socketId);
+        sfx.playSlap();
+        return true;
+      }
+      if (what.a === 'heave') return true;
       const n = what.a === 'take' ? predictor.me.hold : held;
       const { heavy } = predictor.world.things[n];
       if (what.a === 'take') sfx.playTake(heavy);
@@ -164,13 +172,14 @@ export default function MovingScreen({
       else sfx.playWhoosh(0.8);
       return true;
     },
-    [isLive, link, syncInput]
+    [isLive, link, socketId, syncInput]
   );
 
   const toggleHold = useCallback(() => {
     const { me } = predictorRef.current;
     if (!me) return;
     inputRef.current.aim = null;
+    inputRef.current.heave = null;
     act({ a: me.hold >= 0 ? 'drop' : 'take' });
   }, [act]);
 
@@ -207,14 +216,48 @@ export default function MovingScreen({
     [canThrow, link]
   );
 
+  /** The other button: slap with empty hands, heave with something heavy, else aim a throw. Returns whether it is held for something. */
+  const pressThrow = useCallback(
+    (how) => {
+      const inp = inputRef.current;
+      const { me, world } = predictorRef.current;
+      if (!me || !isLive() || link.paused || inp.aim || inp.heave) return false;
+      if (me.hold < 0) {
+        const now = performance.now();
+        if (now - inp.slapAt < MOVING.SLAP_S * 1000 + 40) return false;
+        const spot = how.by === 'mouse' ? sceneRef.current?.groundAt(how.px, how.py) : null;
+        const far = spot ? Math.hypot(spot.x - me.x, spot.y - me.y) || 1 : 1;
+        const [dx, dy] = spot ? [(spot.x - me.x) / far, (spot.y - me.y) / far] : [Math.cos(me.face), Math.sin(me.face)];
+        if (act({ a: 'slap', dx, dy })) inp.slapAt = now;
+        return false;
+      }
+      if (!world.things[me.hold].heavy) return startAim(how);
+      if (!act({ a: 'heave', on: true })) return false;
+      inp.heave = { by: how.by, pointerId: how.pointerId };
+      return true;
+    },
+    [act, isLive, link, startAim]
+  );
+
+  /** by: only if that is what holds it. */
+  const endHeave = useCallback((by = null) => {
+    const inp = inputRef.current;
+    if (!inp.heave || (by && inp.heave.by !== by)) return;
+    inp.heave = null;
+    // Always told, also while dizzy: else the server would go on waiting for the others
+    predictorRef.current.act(performance.now(), { a: 'heave', on: false });
+    latest.current.onAct({ a: 'heave', on: false });
+  }, []);
+
   const endAim = useCallback(
     (by) => {
+      endHeave(by);
       if (inputRef.current.aim?.by !== by) return;
       const aim = readAim();
       inputRef.current.aim = null;
       if (aim && canThrow()) act({ a: 'throw', dx: aim.dx, dy: aim.dy, p: aim.p });
     },
-    [act, canThrow, readAim]
+    [act, canThrow, endHeave, readAim]
   );
 
   // ── 3D scene + render loop. Before the effects that fill it, or nothing shows after F5 ──
@@ -301,6 +344,8 @@ export default function MovingScreen({
       if (inputRef.current.aim && !canThrow()) inputRef.current.aim = null; // Knocked out of my hands
 
       const { me } = predictor;
+      const load = me && me.hold >= 0 && world.things[me.hold].heavy ? world.things[me.hold] : null;
+      if (!load) inputRef.current.heave = null; // It is in the air already
       const target = running && me ? pickTarget(world, socketId) : null;
       const wish = readAim();
       let aim = null;
@@ -309,6 +354,10 @@ export default function MovingScreen({
         const { truck } = world.plan;
         const good = Boolean(spot.mate) || (spot.x > truck.x0 && spot.x < truck.x1 && spot.y > truck.y0 && spot.y < truck.y1);
         aim = { ...throwArc(world, socketId, spot), x: spot.x, y: spot.y, good };
+      }
+      if (load && heaveReady(world, load)) {
+        const spot = heaveAim(world, load);
+        aim = { ...heaveArc(world, load, spot), ...spot };
       }
       const view = predictor.view();
       scene.update(dt, view, { target: target?.n ?? -1, aim });
@@ -336,13 +385,21 @@ export default function MovingScreen({
         const thing = it && world.plan.house.things[target.n];
         const alone = Object.keys(world.players).length === 1;
         const more = !it ? '' : it.heavy ? (it.state === 0 ? (alone ? ' • nặng' : ' • cần 2 người') : ' • phụ một tay') : isFragile(world, it) ? ' • dễ vỡ' : '';
-        const text = it ? `${thing.name}${more}` : '';
+        let text = it ? `${thing.name}${more}` : '';
+        if (load && running) {
+          // Two people have to hold the button at the same time: tell each what is missing
+          const crew = Object.values(world.players).filter((p) => p.hold === load.n);
+          const mates = crew.filter((p) => p !== me);
+          if (me.heave && !alone && !mates.length) text = 'Nặng quá, cần 2 người mới quăng được';
+          else if (me.heave && mates.some((p) => !p.heave)) text = 'Chờ bạn mình giữ QUĂNG…';
+          else if (!me.heave && mates.some((p) => p.heave)) text = 'Giữ QUĂNG để quăng cùng!';
+        }
         if (text !== shownTarget) {
           shownTarget = text;
           targetRef.current.textContent = text;
         }
         // The name of the thing stands above any name of a person it would cover
-        const over = it ? scene.overThing(target.n) : null;
+        const over = it ? scene.overThing(target.n) : text ? scene.overThing(load.n) : null;
         if (over) {
           const half = targetRef.current.offsetWidth / 2 + 2;
           const h = targetRef.current.offsetHeight;
@@ -374,7 +431,9 @@ export default function MovingScreen({
         takeRef.current.dataset.on = String(hands !== 'free');
         takeRef.current.firstChild.textContent = held ? 'THẢ' : 'BÊ';
         takeRef.current.setAttribute('aria-label', held ? 'Thả đồ xuống' : 'Bê đồ lên');
-        throwRef.current.dataset.on = String(hands === 'light');
+        throwRef.current.dataset.on = 'true';
+        throwRef.current.firstChild.textContent = hands === 'light' ? 'NÉM' : hands === 'heavy' ? 'QUĂNG' : 'TÁT';
+        throwRef.current.setAttribute('aria-label', hands === 'light' ? 'Ném: giữ để ném xa, kéo để ngắm' : hands === 'heavy' ? 'Quăng: cùng giữ với người khiêng chung' : 'Tát: đập cửa kính, đuổi thú');
       } else if (!takeRef.current) shownHands = '';
 
       const left = endAtRef.current - serverNow;
@@ -420,6 +479,7 @@ export default function MovingScreen({
 
     const inp = inputRef.current;
     inp.aim = null;
+    inp.heave = null;
     // The stick was still held when the last house went away and nobody told it to let go
     if (inp.joy && !joyBaseRef.current?.hasPointerCapture?.(inp.joy.pointerId)) {
       inp.joy = null;
@@ -460,6 +520,7 @@ export default function MovingScreen({
     const now = latest.current.moving;
     const good = phase === 'stage_end' ? now.stageEnd?.clear : now.won;
     inputRef.current.aim = null;
+    inputRef.current.heave = null;
     if (phase === 'stage_end') sfx.playStageEnd(Boolean(good));
     if (good) sceneRef.current?.depart();
   }, [phase]);
@@ -478,13 +539,14 @@ export default function MovingScreen({
       timers.add(timer);
     };
 
-    const onEvent = (evt) => {
+    const onEvent = (evt, broken) => {
       const { world } = predictorRef.current;
       const here = HOUSES[latest.current.moving.house];
       const thing = here.things[evt.n];
-      sceneRef.current?.show(evt);
       const mine = evt.id === socketId;
       const heard = mine && performance.now() - (mineRef.current.get(evt.k) ?? -1e9) < MINE_MS;
+      if (evt.k === 'slap' && heard) return; // My arm has moved already
+      sceneRef.current?.show(evt);
       if (evt.k === 'take') {
         if (!heard) sfx.playTake(thing.heavy);
       } else if (evt.k === 'drop') {
@@ -494,14 +556,35 @@ export default function MovingScreen({
       } else if (evt.k === 'catch') {
         sfx.playCatch();
         if (evt.from && evt.from !== evt.id) say(`${nameOf(evt.id)} chụp được ${thing.name.toLowerCase()}!`);
+      } else if (evt.k === 'land' && thing.heavy) {
+        sfx.playThud();
       } else if (evt.k === 'land' || evt.k === 'wall') {
         sfx.playPutDown(false);
+      } else if (evt.k === 'slap') {
+        sfx.playSlap();
+      } else if (evt.k === 'slapped') {
+        sfx.playSlap(true);
+        say(`${nameOf(evt.id)} tát ${evt.to === socketId ? 'bạn' : nameOf(evt.to)} một cái!`);
+        if (evt.to === socketId) navigator.userActivation?.hasBeenActive && navigator.vibrate?.(60);
+      } else if (evt.k === 'shoo') {
+        sfx.playSlap(true);
+        say(`${nameOf(evt.id)} ${{ cat: 'đuổi được mèo', rooster: 'đuổi được gà', dog: 'đuổi được chó', guard: 'làm bác bảo vệ giật mình' }[here.hazards[evt.h].look]}!`);
+      } else if (evt.k === 'glass') {
+        sfx.playSmash();
+        say('Cửa kính vỡ rồi, có đường tắt!');
+        if (mine) navigator.userActivation?.hasBeenActive && navigator.vibrate?.(80);
+      } else if (evt.k === 'heave') {
+        sfx.playWhoosh(1.4);
+        say(`Dô ta! ${thing.name} bay rồi!`);
+      } else if (evt.k === 'flat') {
+        sfx.playSumoBump(12);
+        say(`${nameOf(evt.id)} bị ${thing.name.toLowerCase()} đè trúng!`, true);
       } else if (evt.k === 'cloth') {
         sfx.playSkip();
         say('Vướng dây phơi rồi!', true);
       } else if (evt.k === 'break') {
         sfx.playSmash();
-        say(`Vỡ ${thing.name.toLowerCase()} rồi! Mất ${MOVING.BREAK_MS / 1000} giây`, true);
+        say(broken > 1 ? `Vỡ luôn ${thing.name.toLowerCase()} rồi!` : `Vỡ ${thing.name.toLowerCase()} rồi, hụt 1 sao!`, true);
         if (mine) navigator.userActivation?.hasBeenActive && navigator.vibrate?.(120);
       } else if (evt.k === 'load') {
         sfx.playLoaded(evt.left);
@@ -526,7 +609,7 @@ export default function MovingScreen({
       const predictor = predictorRef.current;
       if (!predictor.world) return;
       predictor.onServerState(state, performance.now(), link.getRttMs());
-      for (const evt of state.e || []) onEvent(evt);
+      for (const evt of state.e || []) onEvent(evt, state.b);
       endAtRef.current = state.endAt;
       setLive((prev) => {
         const ids = Object.keys(state.s);
@@ -562,7 +645,7 @@ export default function MovingScreen({
       if (document.activeElement?.tagName === 'BUTTON') document.activeElement.blur();
       if (e.repeat) return;
       if (TAKE_KEYS.has(e.code)) toggleHold();
-      else startAim({ by: 'key' });
+      else pressThrow({ by: 'key' });
     };
     const onKeyUp = (e) => {
       inp.keys = inp.keys.filter((k) => k !== e.code);
@@ -572,6 +655,7 @@ export default function MovingScreen({
     const releaseAll = () => {
       inp.keys = [];
       inp.aim = null;
+      endHeave();
       syncInput(); // Frames stop in a background tab, so tell the server right away
     };
     // Clicking into the chat or the header while holding a key must not leave the player walking
@@ -597,7 +681,7 @@ export default function MovingScreen({
       window.removeEventListener('focusin', onFocusIn);
       window.removeEventListener('touchstart', onFirstTouch);
     };
-  }, [endAim, socketId, startAim, syncInput, toggleHold]);
+  }, [endAim, endHeave, pressThrow, socketId, syncInput, toggleHold]);
 
   // ── Virtual joystick (direct DOM updates, no re-render per move) ──
   const moveJoy = (e) => {
@@ -629,7 +713,7 @@ export default function MovingScreen({
   // ── Throwing: hold the button (slide to aim), or point with the mouse ──
   const onThrowDown = (e) => {
     e.preventDefault();
-    if (startAim({ by: 'button', pointerId: e.pointerId, x0: e.clientX, y0: e.clientY })) e.currentTarget.setPointerCapture(e.pointerId);
+    if (pressThrow({ by: 'button', pointerId: e.pointerId, x0: e.clientX, y0: e.clientY })) e.currentTarget.setPointerCapture(e.pointerId);
   };
   const onThrowMove = (e) => {
     const { aim } = inputRef.current;
@@ -640,10 +724,11 @@ export default function MovingScreen({
     if (aim.far > DRAG_AIM * 1.8) aim.dragged = true; // From now on the middle means "never mind"
   };
   const onThrowUp = (e) => {
-    if (inputRef.current.aim?.pointerId === e.pointerId) endAim('button');
+    if ((inputRef.current.aim || inputRef.current.heave)?.pointerId === e.pointerId) endAim('button');
   };
   const dropAim = (e) => {
     if (inputRef.current.aim?.pointerId === e.pointerId) inputRef.current.aim = null;
+    if (inputRef.current.heave?.pointerId === e.pointerId) endHeave();
   };
   const mousePoint = (e) => {
     const rect = viewportRef.current.getBoundingClientRect();
@@ -651,14 +736,14 @@ export default function MovingScreen({
   };
   const onMouseDown = (e) => {
     if (e.pointerType !== 'mouse' || e.button !== 0) return;
-    if (startAim({ by: 'mouse', pointerId: e.pointerId, ...mousePoint(e) })) e.currentTarget.setPointerCapture(e.pointerId);
+    if (pressThrow({ by: 'mouse', pointerId: e.pointerId, ...mousePoint(e) })) e.currentTarget.setPointerCapture(e.pointerId);
   };
   const onMouseMove = (e) => {
     const { aim } = inputRef.current;
     if (aim?.by === 'mouse' && aim.pointerId === e.pointerId) Object.assign(aim, mousePoint(e));
   };
   const onMouseUp = (e) => {
-    if (inputRef.current.aim?.pointerId === e.pointerId) endAim('mouse');
+    if ((inputRef.current.aim || inputRef.current.heave)?.pointerId === e.pointerId) endAim('mouse');
   };
 
   const fighting = phase === 'fighting';
@@ -669,8 +754,9 @@ export default function MovingScreen({
     if (hasControls) return;
     inputRef.current.joy = null; // Gone from under the thumb, so no "up" will follow
     if (inputRef.current.aim?.by === 'button') inputRef.current.aim = null;
+    endHeave('button');
     syncInput();
-  }, [hasControls, syncInput]);
+  }, [endHeave, hasControls, syncInput]);
 
   const scoreOf = (id) => (moving.scores[id] || 0) + (fighting ? live.scores[id] || 0 : 0);
   const end = phase === 'stage_end' ? moving.stageEnd : null;
@@ -864,9 +950,9 @@ export default function MovingScreen({
                   onPointerCancel={dropAim}
                   onLostPointerCapture={dropAim}
                   onContextMenu={(e) => e.preventDefault()}
-                  aria-label="Ném: giữ để ném xa, kéo để ngắm"
+                  aria-label="Tát: đập cửa kính, đuổi thú"
                 >
-                  <span>NÉM</span>
+                  <span>TÁT</span>
                 </button>
                 <button
                   ref={takeRef}
@@ -895,7 +981,7 @@ export default function MovingScreen({
               <strong>Space / Enter</strong>: Bê, thả
             </span>
             <span>
-              <strong>Giữ K, Q hoặc chuột</strong>: Ngắm, buông ra là ném
+              <strong>K, Q hoặc chuột</strong>: Tay không thì tát, cầm đồ thì giữ để ném
             </span>
           </div>
         )}

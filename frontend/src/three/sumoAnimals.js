@@ -63,15 +63,16 @@ export class AnimalFactory {
     this.part(group, geo, color, [x, y, z], scale, [rx, ry, rz]);
   }
 
-  build(avatarId, beltColor) {
-    const key = `${avatarId}|${beltColor}`;
-    if (!this.baked.has(key)) this.baked.set(key, this.bake(this.assemble(avatarId, beltColor)));
+  /** hands: false for whoever draws arms that move, in the color of limbColor(). */
+  build(avatarId, beltColor, { hands = true } = {}) {
+    const key = `${avatarId}|${beltColor}|${hands}`;
+    if (!this.baked.has(key)) this.baked.set(key, this.bake(this.assemble(avatarId, beltColor, hands)));
     const mesh = new Mesh(this.baked.get(key), this.material);
     mesh.castShadow = true;
     return mesh;
   }
 
-  assemble(avatarId, beltColor) {
+  assemble(avatarId, beltColor, hands = true) {
     const g = new Group();
     const spec = ANIMALS[avatarId] || ANIMALS.fox;
     const limb = spec.limb || spec.body;
@@ -79,7 +80,7 @@ export class AnimalFactory {
     this.part(g, 'sphere', spec.body, [0, 0.58, 0], [0.6, 0.58, 0.58]);
     this.part(g, 'sphere', spec.belly, [0, 0.47, 0.29], [0.37, 0.39, 0.34]);
     this.pair(g, 'sphere', limb, [0.25, 0.09, 0.12], [0.19, 0.11, 0.26]);
-    this.pair(g, 'sphere', limb, [0.6, 0.5, 0.2], [0.15, 0.17, 0.16]);
+    if (hands) this.pair(g, 'sphere', limb, [0.6, 0.5, 0.2], [0.15, 0.17, 0.16]);
 
     this.part(g, 'belt', beltColor, [0, 0.33, 0], [1, 1, 1], [Math.PI / 2, 0, 0]);
     this.part(g, 'box', beltColor, [0, 0.22, 0.58], [0.24, 0.26, 0.07], [0.12, 0, 0]);
@@ -104,6 +105,11 @@ export class AnimalFactory {
     this.material.dispose();
   }
 }
+
+export const limbColor = (avatarId) => {
+  const spec = ANIMALS[avatarId] || ANIMALS.fox;
+  return spec.limb || spec.body;
+};
 
 const ANIMALS = {
   fox: {

@@ -1,6 +1,6 @@
 // The six houses of "Chuyển Nhà Náo Loạn". One letter is one cell of 1 x 1.
 //   #  wall            .  floor inside       ,  ground outside     +  doorway
-//   W  low window or railing: only thrown things get over it
+//   W  window: smash it and it is a way through. In a `cloth` row a railing: only thrown things get over it
 //   ~  flooded alley   T  the bed of the truck                     P  where somebody starts
 //
 // things: [id, name, x, y, weight, fragile, cells]. x and y: its top left cell. weight 2: heavy, two people carry it.
@@ -28,7 +28,7 @@ export const HOUSES = [
     name: 'Phòng Trọ Sinh Viên',
     seconds: 120,
     ground: 'yard',
-    tip: 'Toàn đồ nhẹ. Đem đồ chạm vào xe là xong, đứng xa thì ném!',
+    tip: 'Đem đồ chạm vào xe là xong, đứng xa thì ném! Cửa kính cứ đập, thành đường tắt.',
     map: [
       '##########,,,,,,,,',
       '#........#,,,,,,,,',
@@ -60,7 +60,7 @@ export const HOUSES = [
     name: 'Nhà Cấp Bốn Có Sân',
     seconds: 150,
     ground: 'yard',
-    tip: 'Đồ nặng thì hai người cùng khiêng, đi cùng hướng mới nhanh.',
+    tip: 'Hai người khiêng đồ nặng, cùng giữ nút Quăng là nó bay lên xe!',
     map: [
       '############,,,,,,,,',
       '#.....#....#,,,,,,,,',

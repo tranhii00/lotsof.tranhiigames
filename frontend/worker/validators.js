@@ -218,10 +218,15 @@ export function validateMovingInput(payload) {
   return { ok: true, ...clampInput(payload.mx, payload.my), seq: payload.seq };
 }
 
-/** { a: 'take' | 'drop' } or { a: 'throw', dx, dy, p }, p: how hard, 0 to 1. */
+/** { a: 'take' | 'drop' }, { a: 'heave', on }, { a: 'slap', dx, dy } or { a: 'throw', dx, dy, p }, p: how hard, 0 to 1. */
 export function validateMovingAct(payload) {
   const { a } = payload || {};
   if (a === 'take' || a === 'drop') return { ok: true, a };
+  if (a === 'heave') return { ok: true, a, on: payload.on === true };
+  if (a === 'slap') {
+    const { mx: dx, my: dy } = clampInput(payload.dx, payload.dy);
+    return { ok: true, a, dx, dy };
+  }
   if (a !== 'throw' || !Number.isFinite(payload.p)) return err('Dữ liệu điều khiển không hợp lệ');
   const { mx: dx, my: dy } = clampInput(payload.dx, payload.dy);
   return { ok: true, a, dx, dy, p: Math.max(0, Math.min(1, payload.p)) };

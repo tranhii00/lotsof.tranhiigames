@@ -19,6 +19,8 @@ import {
   planOf,
   readMoving,
   removeMover,
+  setHeave,
+  slap,
   starsOf,
   stepMoving,
   takeThing,
@@ -343,19 +345,169 @@ describe('Throwing', () => {
     expect(world.broken).toBe(0);
   });
 
-  it('something fragile onto the floor costs six seconds, and only once', () => {
+  it('something fragile onto the floor breaks once and costs no time', () => {
     const world = open(0);
     const before = world.endAt;
     const it = holding(world, 'a', 'noi-com', 11.5, 7);
     throwThing(world, 'a', 1, 0, 0.4);
     run(world, 2);
     expect(it.broken).toBe(true);
-    expect(world.endAt).toBe(before - MOVING.BREAK_MS);
+    expect(world.broken).toBe(1);
     holding(world, 'a', 'noi-com', 11.5, 7);
     throwThing(world, 'a', 1, 0, 0.4);
     run(world, 2);
-    expect(world.endAt).toBe(before - MOVING.BREAK_MS);
+    expect(world.broken).toBe(1);
+    expect(world.endAt).toBe(before);
     expect(it.state).toBe(FLOOR); // Still has to go onto the truck
+  });
+});
+
+describe('Smashing, slapping, heaving', () => {
+  const windows = HOUSES.map((h, i) => [h.name, i]).filter(([, i]) => planOf(i).glass.length > 0);
+
+  it('five houses have a window of glass, the balcony has railings', () => {
+    expect(windows.map(([, i]) => i)).toEqual([0, 1, 2, 3, 4]);
+    expect(planOf(0).glass).toEqual([[[9, 5], [9, 6]]]);
+  });
+
+  it.each(windows)('%s: a slap opens the window for people and for furniture', (_name, house) => {
+    const world = open(house);
+    const [[c, r]] = world.plan.glass[0];
+    for (const it of world.things) it.state = DONE;
+    world.loaded = -99;
+    put(world, 'a', c - 0.4, r + 0.5, 0);
+    for (const kind of ['walk', 'thing']) expect(isSolid(world, c, r, kind)).toBe(true);
+    expect(slap(world, 'a', -1, 0)).toBe(true); // The other way
+    expect(world.glass[0]).toBe(0);
+    world.players.a.cool = 0;
+    expect(slap(world, 'a', 1, 0)).toBe(true);
+    expect(slap(world, 'a', 1, 0)).toBe(false); // Not that fast
+    for (const kind of ['walk', 'thing']) expect(isSolid(world, c, r, kind)).toBe(false);
+    run(world, 1, () => Object.assign(world.players.a, { mx: 1, my: 0 }));
+    expect(world.players.a.x).toBeGreaterThan(c + 1);
+    expect(openMoving(house, packMoving(world, true)).glass).toEqual([1]);
+  });
+
+  it('a throw goes through the glass and smashes it', () => {
+    const world = open(0);
+    const it = find(world, 'chong-sach');
+    put(world, 'a', 8, 5.5);
+    world.players.a.hold = it.n;
+    Object.assign(it, { state: HELD, last: 'a', x: 8, y: 5.5 });
+    throwThing(world, 'a', 1, 0, 0.3);
+    expect(run(world, 2).some((e) => e.k === 'glass')).toBe(true);
+    expect(it.x).toBeGreaterThan(10);
+  });
+
+  const lift = (ids, x = 14, y = 9.2) => {
+    const world = open(1, ids);
+    const fridge = Object.assign(find(world, 'tu-lanh'), { x, y });
+    for (const it of world.things) if (it !== fridge) it.state = DONE;
+    world.loaded = -99;
+    ids.slice(0, 2).forEach((id, i) => {
+      put(world, id, x + (i ? 1.6 : -1.6), y);
+      expect(takeThing(world, id)).toBe(true);
+    });
+    return { world, fridge };
+  };
+
+  it('furniture pushed against a window breaks it', () => {
+    const world = open(1);
+    const fridge = Object.assign(find(world, 'tu-lanh'), { x: 9.5, y: 7 });
+    for (const it of world.things) if (it !== fridge) it.state = DONE;
+    world.loaded = -99;
+    put(world, 'a', 8, 7);
+    expect(takeThing(world, 'a')).toBe(true);
+    run(world, 3, () => Object.assign(world.players.a, { mx: 1, my: 0 }));
+    expect(world.glass[0]).toBe(1);
+    expect(fridge.x).toBeGreaterThan(10.7);
+  });
+
+  it('a heave needs both, then it flies and both get the point', () => {
+    const { world, fridge } = lift(['a', 'b'], 14, 8.6);
+    setHeave(world, 'a', true);
+    run(world, 1.5);
+    expect(fridge.state).toBe(PAIR);
+    setHeave(world, 'b', true);
+    const events = run(world, 2); // No stick: towards the truck
+    expect(events.find((e) => e.k === 'heave')).toMatchObject({ n: fridge.n, ids: ['a', 'b'] });
+    expect(fridge.state).toBe(DONE);
+    expect(world.score).toEqual({ a: 1, b: 1 });
+  });
+
+  it('somebody who plays alone heaves alone, one of two does not', () => {
+    const { world, fridge } = lift(['a']);
+    setHeave(world, 'a', true);
+    expect(run(world, 2).some((e) => e.k === 'heave')).toBe(true);
+    expect(fridge.state).not.toBe(PAIR);
+  });
+
+  it('heavy things land clear of walls and furniture wherever they are thrown', () => {
+    let seed = 11;
+    const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    let flights = 0;
+    for (let house = 1; house < HOUSES.length; house++) {
+      for (let round = 0; round < 12; round++) {
+        const world = open(house, ['a'], 3000);
+        for (const it of world.things.filter((t) => t.heavy)) {
+          const at = [it.x, it.y];
+          world.plan.shapes[it.n].grips.some(([x, y]) => {
+            put(world, 'a', at[0] + x, at[1] + y);
+            return takeThing(world, 'a') && world.players.a.hold === it.n;
+          });
+          if (it.state !== PAIR) continue;
+          const angle = rand() * Math.PI * 2;
+          Object.assign(world.players.a, { mx: Math.cos(angle), my: Math.sin(angle) });
+          setHeave(world, 'a', true);
+          run(world, 2.5);
+          if (it.state === DONE) continue;
+          letGo(world, 'a');
+          flights += 1;
+          expect(it.state).toBe(FLOOR);
+          expect(fitsAt(world, it.n, it.x, it.y, it.a, 0.15), `house ${house}, ${it.n} at ${it.x},${it.y},${it.a}`).toBe(true);
+          const { a } = world.players;
+          expect(isSolid(world, Math.floor(a.x), Math.floor(a.y), 'walk')).toBe(false);
+        }
+      }
+    }
+    expect(flights).toBeGreaterThan(80);
+  });
+
+  it('whoever stands where the fridge comes down is dizzy beside it', () => {
+    const { world, fridge } = lift(['a', 'b', 'c'], 14, 9.4);
+    const { a, b } = world.players;
+    Object.assign(a, { mx: 1, heave: 1 });
+    Object.assign(b, { mx: 1, heave: 1 });
+    put(world, 'c', 17.4, 9.4);
+    const events = run(world, 1.4);
+    expect(events.filter((e) => e.k === 'flat')).toEqual([{ k: 'flat', id: 'c', n: fridge.n }]); // Not the two who threw it
+    for (const [x, y] of world.plan.shapes[fridge.n].parts) expect(Math.hypot(fridge.x + x - world.players.c.x, fridge.y + y - world.players.c.y)).toBeGreaterThan(0.5);
+  });
+
+  it('a slap pushes a friend away, sends the cat home and kicks a small thing without breaking it', () => {
+    const world = open(0);
+    put(world, 'a', 14, 8.5);
+    put(world, 'b', 14.8, 8.5);
+    slap(world, 'a', 1, 0);
+    const events = run(world, 0.5);
+    expect(events.find((e) => e.k === 'slapped')).toMatchObject({ id: 'a', to: 'b' });
+    expect(world.players.b.x).toBeGreaterThan(15);
+
+    Object.assign(world.hazards[0], { mode: 2, d: 3, dir: 1, x: 14.5, y: 6.6 });
+    put(world, 'a', 13.6, 6.9);
+    world.players.a.cool = 0;
+    slap(world, 'a', 1, 0);
+    expect(world.hazards[0].dir).toBe(-1);
+    run(world, 2);
+    expect(world.hazards[0]).toMatchObject({ mode: 0, dir: 1 });
+
+    const pot = Object.assign(find(world, 'noi-com'), { x: 12, y: 8 });
+    put(world, 'a', 11.4, 8);
+    world.players.a.cool = 0;
+    slap(world, 'a', 1, 0);
+    run(world, 1);
+    expect(pot.x).toBeGreaterThan(12.6);
+    expect(pot).toMatchObject({ state: FLOOR, broken: false, vx: 0 });
   });
 });
 
@@ -473,6 +625,9 @@ describe('On the wire', () => {
     expect(Math.hypot(validateMovingInput({ mx: 5, my: 5, seq: 3 }).mx, validateMovingInput({ mx: 5, my: 5, seq: 3 }).my)).toBeLessThanOrEqual(1.0001);
     expect(validateMovingInput({ mx: 1, my: 0 }).ok).toBe(false);
     expect(validateMovingAct({ a: 'take' }).ok).toBe(true);
+    expect(validateMovingAct({ a: 'heave', on: 'yes' })).toEqual({ ok: true, a: 'heave', on: false });
+    const blow = validateMovingAct({ a: 'slap', dx: NaN, dy: 'x' });
+    expect(blow.ok && Number.isFinite(blow.dx) && Number.isFinite(blow.dy)).toBe(true);
     expect(validateMovingAct({ a: 'throw', dx: 1, dy: 0, p: 9 })).toMatchObject({ ok: true, p: 1 });
     for (const bad of [null, {}, { a: 'fly' }, { a: 'throw', dx: 1, dy: 0 }, { a: 'throw', dx: 1, dy: 0, p: NaN }]) expect(validateMovingAct(bad).ok).toBe(false);
     const clean = sanitizeSettings(TYPE, { start: 99, houses: 4, pace: 'constructor', tries: 50 });

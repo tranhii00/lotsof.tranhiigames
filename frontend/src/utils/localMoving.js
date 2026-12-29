@@ -51,7 +51,7 @@ export class LocalMovingGame {
   }
 
   send(event, payload) {
-    if (this.dead || (this.paused && event === EVENTS.MOVING_ACT)) return;
+    if (this.dead || (this.paused && event === EVENTS.MOVING_ACT && payload.a !== 'heave')) return;
     handleMovingEvent(this, this.room, LOCAL_ID, event, payload);
   }
 

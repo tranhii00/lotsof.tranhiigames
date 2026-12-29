@@ -27,7 +27,13 @@ export const MOVING = {
   GRAVITY: 14,
   HAND_Z: 0.75,
   CATCH_R: 0.8,
-  BREAK_MS: 6_000,
+  HEAVE_S: 0.6, // How long everybody on something heavy holds the button before it flies
+  HEAVE_FAR: 3.4,
+  HEAVE_ALONE: 2.7, // Somebody who plays alone
+  BOUNCE: 0.32, // Of the speed downwards that comes back up
+  SLIDE: 5, // How fast a small thing on the floor slows down, 1/s
+  SLAP_S: 0.4, // From one slap to the next
+  RAM_S: 0.25, // Of pushing furniture against a window
   STUN_S: 0.9,
   SAFE_S: 2.6,
   FAST_SHARE: 0.25, // Time left for the second star
@@ -79,10 +85,16 @@ export function planOf(index) {
   if (!plans.has(index)) {
     const house = HOUSES[index];
     const { map } = house;
-    const plan = { house, map, w: map[0].length, h: map.length, starts: [], truck: { x0: 99, y0: 99, x1: 0, y1: 0 }, doorAt: new Map(), shapes: house.things.map(shapeOf) };
+    const plan = { house, map, w: map[0].length, h: map.length, starts: [], truck: { x0: 99, y0: 99, x1: 0, y1: 0 }, doorAt: new Map(), glass: [], glassAt: new Map(), shapes: house.things.map(shapeOf) };
     map.forEach((row, r) => {
       [...row].forEach((ch, c) => {
         if (ch === 'P') plan.starts.push([c + 0.5, r + 0.5]);
+        // Low walls are windows, side by side one big one. Only the railings with washing over them are not made of glass
+        if (ch === 'W' && !(house.cloth || []).some(([row]) => row === r)) {
+          const g = plan.glassAt.get(r * plan.w + c - 1) ?? plan.glassAt.get((r - 1) * plan.w + c) ?? plan.glass.push([]) - 1;
+          plan.glass[g].push([c, r]);
+          plan.glassAt.set(r * plan.w + c, g);
+        }
         if (ch !== 'T') return;
         plan.truck = { x0: Math.min(plan.truck.x0, c), y0: Math.min(plan.truck.y0, r), x1: Math.max(plan.truck.x1, c + 1), y1: Math.max(plan.truck.y1, r + 1) };
       });
@@ -121,7 +133,7 @@ export function isSolid(world, c, r, kind) {
   const { plan } = world;
   const ch = plan.map[r]?.[c] ?? '#';
   if (ch === '#') return true;
-  if (ch === 'W') return kind !== 'fly';
+  if (ch === 'W') return kind !== 'fly' && !world.glass[plan.glassAt.get(r * plan.w + c)]; // A smashed window is a way through
   if (ch === 'T') return kind === 'walk';
   if (ch !== '+') return false;
   const door = plan.doorAt.get(r * plan.w + c);
@@ -187,7 +199,7 @@ export function createMovingWorld({ house, ids, seconds, fightAt }) {
     players: Object.fromEntries(
       ids.map((id, i) => {
         const [x, y] = plan.starts[i % plan.starts.length];
-        return [id, { x, y, vx: 0, vy: 0, mx: 0, my: 0, face: -Math.PI / 2, hold: -1, grip: -1, stun: 0, safe: 0, seq: 0 }];
+        return [id, { x, y, vx: 0, vy: 0, mx: 0, my: 0, face: -Math.PI / 2, hold: -1, grip: -1, stun: 0, safe: 0, cool: 0, numb: 0, heave: 0, seq: 0 }];
       })
     ),
     things: plan.house.things.map((thing, n) => ({
@@ -205,6 +217,7 @@ export function createMovingWorld({ house, ids, seconds, fightAt }) {
       broken: false,
       soft: false,
       last: null, // Who touched it last
+      team: null, // Who heaved it, two people at most
       spot: -1, // Its place in the truck: how many were there before it
     })),
     doors: (plan.house.doors || []).map((d) => ({ shut: false, at: d.first, push: 0 })),
@@ -212,6 +225,8 @@ export function createMovingWorld({ house, ids, seconds, fightAt }) {
       const at = plan.paths[i] ? alongPath(plan.paths[i], 0, 1) : { x: 0, y: 0, h: 0 };
       return { mode: hz.kind === 'patrol' ? RUN : WAIT, at: hz.first ?? 0, d: 0, dir: 1, rest: 0, ...at };
     }),
+    glass: plan.glass.map(() => 0), // 1: smashed
+    ram: plan.glass.map(() => 0), // How long furniture has been pushed against it
     loaded: 0,
     broken: 0,
     score: Object.fromEntries(ids.map((id) => [id, 0])),
@@ -356,12 +371,15 @@ function free(world, it, others) {
   }
 }
 
+const furnitureBut = (world, it) => world.things.filter((o) => o.heavy && o !== it && (o.state === FLOOR || o.state === PAIR)).flatMap((o) => partsOf(world, o));
+
 /** Something heavy follows everybody who holds it: equal pushes move it, different ones turn it. */
 function haul(world, it, ids, dt) {
   const { plan } = world;
   const shape = plan.shapes[it.n];
   const wet = cellAt(plan, it.x, it.y) === '~' ? MOVING.WATER : 1;
-  const pull = (ids.length > 1 ? MOVING.PAIR_SPEED : world.alone ? MOVING.SOLO_SPEED : MOVING.ALONE_SPEED) * wet;
+  const brake = ids.some((id) => world.players[id].heave) ? 0.3 : 1; // The stick aims now
+  const pull = brake * (ids.length > 1 ? MOVING.PAIR_SPEED : world.alone ? MOVING.SOLO_SPEED : MOVING.ALONE_SPEED) * wet;
   const LAZY = 0.08; // A little weight of its own, else one person alone could never turn it
   const sum = { rx: 0, ry: 0, rr: 0, ux: 0, uy: 0, cross: 0 };
   for (const id of ids) {
@@ -384,7 +402,7 @@ function haul(world, it, ids, dt) {
   it.vy += ((sum.uy - sum.rx * spin) / m - it.vy) * k;
   it.spin += (spin - it.spin) * k;
 
-  const others = world.things.filter((o) => o.heavy && o !== it && (o.state === FLOOR || o.state === PAIR)).flatMap((o) => partsOf(world, o));
+  const others = furnitureBut(world, it);
   const old = { x: it.x, y: it.y, a: it.a };
   const stuck = Math.max(0.04, deepest(world, it, others)?.depth ?? 0);
   const [px, py] = pushAt(world, it.x, it.y);
@@ -428,6 +446,14 @@ function regrip(world, it, ids) {
 
 /** Small things on the floor make way for feet and furniture. */
 function nudge(world, it, dt) {
+  if (it.vx || it.vy) {
+    it.x += it.vx * dt;
+    it.y += it.vy * dt;
+    const k = Math.exp(-MOVING.SLIDE * dt) * (pushOut(world, it.x, it.y, MOVING.LIGHT_R, 'thing') ? -0.3 : 1);
+    it.vx *= k;
+    it.vy *= k;
+    if (Math.hypot(it.vx, it.vy) < 0.08) Object.assign(it, { vx: 0, vy: 0 });
+  }
   const way = flowAt(world.plan, it.x, it.y);
   if (way && world.plan.house.flow) {
     const [px, py] = pushAt(world, it.x, it.y);
@@ -461,15 +487,16 @@ function fly(world, it, dt) {
   it.y += it.vy * dt;
   it.z += it.vz * dt;
   it.vz -= MOVING.GRAVITY * dt;
-  if (inTruck(plan, it.x, it.y) && it.z < 1.5) return 'truck';
-  if (isSolid(world, Math.floor(it.x), Math.floor(it.y), 'fly')) {
+  const at = it.heavy ? partsOf(world, it) : [[it.x, it.y]];
+  if (it.z < 1.5 && at.some(([x, y]) => inTruck(plan, x, y))) return 'truck';
+  if (at.some(([x, y]) => isSolid(world, Math.floor(x), Math.floor(y), 'fly'))) {
     [it.x, it.y] = old;
     it.vx *= -0.22;
     it.vy *= -0.22;
     it.vz = Math.min(0, it.vz);
     return 'wall';
   }
-  for (const [row, from, to] of plan.house.cloth || []) {
+  for (const [row, from, to] of (!it.heavy && plan.house.cloth) || []) {
     if (Math.floor(it.y) !== row || Math.floor(old[1]) === row) continue; // Only on the way in
     const middle = from + CLOTH_HALF + clothAt(world.t) * (to + 1 - from - 2 * CLOTH_HALF);
     if (Math.abs(it.x - middle) > CLOTH_HALF) continue;
@@ -478,6 +505,32 @@ function fly(world, it, dt) {
     return 'cloth';
   }
   return it.z <= 0 ? 'floor' : null;
+}
+
+/** Something heavy comes down: free of walls and furniture, or as far back on its way as it takes. */
+function setDown(world, it) {
+  const others = furnitureBut(world, it);
+  const fits = () => (deepest(world, it, others)?.depth ?? 0) <= 0.05;
+  const { x, y, from } = it;
+  free(world, it, others);
+  for (let i = 1; from && i <= 24 && !fits(); i++) Object.assign(it, { x: x + ((from.x - x) * i) / 24, y: y + ((from.y - y) * i) / 24, a: from.a });
+}
+
+/** What was thrown meets the floor. Small things jump up again while they are fast, then slide on. */
+function touchDown(world, it) {
+  it.z = 0;
+  if (it.heavy) {
+    Object.assign(it, { state: FLOOR, vx: 0, vy: 0, vz: 0 });
+    setDown(world, it);
+    return;
+  }
+  const wet = cellAt(world.plan, it.x, it.y) === '~';
+  const up = wet ? 0 : -it.vz * MOVING.BOUNCE;
+  const keep = wet ? 0.1 : 0.35;
+  Object.assign(it, { vx: it.vx * keep, vy: it.vy * keep, vz: up > 1.4 ? up : 0 });
+  if (it.vz > 0) return;
+  it.state = FLOOR;
+  settle(world, it, MOVING.LIGHT_R, 'thing');
 }
 
 /** Runners, patrols and the dog move along their paths; the hose and the wave only wait and run. */
@@ -509,6 +562,8 @@ function stepBodies(world, dt) {
     const p = world.players[id];
     p.stun = Math.max(0, p.stun - dt);
     p.safe = Math.max(0, p.safe - dt);
+    p.cool = Math.max(0, p.cool - dt);
+    p.numb = Math.max(0, p.numb - dt);
     if (p.hold < 0 || !world.things[p.hold].heavy) walk(world, p, dt);
   }
   const landed = [];
@@ -536,7 +591,8 @@ export function stepAhead(world, dt) {
   if (world.t < 0) return; // Nobody moves before the start, whatever stick is held already
   world.hazards.forEach((st, i) => moveHazard(world, i, dt));
   for (const [it, end] of stepBodies(world, dt)) {
-    if (end === 'floor' || end === 'truck') Object.assign(it, { z: Math.max(0, it.z), vx: 0, vy: 0, vz: 0 }); // The server says what happens next
+    if (end === 'floor') touchDown(world, it);
+    else if (end === 'truck') Object.assign(it, { z: Math.max(0, it.z), vx: 0, vy: 0, vz: 0 }); // The server says what happens next
   }
 }
 
@@ -591,12 +647,13 @@ export function takeThing(world, id) {
   const it = world.things[target.n];
   p.hold = it.n;
   p.grip = target.grip;
-  it.last = id;
+  p.heave = 0;
+  Object.assign(it, { last: id, team: null });
   if (it.heavy) {
     if (it.state !== PAIR) Object.assign(it, { state: PAIR, vx: 0, vy: 0, spin: 0 });
     Object.assign(p, gripAt(world, it, p.grip), { vx: 0, vy: 0 });
   } else {
-    it.state = HELD;
+    Object.assign(it, { state: HELD, vx: 0, vy: 0 });
   }
   world.events.push({ k: 'take', id, n: it.n });
   return true;
@@ -607,8 +664,7 @@ export function letGo(world, id, quiet = false) {
   const p = world.players[id];
   if (!p || p.hold < 0) return null;
   const it = world.things[p.hold];
-  p.hold = -1;
-  p.grip = -1;
+  Object.assign(p, { hold: -1, grip: -1, heave: 0 });
   if (it.heavy) {
     if (crewOf(world, it.n).length === 0 && it.state === PAIR) Object.assign(it, { state: FLOOR, vx: 0, vy: 0, spin: 0 });
     settle(world, p, MOVING.BODY_R, 'walk');
@@ -656,31 +712,38 @@ export function aimThrow(world, id, dx, dy, power) {
 /** The flight as drawn while aiming: points of the arc up to the first wall. */
 export function throwArc(world, id, aim) {
   const p = world.players[id];
+  return arcOf(world, p, aim, MOVING.HAND_Z, 0);
+}
+
+function arcOf(world, p, aim, z0, high) {
   const long = Math.hypot(aim.x - p.x, aim.y - p.y);
-  const time = Math.max(0.32, long / MOVING.FLY_SPEED);
-  const up = (0.5 * MOVING.GRAVITY * time * time - MOVING.HAND_Z) / time;
+  const time = Math.max(0.32, long / MOVING.FLY_SPEED) + high;
+  const up = (0.5 * MOVING.GRAVITY * time * time - z0) / time;
   const points = [];
   for (let i = 1; i <= 14; i++) {
     const s = (i / 14) * time;
     const x = p.x + ((aim.x - p.x) * i) / 14;
     const y = p.y + ((aim.y - p.y) * i) / 14;
     if (isSolid(world, Math.floor(x), Math.floor(y), 'fly')) return { points, blocked: true };
-    points.push([x, MOVING.HAND_Z + up * s - 0.5 * MOVING.GRAVITY * s * s, y]);
+    points.push([x, z0 + up * s - 0.5 * MOVING.GRAVITY * s * s, y]);
   }
   return { points, blocked: false };
 }
 
-function launch(world, it, from, to, high = 0) {
+function launch(world, it, from, to, high = 0, z0 = MOVING.HAND_Z) {
   const long = Math.hypot(to.x - from.x, to.y - from.y);
   const time = Math.max(0.32, long / MOVING.FLY_SPEED) + high;
   Object.assign(it, {
     state: FLYING,
     x: from.x,
     y: from.y,
-    z: MOVING.HAND_Z,
+    z: z0,
     vx: (to.x - from.x) / time,
     vy: (to.y - from.y) / time,
-    vz: (0.5 * MOVING.GRAVITY * time * time - MOVING.HAND_Z) / time,
+    vz: (0.5 * MOVING.GRAVITY * time * time - z0) / time,
+    from: { x: from.x, y: from.y, a: it.a },
+    touched: false, // The floor
+    team: null,
     soft: false,
     age: 0,
   });
@@ -703,13 +766,160 @@ export function throwThing(world, id, dx, dy, power) {
   return true;
 }
 
+// ── Heaving something heavy ─────────────────────────────────────
+
+const HEAVE_Z = 0.3;
+const HEAVE_HIGH = 0.16;
+
+/** The button is held (or let go) by somebody with hands on something heavy. */
+export function setHeave(world, id, on) {
+  const p = world.players[id];
+  if (!p || p.hold < 0 || !world.things[p.hold].heavy) return false;
+  p.heave = on ? 1 : 0;
+  return true;
+}
+
+/** Everybody who is needed holds the button: from here on it is only a moment. */
+export function heaveReady(world, it) {
+  const crew = it.state === PAIR ? crewOf(world, it.n) : [];
+  return crew.length >= (world.alone ? 1 : 2) && crew.every((id) => world.players[id].heave && world.players[id].stun <= 0);
+}
+
+/** Where it will go: the way the sticks point together, without any towards the truck. */
+export function heaveAim(world, it) {
+  const { plan } = world;
+  const { truck } = plan;
+  const crew = crewOf(world, it.n);
+  let mx = crew.reduce((s, id) => s + world.players[id].mx, 0);
+  let my = crew.reduce((s, id) => s + world.players[id].my, 0);
+  if (Math.hypot(mx, my) < 0.25) {
+    mx = (truck.x0 + truck.x1) / 2 - it.x;
+    my = (truck.y0 + truck.y1) / 2 - it.y;
+  }
+  const angle = Math.atan2(my, mx);
+  const far = crew.length > 1 ? MOVING.HEAVE_FAR : MOVING.HEAVE_ALONE;
+  let x = it.x + Math.cos(angle) * far;
+  let y = it.y + Math.sin(angle) * far;
+  const tx = clamp(x, truck.x0 + 0.5, truck.x1 - 0.5);
+  const ty = clamp(y, truck.y0 + 0.5, truck.y1 - 0.5);
+  const good = Math.hypot(tx - x, ty - y) < 1.3 && Math.abs(angleBetween(Math.atan2(ty - it.y, tx - it.x), angle)) < 0.4;
+  if (good) [x, y] = [tx, ty];
+  return { x: clamp(x, 0.6, plan.w - 0.6), y: clamp(y, 0.6, plan.h - 0.6), good };
+}
+
+export const heaveArc = (world, it, aim) => arcOf(world, it, aim, HEAVE_Z, HEAVE_HIGH);
+
 // ── What only the server decides ────────────────────────────────
+
+function runHeaves(world, dt) {
+  for (const it of world.things) {
+    if (!it.heavy) continue;
+    it.charge = heaveReady(world, it) ? (it.charge || 0) + dt : 0;
+    if (it.charge < MOVING.HEAVE_S) continue;
+    const ids = crewOf(world, it.n);
+    const aim = heaveAim(world, it);
+    for (const id of ids) letGo(world, id, true);
+    launch(world, it, { x: it.x, y: it.y }, aim, HEAVE_HIGH, HEAVE_Z);
+    Object.assign(it, { team: ids, last: ids[0], charge: 0 });
+    world.events.push({ k: 'heave', n: it.n, ids });
+  }
+}
+
+/** Whoever stood where something heavy came down is squeezed out beside it. */
+function flatten(world, it) {
+  const { grips } = world.plan.shapes[it.n];
+  for (const [id, p] of Object.entries(world.players)) {
+    if (!partsOf(world, it).some(([x, y]) => Math.hypot(x - p.x, y - p.y) < MOVING.PART_R + MOVING.BODY_R - 0.05)) continue;
+    if (p.hold >= 0 && world.things[p.hold].heavy) continue; // Held in place by its own load
+    const spots = grips.map((_, g) => g).filter((g) => gripFits(world, it, g)).map((g) => gripAt(world, it, g));
+    const [spot] = spots.sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y));
+    if (spot) Object.assign(p, { x: spot.x, y: spot.y });
+    if (it.team?.includes(id)) continue; // Their sticks still point after it: they run along and only step aside
+    Object.assign(p, { vx: 0, vy: 0, stun: MOVING.STUN_S, safe: MOVING.SAFE_S });
+    world.events.push({ k: 'flat', id, n: it.n });
+  }
+}
+
+function smashGlass(world, g, id) {
+  if (world.glass[g]) return;
+  world.glass[g] = 1;
+  world.events.push({ k: 'glass', g, id });
+}
+
+/** Windows give way to whatever is thrown at them and to furniture that is pushed against them. */
+function runGlass(world, dt) {
+  const { plan } = world;
+  for (const it of world.things) {
+    if (it.state !== FLYING) continue;
+    for (const [x, y] of it.heavy ? partsOf(world, it) : [[it.x, it.y]]) {
+      const g = plan.glassAt.get(Math.floor(y) * plan.w + Math.floor(x));
+      if (g !== undefined) smashGlass(world, g, it.last);
+    }
+  }
+  plan.glass.forEach((cells, g) => {
+    if (world.glass[g]) return;
+    const it = world.things.find((o) => {
+      if (o.state !== PAIR) return false;
+      const crew = crewOf(world, o.n).map((id) => world.players[id]);
+      const mx = crew.reduce((s, p) => s + p.mx, 0);
+      const my = crew.reduce((s, p) => s + p.my, 0);
+      return cells.some(([c, r]) => partsOf(world, o).some(([x, y]) => {
+        const dx = clamp(x, c, c + 1) - x;
+        const dy = clamp(y, r, r + 1) - y;
+        const d = Math.hypot(dx, dy);
+        return d < MOVING.PART_R + 0.12 && dx * mx + dy * my > d * 0.4;
+      }));
+    });
+    world.ram[g] = it ? world.ram[g] + dt : 0;
+    if (world.ram[g] >= MOVING.RAM_S) smashGlass(world, g, crewOf(world, it.n)[0]);
+  });
+}
+
+/** With empty hands: smashes windows, bangs doors open, chases animals, kicks small things, annoys friends. */
+export function slap(world, id, dx, dy) {
+  const p = world.players[id];
+  if (!p || p.hold >= 0 || p.stun > 0 || p.cool > 0) return false;
+  if (Math.hypot(dx, dy) > 0.05) p.face = Math.atan2(dy, dx);
+  p.cool = MOVING.SLAP_S;
+  if (world.ahead) return true; // The page only shows the arm
+  const fx = Math.cos(p.face);
+  const fy = Math.sin(p.face);
+  const front = (x, y, reach) => {
+    const d = Math.hypot(x - p.x, y - p.y);
+    return d < reach && (d < 0.2 || ((x - p.x) * fx + (y - p.y) * fy) / d > 0.35);
+  };
+  const cell = ([c, r], reach) => front(clamp(p.x, c, c + 1), clamp(p.y, r, r + 1), reach);
+  world.events.push({ k: 'slap', id });
+  world.plan.glass.forEach((cells, g) => {
+    if (cells.some((at) => cell(at, 0.8))) smashGlass(world, g, id);
+  });
+  (world.plan.house.doors || []).forEach((door, i) => {
+    if (world.doors[i].shut && door.cells.some((at) => cell(at, 0.9))) openDoor(world, i);
+  });
+  (world.plan.house.hazards || []).forEach((hz, i) => {
+    const st = world.hazards[i];
+    if (!hz.path || hz.look === 'bike' || st.mode !== RUN || !front(st.x, st.y, 1.5)) return;
+    if (hz.kind === 'patrol') st.rest = 2.5;
+    else if (st.dir > 0) st.dir = -1; // Back where it came from
+    p.safe = Math.max(p.safe, 0.8);
+    world.events.push({ k: 'shoo', id, h: i });
+  });
+  for (const [other, o] of Object.entries(world.players)) {
+    if (other === id || o.numb > 0 || !front(o.x, o.y, 1.15)) continue;
+    Object.assign(o, { vx: o.vx + fx * 7, vy: o.vy + fy * 7, stun: Math.max(o.stun, 0.35), numb: 1.4 });
+    world.events.push({ k: 'slapped', id, to: other });
+  }
+  for (const it of world.things) {
+    if (it.heavy || it.state !== FLOOR || !front(it.x, it.y, 1)) continue;
+    Object.assign(it, { vx: fx * 5.5, vy: fy * 5.5, last: id });
+  }
+  return true;
+}
 
 function smash(world, it) {
   if (!isFragile(world, it)) return;
   it.broken = true;
-  world.broken += 1;
-  world.endAt -= MOVING.BREAK_MS;
+  world.broken += 1; // Costs the third star, never time: chaos is allowed
   world.events.push({ k: 'break', n: it.n, id: it.last });
 }
 
@@ -718,8 +928,7 @@ function load(world, it, ids) {
     const p = world.players[id];
     if (world.score[id] !== undefined) world.score[id] += 1;
     if (p?.hold !== it.n) continue;
-    p.hold = -1;
-    p.grip = -1;
+    Object.assign(p, { hold: -1, grip: -1, heave: 0 });
     settle(world, p, MOVING.BODY_R, 'walk');
   }
   Object.assign(it, { state: DONE, z: 0, vx: 0, vy: 0, vz: 0, spot: world.loaded });
@@ -728,12 +937,17 @@ function load(world, it, ids) {
 }
 
 function land(world, it) {
-  Object.assign(it, { state: FLOOR, z: 0, vx: 0, vy: 0, vz: 0 });
-  settle(world, it, MOVING.LIGHT_R, 'thing');
+  const first = !it.touched;
+  it.touched = true;
+  touchDown(world, it);
+  if (it.heavy) flatten(world, it);
+  if (!first) return;
   world.events.push({ k: 'land', n: it.n });
   if (!it.soft) smash(world, it);
-  it.soft = false;
 }
+
+/** Who gets the point for what has reached the truck without hands on it. */
+const bringers = (it) => it.team || (it.last ? [it.last] : []);
 
 /** Something ran into somebody. */
 function knock(world, id, hz, i) {
@@ -794,6 +1008,11 @@ function runHazards(world, dt) {
 const DOOR_OPEN_S = 0.4; // Of leaning on it
 const DOOR_STAY_S = 9;
 
+function openDoor(world, i) {
+  Object.assign(world.doors[i], { shut: false, push: 0, at: world.t + world.plan.house.doors[i].every });
+  world.events.push({ k: 'door', d: i, shut: false });
+}
+
 function runDoors(world, dt) {
   (world.plan.house.doors || []).forEach((door, i) => {
     const st = world.doors[i];
@@ -817,9 +1036,7 @@ function runDoors(world, dt) {
       });
     });
     st.push = lean ? st.push + dt : Math.max(0, st.push - dt);
-    if (st.push < DOOR_OPEN_S && world.t < st.at) return;
-    Object.assign(st, { shut: false, push: 0, at: world.t + door.every });
-    world.events.push({ k: 'door', d: i, shut: false });
+    if (st.push >= DOOR_OPEN_S || world.t >= st.at) openDoor(world, i);
   });
 }
 
@@ -829,12 +1046,14 @@ export function stepMoving(world, now, dt) {
   if (world.t < 0 || world.done) return world.events.splice(0);
   runDoors(world, dt);
   runHazards(world, dt);
+  runHeaves(world, dt);
   for (const it of world.things) if (it.state === FLYING) it.age += dt;
   const landed = stepBodies(world, dt);
+  runGlass(world, dt);
 
   // Catch before it touches the floor, so a throw to a friend is never lost by a hair
   for (const it of world.things) {
-    if (it.state !== FLYING || it.age < 0 || it.z > 1.7) continue;
+    if (it.state !== FLYING || it.heavy || it.touched || it.age < 0 || it.z > 1.7) continue;
     if (landed.some(([o, end]) => o === it && end === 'truck')) continue;
     for (const [id, p] of Object.entries(world.players)) {
       if (p.hold >= 0 || p.stun > 0 || (id === it.last && it.age < 0.45) || Math.hypot(p.x - it.x, p.y - it.y) > MOVING.CATCH_R) continue;
@@ -847,7 +1066,7 @@ export function stepMoving(world, now, dt) {
   }
   for (const [it, end] of landed) {
     if (it.state !== FLYING) continue;
-    if (end === 'truck') load(world, it, it.last ? [it.last] : []);
+    if (end === 'truck') load(world, it, bringers(it));
     else if (end === 'floor') land(world, it);
     else {
       world.events.push({ k: end, n: it.n });
@@ -863,9 +1082,9 @@ export function stepMoving(world, now, dt) {
       const id = crewOf(world, it.n)[0];
       if (toTruck(plan, world.players[id].x, world.players[id].y) < MOVING.BODY_R + 0.22 || toTruck(plan, it.x, it.y) < MOVING.STRIPE) load(world, it, [id]);
     } else if (it.state === PAIR || (it.heavy && it.state === FLOOR)) {
-      if (partsOf(world, it).some(([x, y]) => toTruck(plan, x, y) < MOVING.PART_R + 0.12)) load(world, it, it.state === PAIR ? crewOf(world, it.n) : it.last ? [it.last] : []);
+      if (partsOf(world, it).some(([x, y]) => toTruck(plan, x, y) < MOVING.PART_R + 0.12)) load(world, it, it.state === PAIR ? crewOf(world, it.n) : bringers(it));
     } else if (it.state === FLOOR && toTruck(plan, it.x, it.y) < MOVING.STRIPE) {
-      load(world, it, it.last ? [it.last] : []);
+      load(world, it, bringers(it));
     }
   }
 
@@ -913,10 +1132,11 @@ export function packMoving(world, full = false) {
     t: round(world.t),
     endAt: world.endAt,
     alone: world.alone,
-    p: Object.fromEntries(Object.entries(world.players).map(([id, p]) => [id, [round(p.x), round(p.y), round(p.vx), round(p.vy), p.mx, p.my, round(p.face), p.hold, p.grip, round(p.stun), p.seq]])),
+    p: Object.fromEntries(Object.entries(world.players).map(([id, p]) => [id, [round(p.x), round(p.y), round(p.vx), round(p.vy), p.mx, p.my, round(p.face), p.hold, p.grip, round(p.stun), p.seq, p.heave]])),
     i: things,
     h: world.hazards.map((st) => [st.mode, round(st.x), round(st.y), round(st.h), round(st.d), st.dir, round(Math.max(0, st.rest))]),
     d: world.doors.map((st) => (st.shut ? 1 : 0)),
+    g: [...world.glass],
     n: world.loaded,
     b: world.broken,
     s: world.score,
@@ -926,6 +1146,7 @@ export function packMoving(world, full = false) {
 /** The page's own copy of the house, from a full packet. */
 export function openMoving(house, packet) {
   const world = createMovingWorld({ house, ids: Object.keys(packet.p), seconds: 0, fightAt: 0 });
+  world.ahead = true;
   readMoving(world, packet);
   return world;
 }
@@ -938,10 +1159,11 @@ export function readMoving(world, packet) {
   world.broken = packet.b;
   world.score = packet.s;
   for (const id of Object.keys(world.players)) if (!packet.p[id]) delete world.players[id];
-  for (const [id, [x, y, vx, vy, mx, my, face, hold, grip, stun, seq]] of Object.entries(packet.p)) {
-    world.players[id] = { x, y, vx, vy, mx, my, face, hold, grip, stun, safe: 0, seq };
+  for (const [id, [x, y, vx, vy, mx, my, face, hold, grip, stun, seq, heave = 0]] of Object.entries(packet.p)) {
+    world.players[id] = { x, y, vx, vy, mx, my, face, hold, grip, stun, safe: 0, cool: 0, numb: 0, heave, seq };
   }
   for (const [n, state, x, y, a, z, vx, vy, vz, broken, spot] of packet.i) Object.assign(world.things[n], { state, x, y, a, z, vx, vy, vz, broken: broken === 1, spot });
   packet.h.forEach(([mode, x, y, h, d, dir, rest], i) => Object.assign(world.hazards[i], { mode, x, y, h, d, dir, rest }));
+  (packet.g || []).forEach((smashed, i) => (world.glass[i] = smashed));
   packet.d.forEach((shut, i) => (world.doors[i].shut = shut === 1));
 }

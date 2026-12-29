@@ -23,8 +23,8 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
-import { CLOTH_HALF, DONE, FLYING, HELD, PAIR, clothAt, flowAt, planOf } from '../../shared/movingWorld.js';
-import { AnimalFactory } from './sumoAnimals.js';
+import { CLOTH_HALF, DONE, FLYING, HELD, PAIR, clothAt, flowAt, heaveAim, heaveReady, planOf } from '../../shared/movingWorld.js';
+import { AnimalFactory, limbColor } from './sumoAnimals.js';
 import { Workshop } from './movingFurniture.js';
 
 const PX = 48; // Of the painted floor, for one cell
@@ -40,6 +40,8 @@ const INSIDE = new Set(['.', '+', 'W', '#']);
 const WAIT = 0;
 const WARN = 1;
 const RUN = 2;
+
+const UP = new Vector3(0, 1, 0);
 
 const damp = (now, goal, rate, dt) => now + (goal - now) * (1 - Math.exp(-rate * dt));
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -145,6 +147,9 @@ export class MovingScene {
     this.cloths = [];
     this.markers = [];
     this.v = new Vector3();
+    this.w = new Vector3();
+    this.windows = [];
+    this.truckHop = 0;
     this.dummy = new Object3D();
     this.tint = new Color();
     this.ray = new Raycaster();
@@ -240,6 +245,7 @@ export class MovingScene {
     this.house.add(around, floor);
 
     this._buildWalls(plan);
+    this._buildWindows(plan);
     this._buildWater(plan);
     this._buildDoors(plan);
     this._buildTruck(plan);
@@ -249,11 +255,11 @@ export class MovingScene {
     this.things = house.things.map((thing, n) => {
       const mesh = this.shop.thing(thing.id);
       this.house.add(mesh);
-      return { n, id: thing.id, name: thing.name, heavy: thing.heavy, mesh, y: 0, hop: 0, fresh: true };
+      return { n, id: thing.id, name: thing.name, heavy: thing.heavy, mesh, y: 0, hop: 0, tumble: 0, swing: 0, fresh: true };
     });
     for (const p of people) {
       const root = new Group();
-      const model = this.animals.build(p.avatar, p.color);
+      const model = this.animals.build(p.avatar, p.color, { hands: false });
       model.rotation.order = 'YXZ';
       model.scale.setScalar(SMALL);
       root.add(model);
@@ -271,8 +277,17 @@ export class MovingScene {
       stars.position.y = 0.98;
       stars.visible = false;
       root.add(stars);
+      const limb = this._own(new MeshLambertMaterial({ color: limbColor(p.avatar) }));
+      const arms = [-1, 1].map((side) => {
+        const arm = new Mesh(this.animals.geo.cylinder, limb);
+        const hand = new Mesh(this.animals.geo.sphere, limb);
+        hand.scale.setScalar(0.1);
+        hand.castShadow = true;
+        root.add(arm, hand);
+        return { side, arm, hand, at: new Vector3(side * 0.36, 0.3, 0.1) };
+      });
       this.house.add(root);
-      this.people.set(p.id, { root, model, stars, me: p.me, walk: 0, heading: Math.PI, x: 0, z: 0, squash: 0 });
+      this.people.set(p.id, { root, model, stars, arms, slap: 0, me: p.me, walk: 0, heading: Math.PI, x: 0, z: 0, squash: 0 });
     }
 
     Object.assign(this.sun.shadow.camera, { left: -w / 2 - 1, right: w / 2 + 1, top: h / 2 + 3, bottom: -h / 2 - 3, near: 2, far: 50 });
@@ -300,10 +315,10 @@ export class MovingScene {
               const high = hides(c, r) ? LOW_H : WALL_H;
               k.block('#fbeccb', c + 0.5, 0, r + 0.5, 1, high - 0.08, 1).block('#c8643c', c + 0.5, high - 0.1, r + 0.5, 1.04, 0.1, 1.04);
             } else if (ch === 'W') {
-              // A window: the wall goes on, only low enough to throw things over, with a white sill and a strip of glass
-              const along = map[r][c - 1] === 'W' || map[r][c + 1] === 'W';
-              k.block('#fbeccb', c + 0.5, 0, r + 0.5, along ? 1 : 0.7, LOW_H - 0.14, along ? 0.7 : 1).block('#ffffff', c + 0.5, LOW_H - 0.16, r + 0.5, along ? 1 : 0.76, 0.08, along ? 0.76 : 1);
-              k.box('#4aa8d8', c + 0.5, LOW_H - 0.08, r + 0.5, along ? 0.94 : 0.14, 0.18, along ? 0.14 : 0.94, { r: 0.02 });
+              if (plan.glassAt.has(r * w + c)) continue; // A window, see _buildWindows()
+              // The railing of a balcony: nobody gets through, things fly over it
+              k.block('#fbeccb', c + 0.5, 0, r + 0.5, 1, 0.1, 0.4).box('#7d8794', c + 0.5, LOW_H + 0.02, r + 0.5, 1, 0.07, 0.12);
+              for (let i = 0; i < 4; i++) k.block('#7d8794', c + 0.125 + i * 0.25, 0.1, r + 0.5, 0.045, LOW_H - 0.08, 0.045);
             } else if (ch === '+') {
               // A door frame where the doorway ends
               const upright = !['#', 'W'].includes(map[r][c - 1]) && !['#', 'W'].includes(map[r][c + 1]); // No wall beside it
@@ -330,6 +345,54 @@ export class MovingScene {
     });
     this.own.push(ghost);
     this.house.add(ghost);
+  }
+
+  /** Every window twice: whole, and what is left of it once somebody has been through. */
+  _buildWindows(plan) {
+    const { map, glass } = plan;
+    const pane = this._own(new MeshLambertMaterial({ color: '#8fd6f5', transparent: true, opacity: 0.5, depthWrite: false }));
+    this.windows = glass.map((cells) => {
+      const [c0, r0] = cells[0];
+      const [c1, r1] = cells.at(-1);
+      const along = ['#', 'W', '+'].includes(map[r0][c0 - 1]) || ['#', 'W', '+'].includes(map[r0][c0 + 1]); // The wall runs across the picture
+      const x = (c0 + c1 + 1) / 2;
+      const z = (r0 + r1 + 1) / 2;
+      const long = cells.length;
+      const size = (thick, len = long) => (along ? [len, thick] : [thick, len]);
+      const spot = (at) => (along ? [x + at, z] : [x, z + at]);
+      const slab = (k, color, y, h, thick, at = 0, len = long) => {
+        const [px, pz] = spot(at);
+        const [w, d] = size(thick, len);
+        return k.block(color, px, y, pz, w, h, d);
+      };
+      const whole = this._ownMesh((k) => {
+        slab(k, '#fbeccb', 0, 0.26, 0.6);
+        slab(k, '#ffffff', 0.26, 0.06, 0.68);
+        slab(k, '#ffffff', 0.86, 0.07, 0.14);
+        for (let i = 0; i <= long; i++) slab(k, '#ffffff', 0.3, 0.6, 0.12, clamp(i - long / 2, 0.05 - long / 2, long / 2 - 0.05), 0.08);
+      });
+      const [w, d] = size(0.05, long - 0.1);
+      const sheet = new Mesh(this._own(new BoxGeometry(w, 0.54, d)), pane);
+      sheet.position.set(x, 0.59, z);
+      sheet.renderOrder = 1;
+      whole.add(sheet);
+      const gone = this._ownMesh((k) => {
+        slab(k, '#ffffff', 0, 0.025, 0.68);
+        for (const end of [-1, 1]) {
+          slab(k, '#fbeccb', 0, 0.24, 0.5, end * (long / 2 - 0.04), 0.08);
+          slab(k, '#ffffff', 0.24, 0.56, 0.12, end * (long / 2 - 0.04), 0.08);
+          for (const [y, h] of [[0.34, 0.12], [0.5, 0.09]]) slab(k, '#8fd6f5', y, h, 0.04, end * (long / 2 - 0.12), 0.1);
+        }
+        for (let i = 0; i < long * 5; i++) {
+          const [px, pz] = spot(((i + 0.5) / (long * 5) - 0.5) * (long - 0.2));
+          const off = Math.sin(i * 12.9) * 0.45;
+          k.box('#8fd6f5', px + (along ? 0 : off), 0.02, pz + (along ? off : 0), 0.1, 0.015, 0.06, { r: 0.004, rot: [0, i * 1.7, 0] });
+        }
+      });
+      gone.visible = false;
+      this.house.add(whole, gone);
+      return { whole, gone, x, z, long, along };
+    });
   }
 
   _ownMesh(maker) {
@@ -477,6 +540,7 @@ export class MovingScene {
     this.things = [];
     this.critters = [];
     this.doors = [];
+    this.windows = [];
     this.cloths = [];
     for (const p of this.particles) p.life = Math.min(p.life, 0.01);
     this.arcMesh.visible = false;
@@ -499,6 +563,12 @@ export class MovingScene {
     this.particleMesh.instanceColor.needsUpdate = true;
   }
 
+  /** Somebody's arm shoots out. */
+  slap(id) {
+    const who = this.people.get(id);
+    if (who) who.slap = 1;
+  }
+
   /** What an event of the match looks like. */
   show(evt) {
     const thing = this.things[evt.n];
@@ -509,8 +579,30 @@ export class MovingScene {
       if (!this.reducedMotion) this.shake = 0.22;
     } else if (evt.k === 'load') {
       thing.hop = 1;
+      this.truckHop = thing.heavy ? 1 : 0.5;
       const { truck } = this.plan;
       this.puff((truck.x0 + truck.x1) / 2, 0.9, truck.y0 + 1.5, { count: 14, color: '#ffe08a', speed: 2.6, up: 3, size: 0.1 });
+    } else if (evt.k === 'land' && thing.heavy) {
+      this.puff(at.x, 0.08, at.z, { count: 20, speed: 3, up: 1.4, size: 0.13 });
+      if (!this.reducedMotion) this.shake = 0.3;
+    } else if (evt.k === 'glass') {
+      const { x, z, long, along } = this.windows[evt.g];
+      for (let i = 0; i < long * 2; i++) {
+        const off = (i + 0.5) / 2 - long / 2;
+        this.puff(x + (along ? off : 0), 0.6, z + (along ? 0 : off), { count: 9, color: i % 2 ? '#e6f8ff' : '#8fd6f5', speed: 3, up: 2.6, size: 0.08 });
+      }
+      if (!this.reducedMotion) this.shake = 0.2;
+    } else if (evt.k === 'slap') {
+      this.slap(evt.id);
+    } else if (evt.k === 'slapped' || evt.k === 'flat') {
+      const who = this.people.get(evt.to ?? evt.id);
+      if (who) {
+        who.squash = 1;
+        this.puff(who.x, 0.6, who.z, { count: 8, color: '#ffd23f', speed: 2.2, up: 2 });
+      }
+    } else if (evt.k === 'shoo') {
+      const model = this.critters[evt.h]?.model;
+      if (model) this.puff(model.position.x, 0.4, model.position.z, { count: 8, speed: 2.2, up: 1.8 });
     } else if (evt.k === 'land' || evt.k === 'wall' || evt.k === 'cloth') {
       this.puff(at.x, at.y + 0.05, at.z, { count: 7, speed: 1.6, up: 1 });
     } else if (evt.k === 'hit') {
@@ -546,6 +638,12 @@ export class MovingScene {
       if (Math.random() < dt * 25 && this.truckX < 30) this.puff(this.plan.truck.x0 + this.truckX, 0.3, this.plan.truck.y1 - 0.6, { count: 1, color: '#d9d9de', speed: 0.7, up: 0.9, size: 0.16 });
       this.truck.position.x = this.plan.truck.x0 + this.truckX;
     }
+    this.truckHop = damp(this.truckHop, 0, 7, dt);
+    this.truck.position.y = Math.sin(this.time * 24) * 0.05 * this.truckHop;
+    this.windows.forEach(({ whole, gone }, g) => {
+      whole.visible = !world.glass[g];
+      gone.visible = !whole.visible;
+    });
     for (const [id, who] of this.people) this._person(id, who, world, view.players[id], dt);
     for (const thing of this.things) this._thing(thing, world, view.things[thing.n], thing.n === target, dt);
     this._marks(world);
@@ -591,9 +689,38 @@ export class MovingScene {
     const wobble = Math.sin(this.time * 28) * who.squash * 0.2;
     who.model.rotation.set((p.hold >= 0 ? -0.1 : 0.12) * run, who.heading, Math.sin(who.walk) * 0.11 * run + (stunned ? Math.sin(this.time * 9) * 0.22 : 0));
     who.model.scale.set(SMALL * (1 + wobble), SMALL * (1 - wobble), SMALL);
+    this._arms(who, p, world, run, dt);
     who.stars.visible = stunned;
     who.stars.rotation.y = this.time * 6;
     if (wet && run > 0.4 && Math.random() < dt * 14) this.puff(at.x, 0.12, at.y, { count: 1, color: '#d6f1ff', speed: 0.9, up: 1.5, size: 0.07 });
+  }
+
+  /** Hands hang and swing, hold on to whatever is carried, or shoot out for a slap. */
+  _arms(who, p, world, run, dt) {
+    who.slap = Math.max(0, who.slap - dt * 4);
+    const held = p.hold >= 0 ? world.things[p.hold] : null;
+    const fx = Math.sin(who.heading);
+    const fz = Math.cos(who.heading);
+    for (const { side, arm, hand, at } of who.arms) {
+      const step = Math.sin(who.walk + (side > 0 ? 0 : Math.PI)) * 0.14 * run;
+      if (this.cheering) this.v.set(side * 0.34, 0.86, 0.05);
+      else if (p.stun > 0) this.v.set(side * 0.44, 0.34 + Math.sin(this.time * 14 + side) * 0.08, 0.1);
+      else if (held) this.v.set(side * (held.heavy ? 0.24 : 0.23), held.heavy ? 0.36 : 0.46, held.heavy ? 0.42 : 0.36);
+      else this.v.set(side * 0.37, 0.28, 0.1 + step);
+      at.lerp(this.v, 1 - Math.exp(-20 * dt));
+      const punch = side > 0 ? Math.sin(who.slap * Math.PI) : 0;
+      const across = at.x - side * punch * 0.3;
+      const ahead = at.z + punch * 0.5;
+      // From across/ahead to the picture: ahead is where the head looks
+      hand.position.set(across * fz + ahead * fx, at.y + punch * 0.18, -across * fx + ahead * fz);
+      this.v.set(side * 0.28 * fz, 0.42, -side * 0.28 * fx);
+      this.w.copy(hand.position).sub(this.v);
+      const long = Math.max(0.01, this.w.length());
+      arm.position.copy(this.v).addScaledVector(this.w, 0.5);
+      arm.quaternion.setFromUnitVectors(UP, this.w.divideScalar(long));
+      arm.scale.set(0.062, long, 0.062);
+      hand.scale.setScalar(0.1 * (1 + punch * 0.5));
+    }
   }
 
   _thing(thing, world, at, chosen, dt) {
@@ -616,7 +743,22 @@ export class MovingScene {
     const wet = it.state === 0 && this.plan.map[Math.floor(at.y)]?.[Math.floor(at.x)] === '~';
     mesh.position.set(at.x, thing.y + (wet ? 0.03 + Math.sin(this.time * 3 + thing.n) * 0.03 : 0), at.y);
     mesh.scale.setScalar(1);
-    mesh.rotation.set(it.state === FLYING ? this.time * 5 : it.broken ? 0.1 : 0, -at.a, it.broken ? 0.08 : 0);
+    const flies = it.state === FLYING;
+    // Small things turn over in the air and come to rest the right way up
+    if (flies && !thing.heavy) thing.tumble = (thing.tumble + dt * 7) % (Math.PI * 2);
+    else thing.tumble = damp(thing.tumble > Math.PI ? thing.tumble - Math.PI * 2 : thing.tumble, 0, 14, dt);
+    const rock = flies && thing.heavy ? 0.22 : 0;
+    mesh.rotation.set(thing.tumble + Math.sin(this.time * 11) * rock + (it.broken ? 0.1 : 0), -at.a, Math.cos(this.time * 9) * rock + (it.broken ? 0.08 : 0));
+    // One, two, heave: it swings the way it is going to fly
+    thing.swing = heaveReady(world, it) ? thing.swing + dt : 0;
+    if (thing.swing > 0) {
+      const aim = heaveAim(world, it);
+      const long = Math.hypot(aim.x - it.x, aim.y - it.y) || 1;
+      const s = Math.sin(thing.swing * 11) * 0.17;
+      mesh.position.x += ((aim.x - it.x) / long) * s;
+      mesh.position.z += ((aim.y - it.y) / long) * s;
+      mesh.position.y += Math.abs(s) * 0.7;
+    }
     mesh.material = chosen ? this.shop.chosen : it.broken ? this.shop.cracked : this.shop.material;
     thing.fresh = false;
   }

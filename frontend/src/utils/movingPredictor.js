@@ -1,4 +1,4 @@
-import { letGo, openMoving, readMoving, stepAhead, takeThing, throwThing } from '../../shared/movingWorld.js';
+import { letGo, openMoving, readMoving, setHeave, slap, stepAhead, takeThing, throwThing } from '../../shared/movingWorld.js';
 
 const MAX_LEAD_MS = 250; // Never guess further ahead than this
 const STEP_MS = 33;
@@ -71,6 +71,8 @@ export class MovingPredictor {
   _run(act) {
     if (act.a === 'take') return takeThing(this.world, this.myId);
     if (act.a === 'drop') return Boolean(letGo(this.world, this.myId));
+    if (act.a === 'heave') return setHeave(this.world, this.myId, act.on);
+    if (act.a === 'slap') return slap(this.world, this.myId, act.dx, act.dy);
     return throwThing(this.world, this.myId, act.dx, act.dy, act.p);
   }
 

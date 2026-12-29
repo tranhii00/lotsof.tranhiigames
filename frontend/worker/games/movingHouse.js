@@ -1,7 +1,7 @@
 // "Chuyển Nhà Náo Loạn" in a room: one house after another, everybody together. The rules are in shared/movingWorld.js.
 import { AVATARS, DEFAULT_SETTINGS, EVENTS, GAME_TYPES, PLAYER_COLORS } from '../../shared/protocol.js';
 import { HOUSES } from '../../shared/movingHouses.js';
-import { MOVING, createMovingWorld, houseSeconds, letGo, packMoving, removeMover, starsOf, stepMoving, takeThing, throwThing } from '../../shared/movingWorld.js';
+import { MOVING, createMovingWorld, houseSeconds, letGo, packMoving, removeMover, setHeave, slap, starsOf, stepMoving, takeThing, throwThing } from '../../shared/movingWorld.js';
 import { validateMovingAct, validateMovingInput } from '../validators.js';
 
 const TYPE = GAME_TYPES.MOVING_HOUSE;
@@ -192,9 +192,16 @@ export async function handleMovingEvent(ctx, room, clientId, event, payload) {
     return true;
   }
   const v = validateMovingAct(payload);
-  if (!v.ok || world.done || timeOf(ctx) < world.fightAt || player.stun > 0) return true;
+  if (!v.ok) return true;
+  if (v.a === 'heave' && !v.on) {
+    setHeave(world, clientId, false); // Letting go always counts, dizzy or not
+    return true;
+  }
+  if (world.done || timeOf(ctx) < world.fightAt || player.stun > 0) return true;
   if (v.a === 'take') takeThing(world, clientId);
   else if (v.a === 'drop') letGo(world, clientId);
+  else if (v.a === 'heave') setHeave(world, clientId, true);
+  else if (v.a === 'slap') slap(world, clientId, v.dx, v.dy);
   else throwThing(world, clientId, v.dx, v.dy, v.p);
   return true;
 }
@@ -202,7 +209,7 @@ export async function handleMovingEvent(ctx, room, clientId, event, payload) {
 /** The page of this person has just been opened again: no key is held there. */
 export function releaseMoving(ctx, id) {
   const player = ctx.movingRuntime?.world.players[id];
-  if (player) Object.assign(player, { mx: 0, my: 0 });
+  if (player) Object.assign(player, { mx: 0, my: 0, heave: 0 });
 }
 
 export async function handleMovingAlarm(ctx, room, meta) {

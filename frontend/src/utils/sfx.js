@@ -743,6 +743,18 @@ class SoundEngine {
     this._noise(heavy ? 700 : 1200, 200, 0.08, 0.08);
   }
 
+  /** A flat hand; hit: on somebody or something. */
+  playSlap(hit = false) {
+    this._noise(2600, 700, hit ? 0.3 : 0.1, hit ? 0.07 : 0.1);
+    if (hit) this._sweep('triangle', 420, 130, 0.2, 0.08);
+  }
+
+  /** Something heavy comes down. */
+  playThud() {
+    this._sweep('sine', 120, 34, 0.5, 0.3);
+    this._noise(900, 120, 0.26, 0.2);
+  }
+
   playSmash() {
     this._noise(9000, 1600, 0.32, 0.32);
     [2100, 2900, 1700, 3400].forEach((f, i) => this._sweep('triangle', f, f * 0.72, 0.07, 0.16, i * 0.045));
