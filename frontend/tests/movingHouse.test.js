@@ -205,6 +205,31 @@ describe('Carrying', () => {
     expect(world.players.a.hold).toBe(-1);
   });
 
+  it.each(HOUSES.map((h, i) => [h.name, i]))('%s: a thing held or lying on the stripes round the truck is on it', (_name, house) => {
+    const world = open(house);
+    const { truck } = world.plan;
+    const [first, second] = world.things.filter((it) => !it.heavy);
+    // Standing half a cell and a bit away: the thing in my hands already reaches over the stripes
+    Object.assign(world.players.a, { hold: first.n });
+    Object.assign(first, { state: HELD, last: 'a' });
+    put(world, 'a', truck.x0 - 0.6, truck.y0 + 1.5, 0);
+    Object.assign(second, { state: FLOOR, x: truck.x0 - 0.2, y: truck.y0 + 0.5 });
+    run(world, 0.2);
+    expect([first.state, second.state]).toEqual([DONE, DONE]);
+  });
+
+  it('a thing held away from the truck, or lying past the stripes, is not on it', () => {
+    const world = open(0);
+    const { truck } = world.plan;
+    const [first, second] = world.things.filter((it) => !it.heavy);
+    Object.assign(world.players.a, { hold: first.n });
+    Object.assign(first, { state: HELD, last: 'a' });
+    put(world, 'a', truck.x0 - 0.6, truck.y0 + 1.5, Math.PI); // Back turned to the truck
+    Object.assign(second, { state: FLOOR, x: truck.x0 - 0.5, y: truck.y0 + 0.5 });
+    run(world, 0.2);
+    expect([first.state, second.state]).toEqual([HELD, FLOOR]);
+  });
+
   it('walls stop people, and nobody stands in the furniture', () => {
     const world = open(1);
     put(world, 'a', 9.5, 7.5);

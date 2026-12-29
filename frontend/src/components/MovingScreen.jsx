@@ -327,7 +327,7 @@ export default function MovingScreen({
         const h = el.offsetHeight;
         let { y } = pos;
         for (const o of placed) if (Math.abs(o.x - pos.x) < o.half + half && Math.abs(o.y - y) < h) y = o.y - h - 1;
-        placed.push({ x: pos.x, y, half });
+        placed.push({ x: pos.x, y, half, h });
         putTag(el, { x: pos.x, y });
       }
 
@@ -341,7 +341,14 @@ export default function MovingScreen({
           shownTarget = text;
           targetRef.current.textContent = text;
         }
-        putTag(targetRef.current, it ? scene.overThing(target.n) : null);
+        // The name of the thing stands above any name of a person it would cover
+        const over = it ? scene.overThing(target.n) : null;
+        if (over) {
+          const half = targetRef.current.offsetWidth / 2 + 2;
+          const h = targetRef.current.offsetHeight;
+          for (const o of [...placed].sort((a, b) => b.y - a.y)) if (Math.abs(o.x - over.x) < o.half + half && over.y > o.y - o.h && over.y - h < o.y) over.y = o.y - o.h - 1;
+        }
+        putTag(targetRef.current, over);
       }
       if (truckRef.current) {
         // Out of the picture on a phone: an arrow at the edge shows the way to the truck
@@ -349,8 +356,9 @@ export default function MovingScreen({
         const out = scene.follows && (at.x < 0 || at.x > scene.width || at.y < 0 || at.y > scene.height);
         truckRef.current.style.opacity = out ? 1 : 0;
         if (out) {
-          const x = Math.max(24, Math.min(scene.width - 24, at.x));
-          const y = Math.max(24, Math.min(scene.height - 24, at.y));
+          // 36: the circle and the tip of the arrow that sticks out of it
+          const x = Math.max(36, Math.min(scene.width - 36, at.x));
+          const y = Math.max(36, Math.min(scene.height - 36, at.y));
           truckRef.current.style.transform = `translate(-50%, -50%) translate(${x}px, ${y}px)`;
           truckRef.current.style.setProperty('--turn', `${Math.atan2(at.y - scene.height / 2, at.x - scene.width / 2)}rad`);
         }

@@ -164,7 +164,7 @@ export const HOUSES = [
       light('ban-xep', 'Bàn xếp inox', 7, 8),
       light('binh-hoa', 'Bình hoa', 11, 8, true),
     ],
-    puddle: [12.4, 4.2, 1],
+    puddle: [11.85, 4.1, 0.85],
     hazards: [{ kind: 'runner', look: 'bike', name: 'Xe giao đá', path: [[12.5, 0.2], [12.5, 8.5], [0.2, 8.5]], speed: 7.5, first: 15, every: 17, warn: 2, hit: 'drop', hard: true }],
   },
   {

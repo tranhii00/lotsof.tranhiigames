@@ -3,6 +3,7 @@ import { PLAYER_COLORS, sanitizeAvatar } from '../constants';
 import { RESULT_CHOICE_MS } from '../../shared/protocol.js';
 import { useRoom } from '../state/RoomContext';
 import { useAccount } from '../utils/account';
+import { tellApart } from '../utils/names';
 import Dialog from './Dialog';
 import styles from './Modal.module.css';
 
@@ -116,6 +117,8 @@ export default function Modal({
   }
 
   const ranked = [...playersList].sort((a, b) => (b.score || 0) - (a.score || 0));
+  // In a crowded list names are cut short: those that begin alike keep the part that differs
+  const labels = ranked.length > 4 ? tellApart(ranked) : {};
 
   return (
     <Dialog className={styles.backdrop} aria-labelledby="result-modal-title">
@@ -144,7 +147,7 @@ export default function Modal({
                           {av.emoji}
                         </span>
                         <span className={styles.multiBoardName}>
-                          {p.name} {p.id === socketId ? '(Bạn)' : ''}
+                          {labels[p.id] || p.name} {p.id === socketId ? '(Bạn)' : ''}
                         </span>
                         <span className={`${styles.vote} ${vote ? styles.voteDone : ''}`}>
                           {ranked.length > 5 ? <span title={vote?.text || 'Đang chọn'}>{vote?.icon || '…'}</span> : vote ? `${vote.icon} ${vote.text}` : 'đang chọn...'}

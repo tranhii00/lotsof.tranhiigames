@@ -44,6 +44,30 @@ const RUN = 2;
 const damp = (now, goal, rate, dt) => now + (goal - now) * (1 - Math.exp(-rate * dt));
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
+/** A way through. One that leads outside gets a green mat with arrows pointing out. */
+function paintDoorway(g, map, c, r) {
+  const out = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([dc, dr]) => map[r + dr]?.[c + dc] !== undefined && !INSIDE.has(map[r + dr][c + dc]));
+  g.save();
+  g.translate((c + 0.5) * PX, (r + 0.5) * PX);
+  g.fillStyle = out ? '#3f9b72' : '#d9b98c';
+  g.fillRect(-PX / 2, -PX / 2, PX, PX);
+  if (out) {
+    g.rotate(Math.atan2(out[1], out[0]));
+    g.strokeStyle = '#f4fff8';
+    g.lineWidth = 5;
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    for (const x of [-11, 7]) {
+      g.beginPath();
+      g.moveTo(x, -11);
+      g.lineTo(x + 10, 0);
+      g.lineTo(x, 11);
+      g.stroke();
+    }
+  }
+  g.restore();
+}
+
 function paintGround(plan) {
   const { map, w, h, house } = plan;
   const canvas = document.createElement('canvas');
@@ -67,12 +91,7 @@ function paintGround(plan) {
         g.strokeStyle = 'rgba(150, 105, 60, 0.22)';
         g.lineWidth = 2;
         g.strokeRect(x + 1, y + 1, PX - 2, PX - 2);
-        if (map[r][c] === '+') {
-          g.fillStyle = '#b9793f';
-          g.fillRect(x + 3, y + 3, PX - 6, PX - 6);
-          g.fillStyle = 'rgba(255, 230, 180, 0.3)';
-          for (let i = 0; i < 3; i++) g.fillRect(x + 6, y + 9 + i * 13, PX - 12, 3);
-        }
+        if (map[r][c] === '+') paintDoorway(g, map, c, r);
         continue;
       }
       g.fillStyle = yard ? ((c + r) % 2 ? '#a9c98a' : '#a2c382') : (c + r) % 2 ? '#a7a3a0' : '#a09c99';
@@ -281,11 +300,17 @@ export class MovingScene {
               const high = hides(c, r) ? LOW_H : WALL_H;
               k.block('#fbeccb', c + 0.5, 0, r + 0.5, 1, high - 0.08, 1).block('#c8643c', c + 0.5, high - 0.1, r + 0.5, 1.04, 0.1, 1.04);
             } else if (ch === 'W') {
-              // A sill to throw things over, with a rail in the direction of the wall
+              // A window: the wall goes on, only low enough to throw things over, with a white sill and a strip of glass
               const along = map[r][c - 1] === 'W' || map[r][c + 1] === 'W';
-              const [lx, lz] = along ? [1, 0.16] : [0.16, 1];
-              k.box('#2fa7a0', c + 0.5, 0, r + 0.5, along ? 1 : 0.3, 0.2, along ? 0.3 : 1, { r: 0.02 }).box('#ffe08a', c + 0.5, 0.36, r + 0.5, lx, 0.07, lz, { r: 0.02 });
-              for (const d of [-0.32, 0, 0.32]) k.box('#2fa7a0', c + 0.5 + (along ? d : 0), 0.18, r + 0.5 + (along ? 0 : d), 0.06, 0.2, 0.06, { r: 0.012 });
+              k.block('#fbeccb', c + 0.5, 0, r + 0.5, along ? 1 : 0.7, LOW_H - 0.14, along ? 0.7 : 1).block('#ffffff', c + 0.5, LOW_H - 0.16, r + 0.5, along ? 1 : 0.76, 0.08, along ? 0.76 : 1);
+              k.box('#4aa8d8', c + 0.5, LOW_H - 0.08, r + 0.5, along ? 0.94 : 0.14, 0.18, along ? 0.14 : 0.94, { r: 0.02 });
+            } else if (ch === '+') {
+              // A door frame where the doorway ends
+              const upright = !['#', 'W'].includes(map[r][c - 1]) && !['#', 'W'].includes(map[r][c + 1]); // No wall beside it
+              for (const end of [-1, 1]) {
+                const next = upright ? map[r + end]?.[c] : map[r]?.[c + end];
+                if (next !== '+') k.box('#7a4a26', c + 0.5 + (upright ? 0 : end * 0.5), 0, r + 0.5 + (upright ? end * 0.5 : 0), 0.18, WALL_H, 0.18, { r: 0.03 });
+              }
             }
           }
         }

@@ -17,6 +17,7 @@ export const MOVING = {
   GRIP: 15, // How fast a body follows the stick, 1/s
   SLIP: 2.4, // The same on spilled coffee
   REACH: 1.22, // From the middle of my body to the middle of a cell of the thing
+  STRIPE: 0.3, // The hazard stripes painted round the truck count as the truck, for small things
   PART_R: 0.4, // Heavy things are made of circles, one a cell, so they slide around door frames
   LIGHT_R: 0.27,
   THROW_NEAR: 1.6,
@@ -858,11 +859,12 @@ export function stepMoving(world, now, dt) {
   const { plan } = world;
   for (const it of world.things) {
     if (it.state === HELD) {
+      // Me touching the truck counts, and so does the thing in my hands reaching over the stripes
       const id = crewOf(world, it.n)[0];
-      if (toTruck(plan, world.players[id].x, world.players[id].y) < MOVING.BODY_R + 0.22) load(world, it, [id]);
+      if (toTruck(plan, world.players[id].x, world.players[id].y) < MOVING.BODY_R + 0.22 || toTruck(plan, it.x, it.y) < MOVING.STRIPE) load(world, it, [id]);
     } else if (it.state === PAIR || (it.heavy && it.state === FLOOR)) {
       if (partsOf(world, it).some(([x, y]) => toTruck(plan, x, y) < MOVING.PART_R + 0.12)) load(world, it, it.state === PAIR ? crewOf(world, it.n) : it.last ? [it.last] : []);
-    } else if (it.state === FLOOR && inTruck(plan, it.x, it.y)) {
+    } else if (it.state === FLOOR && toTruck(plan, it.x, it.y) < MOVING.STRIPE) {
       load(world, it, it.last ? [it.last] : []);
     }
   }

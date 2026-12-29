@@ -44,6 +44,7 @@ function detectHybrid() {
 /** The header of a big match: everybody would not fit, so it shows the best three and me. */
 function CrowdBar({ rows, socketId, left, open, onToggle }) {
   const top = rows.filter((r, i) => i < 3 || r.p.id === socketId);
+  const labels = tellApart(rows.map((r) => r.p));
   return (
     <div className={styles.crowdBar}>
       <span className={`${styles.left} tabular-nums`}>
@@ -53,7 +54,7 @@ function CrowdBar({ rows, socketId, left, open, onToggle }) {
         <span key={p.id} className={`${styles.mini} ${i === 0 ? styles.miniTop : ''} ${out ? styles.chipOut : ''} ${p.id === socketId ? styles.miniSelf : ''} tabular-nums`} title={p.name}>
           <b>{place}</b>
           <span aria-hidden="true">{sanitizeAvatar(p.avatar).emoji}</span>
-          <span className={styles.miniName}>{p.id === socketId ? 'Bạn' : p.name}</span>
+          <span className={styles.miniName}>{p.id === socketId ? 'Bạn' : labels[p.id] || p.name}</span>
           <strong>{score}</strong>
         </span>
       ))}
