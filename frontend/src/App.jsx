@@ -4,7 +4,7 @@ import { createSoloLoader } from './utils/soloLoad';
 import { useGameSocket } from './hooks/useGameSocket';
 import { useSoloGame } from './hooks/useSoloGame';
 import { RoomContext } from './state/RoomContext';
-import { fetchTicket, startAccount, syncIfChanged, takeLoginNote, useAccount, wasSignedIn } from './utils/account';
+import { fetchTicket, needsName, startAccount, syncIfChanged, takeLoginNote, useAccount, wasSignedIn } from './utils/account';
 import { introduceAgain, openFriends } from './utils/friends';
 import { inApp } from './utils/inApp';
 import { startDucking } from './utils/ducking';
@@ -285,7 +285,7 @@ export default function App() {
       )}
 
       {insideApp && screen === 'menu' && !playingSolo && !resuming && <InAppCard app={insideApp} onStay={() => setInsideApp(null)} />}
-      {note && (
+      {note && !(note.ok && screen === 'menu') && (
         <p className={accountStyles.toast} role="status">
           {note.text}
         </p>
@@ -293,7 +293,7 @@ export default function App() {
 
       {myAccount && (
         <FriendCalls
-          quiet={resuming || covered || !(playingSolo || inRoom || (screen === 'menu' && !pendingAction))}
+          quiet={resuming || covered || (screen === 'menu' && needsName(account)) || !(playingSolo || inRoom || (screen === 'menu' && !pendingAction))}
           inMatch={covered || !(playingSolo || inRoom || screen === 'menu')}
           solo={solo.game}
           onExitSolo={solo.exit}

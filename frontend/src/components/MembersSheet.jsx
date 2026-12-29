@@ -5,7 +5,7 @@ import { useAccount } from '../utils/account';
 import { answerFriend, askFriend, useFriends } from '../utils/friends';
 import { useInvite } from '../utils/invite';
 import Dialog from './Dialog';
-import FriendsButton from './FriendsButton';
+import PlanButton from './PlanButton';
 import styles from './MembersSheet.module.css';
 
 const SURE_MS = 3000; // The second tap must follow soon, so nobody is removed by accident
@@ -136,7 +136,7 @@ export default function MembersSheet({ onClose }) {
             {done === 'link' ? 'Đã chép link' : done === 'failed' ? 'Không chép được' : 'Chép link mời'}
           </button>
           {/* Not during a match: from a date one goes to another room, and that would lose it */}
-          {resting && <FriendsButton planning className={styles.footBtn} />}
+          {resting && <PlanButton className={styles.footBtn} />}
           {isHost ? (
             <button
               type="button"

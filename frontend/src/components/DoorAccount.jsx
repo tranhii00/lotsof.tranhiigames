@@ -1,8 +1,6 @@
 import { useState } from 'react';
 import { loginUrl, useAccount } from '../utils/account';
 import { inApp } from '../utils/inApp';
-import AccountButton from './AccountButton';
-import FriendsButton from './FriendsButton';
 import styles from './FrontDoor.module.css';
 
 function GoogleMark() {
@@ -16,20 +14,13 @@ function GoogleMark() {
   );
 }
 
-/** Signing in at the front door, or the way to my own page once signed in. onLeave: called before Google's page opens. */
+/** Signing in at the front door. My own page and my friends are in the game menu (LobbyMenu). onLeave: called before Google's page opens. */
 export default function DoorAccount({ onLeave }) {
   const { status, google } = useAccount();
   const [app] = useState(inApp); // Google refuses to sign anybody in there
   const [leaving, setLeaving] = useState(false);
 
-  if (status === 'in') {
-    return (
-      <div className={styles.mine}>
-        <AccountButton className={styles.other} />
-        <FriendsButton className={styles.other} />
-      </div>
-    );
-  }
+  if (status === 'in') return <p className={styles.known}>✓ Đã đăng nhập</p>;
   if (status === 'off' || app) return null;
 
   const go = (url) => {

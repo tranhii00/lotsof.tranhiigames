@@ -195,12 +195,12 @@ async function finishGoogle(request, env, url) {
 // ── Progress ─────────────────────────────────────────────────────
 /** The newer name wins, so a change on one device reaches the others; an empty one never replaces anything. */
 function newerProfile(user, sent, now) {
-  const name = typeof sent?.name === 'string' ? sent.name.trim().slice(0, 20) : '';
+  const name = (typeof sent?.name === 'string' && sent.name.trim().slice(0, 20)) || user.name;
   const avatar = AVATARS.some((a) => a.id === sent?.avatar) ? sent.avatar : user.avatar;
   const at = Number.isInteger(sent?.at) ? Math.min(sent.at, now) : 0;
-  const first = user.profile_at === 0; // A new account takes whatever the device says
+  const first = user.profile_at === 0 || (!user.name && Boolean(name)); // An account without a name takes the first one, whatever the clock of the device says
   if (!sent || (!first && at <= user.profile_at) || (name === user.name && avatar === user.avatar)) return null;
-  return { name, avatar, at: Math.max(at, 1) };
+  return { name, avatar, at: Math.max(at, user.profile_at + 1) };
 }
 
 async function sync(env, user, body, now = Date.now()) {

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AVATARS, sanitizeAvatar } from '../constants';
 import { extractRoomCode } from '../utils/invite';
 import { bgm } from '../utils/bgm';
-import { useAccount, wasSignedIn } from '../utils/account';
+import { logout, needsName, useAccount, wasSignedIn } from '../utils/account';
 import { doorUsed, introSeen, markDoorUsed, markIntroSeen, wantsLessMotion } from '../utils/introSeen';
 import { loadProfile, saveProfile } from '../utils/profile';
 import Critter from './Critter';
@@ -13,12 +13,16 @@ import styles from './FrontDoor.module.css';
 
 const ACCOUNT_WAIT_MS = 4000; // Longer than this nobody stands before a closed door
 
-/** The way in: who am I, then straight into a room of my own or a friend's. With an account the door opens by itself. */
+/**
+ * The way in: who am I, then straight into a room of my own or a friend's. With an account the door opens by itself, except
+ * for a new one: that is asked for a name and a character first, and for nothing else.
+ */
 export default function FrontDoor({ myName, myAvatar, inviteRoomId, justSignedIn, pendingAction, joinError, onCreateRoom, onJoinRoom, onClearError, onDismissInvite }) {
   const [name, setName] = useState(() => myName || '');
   const [avatar, setAvatar] = useState(() => sanitizeAvatar(myAvatar));
   const [code, setCode] = useState('');
   const [codeError, setCodeError] = useState('');
+  const [nameError, setNameError] = useState('');
   const [still] = useState(wantsLessMotion);
   // Somebody with an invite wants to get to their friends, not to watch a film. The others see it on their first visit, and
   // with an account on the way into the lobby. The address #intro shows it once more.
@@ -30,7 +34,7 @@ export default function FrontDoor({ myName, myAvatar, inviteRoomId, justSignedIn
   const spaceRef = useRef(null);
 
   const busy = Boolean(pendingAction);
-  const errorText = codeError || joinError;
+  const errorText = nameError || codeError || joinError;
   const endFilm = useCallback(() => {
     markIntroSeen(); // Only now: whoever lost the page halfway gets to see it again
     if (window.location.hash === '#intro') window.history.replaceState({}, '', window.location.pathname + window.location.search);
@@ -39,6 +43,8 @@ export default function FrontDoor({ myName, myAvatar, inviteRoomId, justSignedIn
 
   // Signed in: on into the lobby, or to the friend who sent the link
   const account = useAccount();
+  const signedIn = account.status === 'in';
+  const naming = needsName(account);
   const [expecting] = useState(() => justSignedIn || wasSignedIn());
   const [goingIn, setGoingIn] = useState(() => !doorUsed() && (film || expecting));
   const [wentIn, setWentIn] = useState(false);
@@ -52,14 +58,14 @@ export default function FrontDoor({ myName, myAvatar, inviteRoomId, justSignedIn
       return () => clearTimeout(timer);
     }
     setGoingIn(false);
-    if (account.status === 'in') {
+    if (signedIn && !naming) {
       setWentIn(true);
       const me = loadProfile(); // As the account knows me
       if (inviteRoomId) onJoinRoom(me.name, inviteRoomId, me.avatar);
       else onCreateRoom(me.name, me.avatar);
     }
     return undefined;
-  }, [film, goingIn, expecting, account.known, account.status, inviteRoomId, onCreateRoom, onJoinRoom]);
+  }, [film, goingIn, expecting, account.known, signedIn, naming, inviteRoomId, onCreateRoom, onJoinRoom]);
   const passing = !film && (goingIn || (wentIn && busy));
   const closed = film || passing;
 
@@ -114,27 +120,48 @@ export default function FrontDoor({ myName, myAvatar, inviteRoomId, justSignedIn
   }, [closed]);
 
   const forgetError = () => {
+    setNameError('');
     setCodeError('');
     if (joinError) onClearError();
   };
 
+  /** Friends know an account by its name, so it always has one. Guests may stay without. */
+  const mayGoIn = () => {
+    if (!signedIn || name.trim()) return true;
+    setNameError('Bạn nhập tên đã nha.');
+    nameRef.current?.focus();
+    return false;
+  };
+
   const join = (raw) => {
+    if (!mayGoIn()) return;
     const rid = extractRoomCode(raw);
     if (rid.length !== 6) {
       setCodeError('Mã phòng gồm đúng 6 ký tự, ví dụ AB12CD.');
       return;
     }
     forgetError();
-    setWentIn(false);
+    setWentIn(naming); // The door stays shut behind somebody who has just got a name
     onJoinRoom(name, rid, avatar);
+  };
+
+  const [leaving, setLeaving] = useState(false);
+  const otherAccount = async () => {
+    setLeaving(true);
+    try {
+      await logout(); // Loads the page again
+    } catch {
+      setLeaving(false);
+      setNameError('Chưa đăng xuất được, bạn thử lại nha.');
+    }
   };
 
   const submit = (e) => {
     e.preventDefault();
-    if (busy) return;
+    if (busy || leaving) return;
     if (inviteRoomId) join(inviteRoomId);
-    else {
-      setWentIn(false);
+    else if (mayGoIn()) {
+      setWentIn(naming);
       onCreateRoom(name, avatar);
     }
   };
@@ -150,7 +177,7 @@ export default function FrontDoor({ myName, myAvatar, inviteRoomId, justSignedIn
           <span>Bỏ qua</span>
         </button>
       )}
-      {passing && expecting && (
+      {passing && (expecting || signedIn) && (
         <p className={styles.passing} role="status">
           <span>{inviteRoomId ? 'Đang vào phòng...' : 'Đang vào sảnh...'}</span>
         </p>
@@ -162,6 +189,13 @@ export default function FrontDoor({ myName, myAvatar, inviteRoomId, justSignedIn
             <p className={styles.invite} role="status">
               Bạn được mời vào phòng <strong className="tabular-nums">{inviteRoomId}</strong>
             </p>
+          )}
+
+          {naming && (
+            <div className={styles.welcome}>
+              <h2>Tạo nhân vật của bạn</h2>
+              <p>Bạn bè sẽ thấy tên và nhân vật này.</p>
+            </div>
           )}
 
           <div className={styles.field}>
@@ -176,7 +210,8 @@ export default function FrontDoor({ myName, myAvatar, inviteRoomId, justSignedIn
                 setName(e.target.value);
                 forgetError();
               }}
-              placeholder={avatar.name}
+              placeholder={signedIn ? 'Nhập tên' : avatar.name}
+              aria-invalid={Boolean(nameError) || undefined}
               maxLength={20}
               autoComplete="off"
               data-form-type="other"
@@ -199,8 +234,8 @@ export default function FrontDoor({ myName, myAvatar, inviteRoomId, justSignedIn
           </div>
 
           <div className={styles.field}>
-            <span id="avatar-label" className={styles.srOnly}>
-              Nhân vật
+            <span id="avatar-label" className={naming ? styles.label : styles.srOnly}>
+              {naming ? 'Chọn nhân vật' : 'Nhân vật'}
             </span>
             <div className={styles.avatars} role="radiogroup" aria-labelledby="avatar-label" onKeyDown={walkAvatars}>
               {AVATARS.map((av) => (
@@ -227,7 +262,9 @@ export default function FrontDoor({ myName, myAvatar, inviteRoomId, justSignedIn
                 ? 'Đang vào phòng...'
                 : inviteRoomId
                   ? 'Vào phòng'
-                  : 'Mở phòng'}
+                  : naming
+                    ? 'Vào sảnh'
+                    : 'Mở phòng'}
           </button>
 
           {errorText && (
@@ -236,7 +273,11 @@ export default function FrontDoor({ myName, myAvatar, inviteRoomId, justSignedIn
             </p>
           )}
 
-          {inviteRoomId ? (
+          {naming ? (
+            <button type="button" className={styles.other} disabled={busy || leaving} onClick={otherAccount}>
+              Dùng tài khoản khác
+            </button>
+          ) : inviteRoomId ? (
             <button
               type="button"
               className={styles.other}
@@ -281,10 +322,10 @@ export default function FrontDoor({ myName, myAvatar, inviteRoomId, justSignedIn
             </div>
           )}
 
-          <DoorAccount onLeave={() => saveProfile(name.trim(), avatar)} />
+          {!naming && <DoorAccount onLeave={() => saveProfile(name.trim(), avatar)} />}
         </form>
 
-        <RecentRooms busy={busy} onJoin={join} />
+        {!naming && <RecentRooms busy={busy} onJoin={join} />}
       </div>
     </div>
   );

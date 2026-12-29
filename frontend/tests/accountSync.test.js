@@ -15,7 +15,11 @@ const answerSync = async (i) => {
   await settle();
 };
 const fox = { id: 'fox' };
+let serverUser;
 
+beforeEach(({ task }) => {
+  serverUser = { pub: 'minh', name: task.suite?.name === 'A new account' ? '' : 'Minh', avatar: 'fox' };
+});
 beforeEach(async () => {
   vi.resetModules();
   store = new Map();
@@ -29,7 +33,7 @@ beforeEach(async () => {
   vi.stubGlobal('setInterval', () => 0);
   vi.stubGlobal('fetch', (url, init) => {
     const path = url.split('/').at(-1);
-    if (path === 'me') return Promise.resolve(Response.json({ enabled: true, google: true, user: { pub: 'minh', name: 'Minh', avatar: 'fox' } }));
+    if (path === 'me') return Promise.resolve(Response.json({ enabled: true, google: true, user: serverUser }));
     return new Promise((done) => requests.push({ path, body: JSON.parse(init.body), reply: (data) => done(Response.json(data)) }));
   });
   profile = await import('../src/utils/profile.js');
@@ -61,5 +65,49 @@ describe('A new name', () => {
     await vi.waitFor(() => expect(syncs()).toHaveLength(2));
     expect(syncs()[1].body.profile.name).toBe('Minh Đổi Tên');
     expect(profile.loadProfile().name).toBe('Minh Đổi Tên');
+  });
+});
+
+describe('A new account', () => {
+  const answer = async (i, sent) => {
+    syncs()[i].reply({ progress: syncs()[i].body.progress, profile: sent, savedAt: 1 });
+    await settle();
+  };
+  const unnamed = { name: '', avatar: 'fox', at: 0 };
+  const known = async () => {
+    const { user } = await vi.waitFor(() => account.accountNow());
+    return user.name;
+  };
+
+  it('waits for the person to choose, even when this device knows a name', async () => {
+    expect(syncs()[0].body.profile).toBeNull();
+    await answer(0, unnamed);
+    expect(account.needsName(account.accountNow())).toBe(true);
+    expect(profile.loadProfile().name).toBe('Minh'); // Still there to be offered
+  });
+
+  it('keeps the chosen name, also when it is the one already typed before', async () => {
+    await answer(0, unnamed);
+    await vi.waitFor(() => {
+      account.introduceMe();
+      expect(syncs()).toHaveLength(2);
+    });
+    expect(await known()).toBe('Minh');
+    expect(syncs()[1].body.profile).toMatchObject({ name: 'Minh', avatar: 'fox' });
+  });
+
+  it('keeps a name chosen while the first save is still on its way', async () => {
+    profile.saveProfile('Minh Mới', { id: 'cat' });
+    account.introduceMe();
+    await answer(0, unnamed);
+    expect(await known()).toBe('Minh Mới');
+    await vi.waitFor(() => expect(syncs()).toHaveLength(2));
+    expect(syncs()[1].body.profile).toMatchObject({ name: 'Minh Mới', avatar: 'cat' });
+  });
+
+  it('takes the name that was chosen on another device meanwhile', async () => {
+    await answer(0, { name: 'Minh Máy Kia', avatar: 'panda', at: 1 });
+    expect(await known()).toBe('Minh Máy Kia');
+    expect(profile.loadProfile()).toMatchObject({ name: 'Minh Máy Kia', avatar: { id: 'panda' } });
   });
 });

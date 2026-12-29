@@ -18,7 +18,8 @@ const subscribe = (fn) => {
   listeners.add(fn);
   return () => listeners.delete(fn);
 };
-export const useAccount = () => useSyncExternalStore(subscribe, () => state);
+export const accountNow = () => state;
+export const useAccount = () => useSyncExternalStore(subscribe, accountNow);
 
 const getOwner = () => {
   try {
@@ -63,21 +64,22 @@ const markNow = () => `${progressMark()}|${loadProfile().at}`;
 
 async function runSync(options) {
   const before = state.user;
+  const unnamed = !before.name; // Still to be asked at the door. What this device happens to know is not an answer yet
   const profile = loadProfile();
   const sent = markNow();
-  const answer = await call('sync', { progress: readProgress(), profile: { name: profile.name, avatar: profile.avatar.id, at: profile.at } }, options);
+  const answer = await call('sync', { progress: readProgress(), profile: unnamed ? null : { name: profile.name, avatar: profile.avatar.id, at: profile.at } }, options);
   if (!before || state.user !== before) return; // Signed out meanwhile
   const moved = markNow() !== sent; // Changed while this was on its way: the account does not have that yet
   let changed = writeProgress(answer.progress);
   const newer = answer.profile;
-  if (newer.at > loadProfile().at) {
+  if (newer.name && (unnamed || newer.at > loadProfile().at)) {
     storeProfile(newer.name, newer.avatar, newer.at);
     changed = true;
   }
   if (!answer.paused && !moved) sentMark = markNow();
   const shown = loadProfile();
   update({
-    user: moved ? before : { ...before, name: shown.name, avatar: shown.avatar.id }, // Friends are told once the account knows
+    user: moved || (unnamed && !newer.name) ? before : { ...before, name: shown.name, avatar: shown.avatar.id }, // Friends are told once the account knows
     savedAt: answer.savedAt,
     paused: Boolean(answer.paused),
     trouble: '',
@@ -102,6 +104,19 @@ export function syncIfChanged(options) {
   if (state.status !== 'in' || markNow() === sentMark) return;
   if (running && !options) running.then((ok) => ok && syncIfChanged()); // It may have left without the newest change
   else syncNow(options);
+}
+
+/** Signed in, but the account has no name yet: a new one. */
+export const needsName = ({ status, user }) => status === 'in' && !user.name;
+
+/** I have just gone in with the name and character on this device. For a new account that is the answer it waited for. */
+export function introduceMe() {
+  const { name, avatar } = loadProfile();
+  if (needsName(state) && name) {
+    storeProfile(name, avatar.id, Date.now()); // Typed before signing in, it could look older than the account
+    update({ user: { ...state.user, name, avatar: avatar.id } });
+  }
+  syncIfChanged();
 }
 
 // ── Signing in and out ───────────────────────────────────────────

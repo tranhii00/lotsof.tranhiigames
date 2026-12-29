@@ -11,12 +11,12 @@ import { loadArcher } from '../utils/archerStore';
 import { loadBest } from '../utils/store2048';
 import { TRACKS, loadLantern } from '../utils/tunnelStore';
 import { FOES, loadWalls } from '../utils/wallStore';
-import AccountButton from './AccountButton';
 import Critter from './Critter';
-import FriendsButton from './FriendsButton';
 import GameShell from './GameShell';
 import InviteBar from './InviteBar';
+import LobbyMenu from './LobbyMenu';
 import MembersSheet from './MembersSheet';
+import PlanButton from './PlanButton';
 import VoiceBar from './VoiceBar';
 import styles from './RoomScreen.module.css';
 
@@ -260,6 +260,7 @@ export default function RoomScreen({ roomId, playersList = [], mePlayer, oppPlay
       alone={alone && spectators.length === 0}
     >
       <div className={styles.container}>
+        <LobbyMenu />
         <section className={styles.stage} aria-label="Người trong phòng">
           <ol className={`${styles.seats} ${seats.length > 4 ? styles.crowd : ''}`}>
             {seats.map(({ slot, free, player: p }) => (
@@ -284,9 +285,7 @@ export default function RoomScreen({ roomId, playersList = [], mePlayer, oppPlay
           {roomId && (
             <div className={styles.tools}>
               {(!alone || spectators.length > 0) && <VoiceBar />}
-              <AccountButton className={styles.members} />
-              <FriendsButton className={styles.members} />
-              {lastGame && [...playersList, ...spectators].some((p) => friends.some((f) => f.pub === p.acc)) && <FriendsButton planning className={styles.members} />}
+              {lastGame && [...playersList, ...spectators].some((p) => friends.some((f) => f.pub === p.acc)) && <PlanButton className={styles.members} />}
               {!spectating && count > 2 && (
                 <button type="button" className={styles.members} onClick={() => actions.standUp()}>
                   Đứng dậy ngồi xem

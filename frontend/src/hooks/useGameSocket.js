@@ -5,7 +5,7 @@ import { buildResultModal, createInitialState, gameReducer } from '../state/game
 import { seatFor } from '../state/roomInfo';
 import { resultDelayMs } from '../../shared/protocol.js';
 import { displayName, loadProfile, saveProfile } from '../utils/profile';
-import { syncIfChanged } from '../utils/account';
+import { introduceMe } from '../utils/account';
 import { forgetRoom, rememberRoom } from '../utils/recentRooms';
 import { loadGameSettings, saveGameSettings } from '../utils/gameSettings';
 import { sfx } from '../utils/sfx';
@@ -546,7 +546,7 @@ export function useGameSocket() {
     setMyName(typed);
     setMyAvatar(me.avatar);
     saveProfile(typed, me.avatar);
-    syncIfChanged(); // Friends see the new name at once
+    introduceMe(); // The account and my friends know the new name at once
     return me;
   }, []);
 

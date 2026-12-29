@@ -130,6 +130,18 @@ describe('Accounts', () => {
     expect((await laptop.get('me')).user).toBeNull();
   });
 
+  it('stay without a name until one is chosen, then never lose it to an empty one', async () => {
+    const page = browser({ DB: fakeD1() });
+    await page.login('moi');
+    expect((await page.get('me')).user.name).toBe('');
+    await page.post('sync', { progress: { kem: { level: 2 } }, profile: null });
+    expect((await page.get('me')).user.name).toBe('');
+    await page.post('sync', { profile: { name: '', avatar: 'cat', at: 500 } }); // As pages before this rule could send it
+    expect((await page.post('sync', { profile: { name: 'Nga', avatar: 'panda', at: 9 } })).profile).toEqual({ name: 'Nga', avatar: 'panda', at: 501 });
+    expect((await page.post('sync', { profile: { name: ' ', avatar: 'fox', at: 900 } })).profile).toEqual({ name: 'Nga', avatar: 'fox', at: 900 });
+    expect((await page.get('me')).user).toMatchObject({ name: 'Nga', avatar: 'fox' });
+  });
+
   it('sign in through Google and come back to the same room link', async () => {
     const env = { DB: fakeD1(), GOOGLE_CLIENT_ID: 'my-id', GOOGLE_CLIENT_SECRET: 'my-secret' };
     const HOME = 'https://raymondgame.pages.dev';
