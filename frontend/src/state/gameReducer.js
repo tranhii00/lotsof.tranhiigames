@@ -620,11 +620,13 @@ function buildPoolResult({ stats, scores, teamMap, winnerName, winnerTeam, myId 
 
 /** The result as seen by the person at this device; people who only watched get a neutral text. */
 export function buildResultModal({ spectating = false, ...result }) {
-  const own = buildOwnResult(result);
-  if (!spectating) return own;
   const { winnerName, winnerTeam, winnerId, winner, stats } = result;
-  // Everybody on one side: how far they got is the news, nobody has won or drawn
-  if (stats?.coop || stats?.mode === 'coop') return { ...own, msg: own.msg.replace(' Làm lại ván nữa nha!', ''), type: 'info' };
+  // Everybody on one side: nobody gets a point for the session, so the card shows none
+  const coop = Boolean(stats?.coop || stats?.mode === 'coop');
+  const own = coop ? { ...buildOwnResult(result), coop } : buildOwnResult(result);
+  if (!spectating) return own;
+  // How far they got is the news, nobody has won or drawn
+  if (coop) return { ...own, msg: own.msg.replace(' Làm lại ván nữa nha!', ''), type: 'info' };
   const decided = Boolean(winnerName || winnerTeam || winnerId || winner);
   return {
     title: decided ? `${winnerName || TEAM_LABELS[winnerTeam] || 'Đã có người'} thắng!` : 'Trận hòa!',

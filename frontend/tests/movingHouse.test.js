@@ -866,6 +866,7 @@ describe('In a room', () => {
     // Cleared at once by hand: no glass smashed in house 2, nobody hit in house 3
     expect(over.stats.goals).toBeGreaterThanOrEqual(2);
     expect(over.stats.lastGoals).toHaveLength(GOALS_PER_HOUSE);
+    expect(buildResultModal({ ...over, gameType: TYPE, myId: 'b' }).coop).toBe(true); // No row of zeros under "Tỉ số phiên"
     expect(buildResultModal({ ...over, gameType: TYPE, myId: 'b' }).detail).toContain(`${over.stats.goals}/6 nhiệm vụ mật`);
     expect(buildResultModal({ ...over, gameType: TYPE, myId: 'b' })).toMatchObject({ type: 'win' });
   });

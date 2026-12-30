@@ -354,12 +354,13 @@ export function buildWalls(k, plan) {
         const upright = !['#', 'W'].includes(at(c - 1, r)) && !['#', 'W'].includes(at(c + 1, r)); // No wall beside it
         for (const end of [-1, 1]) {
           const next = upright ? at(c, r + end) : at(c + end, r);
-          if (next === '+') continue;
-          k.box(style.frame, c + 0.5 + (upright ? 0 : end * 0.5), 0, r + 0.5 + (upright ? end * 0.5 : 0), 0.18, WALL_H - 0.12, 0.18, { r: 0.03 });
+          if (next !== '#' && next !== 'W') continue; // Never a post without a wall to hold it
+          const lowWall = next === 'W' || hidesFloor(map, upright ? c : c + end, upright ? r + end : r);
+          k.box(style.frame, c + 0.5 + (upright ? 0 : end * 0.5), 0, r + 0.5 + (upright ? end * 0.5 : 0), 0.18, lowWall ? LOW_H + 0.06 : WALL_H - 0.12, 0.18, { r: 0.03 });
           // The front door stands wide open, flat against the wall outside
           const out = upright ? [1, -1].find((d) => at(c + d, r) === ',') : [1, -1].find((d) => at(c, r + d) === ',');
           if (!out || next !== '#' || oneWayAt(plan, c, r)) continue; // Those have flaps, see movingScene.js
-          const tall = hidesFloor(map, upright ? c : c + end, upright ? r + end : r) ? LOW_H - 0.02 : 1.02;
+          const tall = lowWall ? LOW_H - 0.02 : 1.02;
           const [x, z] = upright ? [c + 0.5 + out * 0.57, r + 0.5 + end] : [c + 0.5 + end, r + 0.5 + out * 0.57];
           const leaf = (color, y, long, tallness, thick) => k.box(color, x, y, z, upright ? thick : long, tallness, upright ? long : thick, { r: 0.012 });
           leaf(style.door, 0.02, 0.88, tall, 0.06);

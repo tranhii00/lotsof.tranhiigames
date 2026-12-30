@@ -863,6 +863,7 @@ export default function App() {
           detail={modal.detail}
           type={modal.type}
           roomClosed={modal.roomClosed}
+          coop={modal.coop}
           canReviewBoard={modal.canReviewBoard}
           reviewingBoard={reviewingBoard}
           playersList={playersList}

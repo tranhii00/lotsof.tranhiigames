@@ -501,9 +501,11 @@ export default function MovingScreen({
     const inp = inputRef.current;
     inp.aim = null;
     inp.heave = null;
-    // The stick was still held when the last house went away and nobody told it to let go
-    if (inp.joy && !joyBaseRef.current?.hasPointerCapture?.(inp.joy.pointerId)) {
+    // A thumb still on the stick from the last house must not walk off in the new one: it has to press again
+    if (inp.joy) {
+      const { pointerId } = inp.joy;
       inp.joy = null;
+      if (joyBaseRef.current?.hasPointerCapture(pointerId)) joyBaseRef.current.releasePointerCapture(pointerId);
       if (joyKnobRef.current) joyKnobRef.current.style.transform = '';
     }
     // The server resets steering in every house; after F5 it may also be ahead of our sequence counter

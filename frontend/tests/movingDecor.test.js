@@ -2,7 +2,7 @@ import { Box3, Mesh, MeshBasicMaterial } from 'three';
 import { describe, expect, it } from 'vitest';
 import { HOUSES } from '../shared/movingHouses.js';
 import { createMovingWorld, planOf } from '../shared/movingWorld.js';
-import { Clutter, WALL_H, buildStreet, buildWalls } from '../src/three/movingDecor.js';
+import { Clutter, LOW_H, WALL_H, buildStreet, buildWalls, hidesFloor, styleOf } from '../src/three/movingDecor.js';
 import { Kit, Workshop } from '../src/three/movingFurniture.js';
 
 const each = HOUSES.map((h, i) => [h.name, i]);
@@ -20,6 +20,29 @@ describe('What stands around in the houses', () => {
     expect(box.max.x).toBeLessThan(plan.w + 0.1);
     expect(box.max.y).toBeLessThan(WALL_H + 0.05);
     expect(boxOf((k) => buildStreet(k, plan)).isEmpty()).toBe(false);
+  });
+
+  it.each(each)('%s: every door post leans on a wall and is no higher than it', (_, i) => {
+    const plan = planOf(i);
+    const wood = styleOf(plan.house).frame;
+    const posts = [];
+    const kit = new Proxy({}, {
+      get: (_kit, shape) => (color, x, y, z, ...size) => {
+        if (shape === 'box' && color === wood && size[0] === 0.18 && size[2] === 0.18) posts.push([x, z, size[1]]);
+        return kit;
+      },
+    });
+    buildWalls(kit, plan);
+    expect(posts.length).toBeGreaterThan(1);
+    for (const [x, z, high] of posts) {
+      // A post stands on the line between the doorway and the wall that holds it
+      const beside = x % 1 ? [[x - 0.5, z - 1], [x - 0.5, z]] : [[x - 1, z - 0.5], [x, z - 0.5]];
+      const walls = beside.filter(([c, r]) => '#W'.includes(plan.map[r]?.[c] || ' '));
+      expect(walls, `${x},${z}`).toHaveLength(1);
+      const [[c, r]] = walls;
+      const wall = plan.map[r][c] === 'W' || hidesFloor(plan.map, c, r) ? LOW_H : WALL_H;
+      expect(high).toBeLessThan(wall + 0.1);
+    }
   });
 
   it.each(each)('%s: odds and ends lie clear of things and walls, and stay out of walls when kicked about', (_, i) => {

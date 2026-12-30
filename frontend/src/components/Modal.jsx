@@ -44,6 +44,7 @@ export default function Modal({
   detail,
   type = 'info',
   roomClosed = false,
+  coop = false,
   canReviewBoard = false,
   reviewingBoard = false,
   playersList = [],
@@ -117,12 +118,13 @@ export default function Modal({
   }
 
   const ranked = [...playersList].sort((a, b) => (b.score || 0) - (a.score || 0));
+  const crowd = ranked.length > 5; // Two narrow columns: the frame alone marks my own row, "(Bạn)" would push out the name
   // In a crowded list names are cut short: those that begin alike keep the part that differs
   const labels = ranked.length > 4 ? tellApart(ranked) : {};
 
   return (
     <Dialog className={styles.backdrop} aria-labelledby="result-modal-title">
-      <div className={`${styles.card} ${styles[`type_${type}`]} ${!roomClosed && ranked.length > 4 ? styles.crowdCard : ''}`}>
+      <div className={`${styles.card} ${styles[`type_${type}`]} ${roomClosed ? '' : styles.fittedCard}`}>
         <div className={styles.accentStripe} aria-hidden="true" />
         <h2 id="result-modal-title" className={styles.title}>
           {title}
@@ -135,26 +137,28 @@ export default function Modal({
 
             {!roomClosed && (
               <div className={styles.multiBoard}>
-                <div className={styles.multiBoardTitle}>Tỉ số phiên</div>
-                <div className={`${styles.multiBoardList} ${ranked.length > 5 ? styles.crowd : ''}`}>
+                <div className={styles.multiBoardTitle}>{coop ? 'Cả nhóm' : 'Tỉ số phiên'}</div>
+                <div className={`${styles.multiBoardList} ${crowd ? styles.crowd : ''}`}>
                   {ranked.map((p, idx) => {
                     const av = sanitizeAvatar(p.avatar);
                     const col = PLAYER_COLORS[(p.slotIndex ?? idx) % PLAYER_COLORS.length];
                     const vote = VOTE[votes[p.id]];
                     return (
-                      <div key={p.id} className={`${styles.multiBoardRow} ${p.id === socketId ? styles.multiBoardSelf : ''}`}>
+                      <div key={p.id} className={`${styles.multiBoardRow} ${p.id === socketId ? styles.multiBoardSelf : ''}`} aria-current={p.id === socketId || undefined}>
                         <span className={styles.multiBoardAvatar} style={{ background: av.color }}>
                           {av.emoji}
                         </span>
                         <span className={styles.multiBoardName}>
-                          {labels[p.id] || p.name} {p.id === socketId ? '(Bạn)' : ''}
+                          {labels[p.id] || p.name} {p.id === socketId && !crowd ? '(Bạn)' : ''}
                         </span>
                         <span className={`${styles.vote} ${vote ? styles.voteDone : ''}`}>
-                          {ranked.length > 5 ? <span title={vote?.text || 'Đang chọn'}>{vote?.icon || '…'}</span> : vote ? `${vote.icon} ${vote.text}` : 'đang chọn...'}
+                          {crowd ? <span title={vote?.text || 'Đang chọn'}>{vote?.icon || '…'}</span> : vote ? `${vote.icon} ${vote.text}` : 'đang chọn...'}
                         </span>
-                        <strong className={`${styles.multiBoardPts} tabular-nums`} style={{ color: col }}>
-                          {p.score || 0}
-                        </strong>
+                        {!coop && (
+                          <strong className={`${styles.multiBoardPts} tabular-nums`} style={{ color: col }}>
+                            {p.score || 0}
+                          </strong>
+                        )}
                       </div>
                     );
                   })}
