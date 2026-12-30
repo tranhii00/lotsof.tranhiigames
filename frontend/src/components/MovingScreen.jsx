@@ -15,6 +15,7 @@ const ANALOG_SEND_MS = 50;
 const JOY_DEADZONE = 0.16;
 const MIN_ARENA_H = 170;
 const PAGE_GAP = 17; // Free space kept below the last element
+const PAGE_GAP_NARROW = 13; // The page has less padding there, see .workspace in GameShell
 const DRAG_AIM = 16; // Pixels the thumb must slide before the throw button aims by itself
 const DRAG_FULL = 78;
 const MINE_MS = 700; // For so long the server's echo of my own action stays silent
@@ -107,6 +108,19 @@ export default function MovingScreen({
   const [live, setLive] = useState(() => liveOf(moving.world));
   const [feed, setFeed] = useState([]);
   const [cue, setCue] = useState(null); // 'ready' | 'go' | 'last' | null
+
+  // iPhones only know full screen for films, so the button is not there
+  const [canFill] = useState(() => Boolean(document.fullscreenEnabled && document.documentElement.requestFullscreen));
+  const [filled, setFilled] = useState(() => Boolean(document.fullscreenElement));
+  useEffect(() => {
+    const onChange = () => setFilled(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
+  const toggleFill = () => {
+    const done = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+    done?.catch?.(() => {}); // The browser may say no
+  };
 
   const { roster, phase } = moving;
   const house = HOUSES[moving.house] || HOUSES[0];
@@ -282,7 +296,7 @@ export default function MovingScreen({
     // The arena gets whatever height the score bar and controls leave free, so nothing scrolls
     const fitPage = () => {
       const top = wrap.getBoundingClientRect().top + window.scrollY;
-      const free = window.innerHeight - top - (wrap.offsetHeight - arena.offsetHeight) - PAGE_GAP;
+      const free = window.innerHeight - top - (wrap.offsetHeight - arena.offsetHeight) - (window.innerWidth <= 1020 ? PAGE_GAP_NARROW : PAGE_GAP);
       const next = Math.max(MIN_ARENA_H, Math.floor(free));
       if (Math.abs(next - arenaH) < 2) return; // Rounding must not make it flip back and forth
       arenaH = next;
@@ -778,6 +792,7 @@ export default function MovingScreen({
       forfeitText={roster.length > 1 ? 'Bạn sẽ rút khỏi ván này, những người còn lại vẫn dọn tiếp. Bạn vẫn ở trong phòng chờ ván sau.' : null}
       solo={solo}
       wideStage
+      foldingChat
       compactLandscape
     >
       <div ref={wrapRef} className={styles.wrap}>
@@ -804,6 +819,13 @@ export default function MovingScreen({
             {onPause && phase !== 'game_over' && (
               <button type="button" className={styles.touchToggle} onClick={onPause} title="Tạm dừng (phím P)">
                 Tạm dừng
+              </button>
+            )}
+            {canFill && (
+              <button type="button" className={`${styles.touchToggle} ${styles.fillBtn}`} onClick={toggleFill} aria-pressed={filled} aria-label="Toàn màn hình" title={filled ? 'Thoát toàn màn hình' : 'Toàn màn hình'}>
+                <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                  <path d={filled ? 'M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4' : 'M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4'} />
+                </svg>
               </button>
             )}
             {isHybrid && (
@@ -920,6 +942,19 @@ export default function MovingScreen({
               </div>
             )}
 
+            {!touchUi && iPlay && fighting && (
+              <div key={moving.syncToken} className={styles.hint}>
+                <span>
+                  <strong>WASD / Mũi tên</strong>: Đi
+                </span>
+                <span>
+                  <strong>Space / Enter</strong>: Bê, thả
+                </span>
+                <span>
+                  <strong>K, Q hoặc chuột</strong>: Tay không thì tát, cầm đồ thì giữ để ném
+                </span>
+              </div>
+            )}
             {fighting && iQuit && <div className={styles.outPill}>Bạn đã nghỉ khiêng, đang xem</div>}
             {children}
           </div>
@@ -972,19 +1007,6 @@ export default function MovingScreen({
           )}
         </div>
 
-        {!touchUi && iPlay && (
-          <div className={styles.hint}>
-            <span>
-              <strong>WASD / Mũi tên</strong>: Đi
-            </span>
-            <span>
-              <strong>Space / Enter</strong>: Bê, thả
-            </span>
-            <span>
-              <strong>K, Q hoặc chuột</strong>: Tay không thì tát, cầm đồ thì giữ để ném
-            </span>
-          </div>
-        )}
       </div>
     </GameShell>
   );

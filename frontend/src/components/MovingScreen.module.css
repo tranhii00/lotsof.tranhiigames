@@ -1,8 +1,9 @@
 .wrap {
   /* The space left next to the chat decides the layout, not the window: see the @container rules */
   container: arena-page / inline-size;
+  position: relative;
   width: 100%;
-  max-width: 1400px;
+  max-width: 1760px;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -157,7 +158,7 @@
   position: relative;
   /* --arena-h is the measured free height, set by MovingScreen.jsx. A house is about twice as wide as high */
   width: min(100%, calc(var(--arena-h, 360px) * 2.3));
-  height: min(var(--arena-h, 360px), 115cqi);
+  height: min(var(--arena-h, 360px), 130cqi);
   border-radius: var(--r-lg);
   overflow: hidden;
   background: #7fb8a4;
@@ -398,17 +399,42 @@
   pointer-events: none;
 }
 
+/* Over the house for the first seconds, then the whole height belongs to the game */
 .hint {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 94%;
   display: flex;
   justify-content: center;
   flex-wrap: wrap;
-  gap: 4px 20px;
+  gap: 2px 18px;
+  padding: 6px 16px;
+  border-radius: var(--r-lg);
+  background: rgba(8, 11, 20, 0.78);
   font-size: 0.8rem;
-  color: var(--muted);
+  color: var(--text-secondary);
+  pointer-events: none;
+  animation: hintAway 600ms ease-in 11s forwards;
+}
+
+@keyframes hintAway {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+.fillBtn {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 9px;
 }
 
 .hint strong {
-  color: var(--text-secondary);
+  color: var(--text);
 }
 
 /* ── Touch controls ─────────────────────────────────────────── */
@@ -516,6 +542,11 @@
 }
 
 @container arena-page (max-width: 540px) {
+  /* A phone held upright: the row is full, and turning it sideways brings the button back */
+  .fillBtn {
+    display: none;
+  }
+
   .hudInfo {
     gap: 5px;
   }
@@ -653,18 +684,44 @@
   }
 }
 
+/* Upright, the width decides how big the house gets: use the edge of the page too */
+@media (orientation: portrait) and (max-width: 480px) {
+  .stage {
+    width: calc(100% + 16px);
+    margin: 0 -8px;
+  }
+}
+
 /* Phone held sideways: the house takes the full height, the controls stand beside or over its edges */
 @media (orientation: landscape) and (max-height: 560px) {
   .wrap {
     max-width: none;
     height: 100%;
     min-height: 0;
-    gap: 4px;
+    gap: 0;
   }
 
+  /* Floats over the wall at the top, so the house gets the whole height */
   .hud {
+    position: absolute;
+    top: 3px;
+    left: 50%;
+    z-index: 3;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: calc(100% - 8px);
     flex-wrap: nowrap;
     padding: 2px 8px;
+    background: rgba(8, 11, 20, 0.6);
+    border-color: transparent;
+  }
+
+  .feed {
+    top: 34px;
+  }
+
+  .fillBtn {
+    padding: 3px 7px;
   }
 
   .hudInfo {
@@ -688,7 +745,7 @@
   }
 
   .scoreRow {
-    flex: 1 1 0;
+    flex: 0 1 auto;
     display: flex;
   }
 
@@ -715,10 +772,8 @@
   }
 
   .arena {
-    width: auto;
+    width: 100%;
     height: 100%;
-    max-width: 100%;
-    aspect-ratio: 2.15;
   }
 
   .hint {
@@ -741,7 +796,27 @@
   .joyBase {
     width: min(118px, 37dvh);
     height: min(118px, 37dvh);
-    background: rgba(10, 15, 28, 0.4);
+    background: rgba(10, 15, 28, 0.32);
+    opacity: 0.6;
+  }
+
+  .joyBase:active {
+    opacity: 0.9;
+  }
+
+  /* The house shows through while nobody presses them */
+  .takeBtn[data-on='true'],
+  .throwBtn[data-on='true'] {
+    opacity: 0.72;
+  }
+
+  .takeBtn:not([data-on='true']) {
+    opacity: 0.34;
+  }
+
+  .takeBtn[data-on='true']:active,
+  .throwBtn[data-on='true']:active {
+    opacity: 1;
   }
 
   /* One above the other: the truck stands at that side and must stay in sight */

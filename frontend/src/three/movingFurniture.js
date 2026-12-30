@@ -343,6 +343,11 @@ export class Workshop {
     return this._get(`creature:${look}`, CREATURES[look]);
   }
 
+  /** Anything else that comes back in several houses. */
+  made(key, maker) {
+    return this._get(key, maker);
+  }
+
   /** Anything built just once, like the walls of a house. */
   once(maker) {
     const kit = new Kit();

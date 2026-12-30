@@ -29,6 +29,7 @@ export default function GameShell({
   forfeitText = null, // Instead of "your opponent wins"
   leaveSaved = false, // solo: the match can be continued later
   leaveFree = false, // solo: nothing is lost by leaving, so nobody is asked
+  foldingChat = false, // On a computer the chat can be put away, for a bigger picture
   headerCenter = null,
   children,
 }) {
@@ -36,6 +37,7 @@ export default function GameShell({
   const { status } = useAccount();
   const [membersOpen, setMembersOpen] = useState(false);
   const [chatOpenMobile, setChatOpenMobile] = useState(false);
+  const [folded, setFolded] = useState(false);
   const [unread, setUnread] = useState(0);
   const [confirmAction, setConfirmAction] = useState(null); // 'leave' | 'forfeit' | null
   const lastSeenRef = useRef(chatMsgs.at(-1)?.seq ?? 0);
@@ -79,11 +81,16 @@ export default function GameShell({
   const activePlayers = Array.isArray(playersList) && playersList.length > 0 ? playersList : null;
   const isMultiplayer = Boolean(activePlayers && activePlayers.length > 2);
   const bare = solo || alone;
+  const isFolded = foldingChat && folded;
+  const foldChat = (next) => {
+    setFolded(next);
+    setUnread(0); // All of it stood in the column until now, or does from now on
+  };
   const hasSecondButton = spectating || (canForfeit && Boolean(onForfeit));
   const seatText = !seat?.free ? '👁 Đang xem' : seat.now ? '+ Vào chơi' : seat.wanted ? '✓ Ván sau vào' : '+ Chơi ván sau';
 
   return (
-    <div className={`${styles.shell} ${compactLandscape ? styles.compactLandscape : ''}`}>
+    <div className={`${styles.shell} ${compactLandscape ? styles.compactLandscape : ''} ${isFolded ? styles.foldedChat : ''}`}>
       {/* Unified Top Bar */}
       <header className={`${styles.topBar} ${hasSecondButton ? styles.topBarWithForfeit : ''}`}>
         <div className={styles.leftGroup}>
@@ -180,7 +187,7 @@ export default function GameShell({
           <button
             type="button"
             className={`${styles.mobileChatBtn} ${chatOpenMobile ? styles.mobileChatActive : ''}`}
-            onClick={() => setChatOpenMobile((v) => !v)}
+            onClick={() => (isFolded && window.matchMedia('(min-width: 1021px)').matches ? foldChat(false) : setChatOpenMobile((v) => !v))}
             aria-label="Mở hoặc đóng khung chat"
             aria-expanded={chatOpenMobile}
           >
@@ -204,6 +211,11 @@ export default function GameShell({
           <div className={styles.sidebarHeader}>
             <span className={styles.sidebarTitle}>Trò chuyện</span>
             {roomId && <span className={`${styles.sidebarRoom} tabular-nums`}>Phòng {roomId}</span>}
+            {foldingChat && (
+              <button type="button" className={styles.foldBtn} onClick={() => foldChat(true)} title="Ẩn khung chat để màn chơi to hơn">
+                Ẩn
+              </button>
+            )}
           </div>
           <div className={styles.sidebarBody}>
             <ChatPanel messages={chatMsgs} socketId={me} onSend={onChat} />

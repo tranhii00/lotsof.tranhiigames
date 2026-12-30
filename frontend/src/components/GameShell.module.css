@@ -299,6 +299,30 @@
   color: var(--muted);
 }
 
+.foldBtn {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.foldBtn:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.foldedChat .workspace {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.foldedChat .desktopSidebar {
+  display: none;
+}
+
 .sidebarBody {
   flex: 1;
   min-height: 0;
@@ -496,6 +520,11 @@
 
 .confirmDanger:hover {
   background: #be123c;
+}
+
+/* After .mobileChatBtn, which hides it on a computer */
+.foldedChat .mobileChatBtn {
+  display: inline-flex;
 }
 
 @media (max-width: 1020px) {

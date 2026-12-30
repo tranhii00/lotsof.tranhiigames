@@ -1,6 +1,6 @@
 import {
+  BackSide,
   BoxGeometry,
-  CanvasTexture,
   Color,
   DirectionalLight,
   Group,
@@ -17,26 +17,27 @@ import {
   PlaneGeometry,
   Raycaster,
   RingGeometry,
-  SRGBColorSpace,
   Scene,
   Vector2,
   Vector3,
   WebGLRenderer,
 } from 'three';
-import { CLOTH_HALF, DONE, FLYING, HELD, PAIR, clothAt, flowAt, heaveAim, heaveReady, planOf } from '../../shared/movingWorld.js';
+import { CLOTH_HALF, DONE, FLOOR, FLYING, HELD, PAIR, clothAt, flowAt, heaveAim, heaveReady, planOf } from '../../shared/movingWorld.js';
 import { AnimalFactory, limbColor } from './sumoAnimals.js';
+import { Clutter, LOW_H, WALL_H, buildStreet, buildWalls, hidesFloor, paintGround, styleOf } from './movingDecor.js';
 import { Workshop } from './movingFurniture.js';
 
-const PX = 48; // Of the painted floor, for one cell
-const WALL_H = 1.1;
-const LOW_H = 0.42; // Walls that would hide the floor behind them
 const BED_Y = 0.4; // Of the truck
 const SMALL = 0.62; // The animals are made for the bigger sumo arena
 const MAX_PARTICLES = 160;
-const MAX_PIXELS = 1_100_000; // Keeps integrated GPUs at 60 fps on high-DPI screens
-const MIN_CELL_PX = 27; // On a phone held upright the camera comes closer and follows me instead of showing everything
+const MAX_PIXELS = 1_900_000;
+const MAX_PIXELS_PHONE = 1_100_000;
+const FEWEST_PIXELS = 800_000; // As low as it goes by itself on a computer that cannot keep up
+const SLOW_FRAME_S = 1 / 45;
+// In a small picture the camera comes closer and follows me instead of showing everything
+const MIN_CELL_PX = 30;
+const MIN_CELL_PX_UPRIGHT = 36; // A phone held upright has height to spare
 const ARC_DOTS = 14;
-const INSIDE = new Set(['.', '+', 'W', '#']);
 const WAIT = 0;
 const WARN = 1;
 const RUN = 2;
@@ -45,93 +46,6 @@ const UP = new Vector3(0, 1, 0);
 
 const damp = (now, goal, rate, dt) => now + (goal - now) * (1 - Math.exp(-rate * dt));
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-
-/** A way through. One that leads outside gets a green mat with arrows pointing out. */
-function paintDoorway(g, map, c, r) {
-  const out = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([dc, dr]) => map[r + dr]?.[c + dc] !== undefined && !INSIDE.has(map[r + dr][c + dc]));
-  g.save();
-  g.translate((c + 0.5) * PX, (r + 0.5) * PX);
-  g.fillStyle = out ? '#3f9b72' : '#d9b98c';
-  g.fillRect(-PX / 2, -PX / 2, PX, PX);
-  if (out) {
-    g.rotate(Math.atan2(out[1], out[0]));
-    g.strokeStyle = '#f4fff8';
-    g.lineWidth = 5;
-    g.lineCap = 'round';
-    g.lineJoin = 'round';
-    for (const x of [-11, 7]) {
-      g.beginPath();
-      g.moveTo(x, -11);
-      g.lineTo(x + 10, 0);
-      g.lineTo(x, 11);
-      g.stroke();
-    }
-  }
-  g.restore();
-}
-
-function paintGround(plan) {
-  const { map, w, h, house } = plan;
-  const canvas = document.createElement('canvas');
-  canvas.width = w * PX;
-  canvas.height = h * PX;
-  const g = canvas.getContext('2d');
-  const yard = house.ground === 'yard';
-  // Always the same speckles for the same cell
-  const noise = (c, r, n) => {
-    const v = Math.sin(c * 127.1 + r * 311.7 + n * 74.7) * 43758.5453;
-    return v - Math.floor(v);
-  };
-  for (let r = 0; r < h; r++) {
-    for (let c = 0; c < w; c++) {
-      const x = c * PX;
-      const y = r * PX;
-      const inside = INSIDE.has(map[r][c]);
-      if (inside) {
-        g.fillStyle = (c + r) % 2 ? '#f4e6cb' : '#e9d3ae';
-        g.fillRect(x, y, PX, PX);
-        g.strokeStyle = 'rgba(150, 105, 60, 0.22)';
-        g.lineWidth = 2;
-        g.strokeRect(x + 1, y + 1, PX - 2, PX - 2);
-        if (map[r][c] === '+') paintDoorway(g, map, c, r);
-        continue;
-      }
-      g.fillStyle = yard ? ((c + r) % 2 ? '#a9c98a' : '#a2c382') : (c + r) % 2 ? '#a7a3a0' : '#a09c99';
-      g.fillRect(x, y, PX, PX);
-      for (let i = 0; i < 5; i++) {
-        g.fillStyle = yard ? (i % 2 ? 'rgba(70, 120, 50, 0.35)' : 'rgba(235, 245, 190, 0.4)') : i % 2 ? 'rgba(60, 56, 60, 0.18)' : 'rgba(255, 255, 255, 0.14)';
-        const px = x + noise(c, r, i) * (PX - 8);
-        const py = y + noise(r, c, i + 9) * (PX - 8);
-        g.fillRect(px, py, yard ? 3 : 6, yard ? 8 : 4);
-      }
-    }
-  }
-  // Where the things go: hazard stripes around the truck
-  const { truck } = plan;
-  g.save();
-  g.lineWidth = 7;
-  g.strokeStyle = '#ffd23f';
-  g.setLineDash([18, 12]);
-  g.strokeRect(truck.x0 * PX - 9, truck.y0 * PX - 9, (truck.x1 - truck.x0) * PX + 18, (truck.y1 - truck.y0) * PX + 18);
-  g.restore();
-  if (house.puddle) {
-    const [px, py, pr] = house.puddle;
-    g.fillStyle = '#5b3a24';
-    for (const [dx, dy, k] of [[0, 0, 1], [0.5, 0.35, 0.55], [-0.55, 0.3, 0.5], [0.2, -0.55, 0.45]]) {
-      g.beginPath();
-      g.ellipse((px + dx * pr) * PX, (py + dy * pr) * PX, pr * k * PX * 0.92, pr * k * PX * 0.8, 0, 0, 7);
-      g.fill();
-    }
-    g.fillStyle = 'rgba(255, 235, 205, 0.4)';
-    g.beginPath();
-    g.ellipse((px - 0.3) * PX, (py - 0.3) * PX, 13, 6, -0.5, 0, 7);
-    g.fill();
-  }
-  const texture = new CanvasTexture(canvas);
-  texture.colorSpace = SRGBColorSpace;
-  texture.anisotropy = 4;
-  return texture;
-}
 
 /** Everything drawn in the moving game. Knows nothing about networking: feed it the predicted world via update(). */
 export class MovingScene {
@@ -157,6 +71,10 @@ export class MovingScene {
     this.compiled = false;
 
     this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.lowPower = lowPower;
+    this.maxPixels = lowPower ? MAX_PIXELS_PHONE : MAX_PIXELS;
+    this.frameTime = 0;
+    this.frames = 0;
     this.maxPixelRatio = Math.min(window.devicePixelRatio || 1, lowPower ? 1.5 : 2);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
@@ -175,8 +93,8 @@ export class MovingScene {
     this.animals = new AnimalFactory();
     this.shop = new Workshop();
 
-    this.scene.add(new HemisphereLight('#fff6e6', '#8a7a6a', 2.1));
-    this.sun = new DirectionalLight('#fff0d0', 2.2);
+    this.scene.add(new HemisphereLight('#fff3df', '#94806c', 2));
+    this.sun = new DirectionalLight('#ffe9c4', 2.4);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.setScalar(lowPower ? 1024 : 2048);
     this.sun.shadow.bias = -0.0006;
@@ -207,6 +125,14 @@ export class MovingScene {
     this.landing = new Mesh(this.ringGeo, new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.95, depthWrite: false }));
     this.landing.rotation.x = -Math.PI / 2;
     this.landing.visible = false;
+    // A rim round everything that has to go onto the truck; what has none is only lying about. Orange: heavy
+    this.rims = ['#ffe14d', '#ff8a1f'].map((color) => {
+      const mat = new MeshBasicMaterial({ color, side: BackSide });
+      mat.onBeforeCompile = (shader) => {
+        shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n\ttransformed += normal * 0.042;');
+      };
+      return mat;
+    });
     // Over the last few things, so nobody has to search for them
     this.markMat = new MeshBasicMaterial({ color: '#ffd23f', transparent: true, opacity: 0.9, depthWrite: false });
     for (let i = 0; i < 3; i++) {
@@ -251,11 +177,14 @@ export class MovingScene {
     this._buildTruck(plan);
     this._buildCloth(plan);
     this._buildCritters(plan);
+    this.clutter = new Clutter(this.shop, plan, { shadows: !this.lowPower, add: (mesh) => this.house.add(mesh) });
 
     this.things = house.things.map((thing, n) => {
       const mesh = this.shop.thing(thing.id);
+      const rim = new Mesh(mesh.geometry, this.rims[thing.heavy ? 1 : 0]);
+      mesh.add(rim);
       this.house.add(mesh);
-      return { n, id: thing.id, name: thing.name, heavy: thing.heavy, mesh, y: 0, hop: 0, tumble: 0, swing: 0, fresh: true };
+      return { n, id: thing.id, name: thing.name, heavy: thing.heavy, mesh, rim, y: 0, hop: 0, tumble: 0, swing: 0, fresh: true };
     });
     for (const p of people) {
       const root = new Group();
@@ -305,32 +234,11 @@ export class MovingScene {
 
   _buildWalls(plan) {
     const { map, w, h } = plan;
-    const hides = (c, r) => r > 0 && !['#', 'W'].includes(map[r - 1][c]);
-    this.house.add(
-      this._ownMesh((k) => {
-        for (let r = 0; r < h; r++) {
-          for (let c = 0; c < w; c++) {
-            const ch = map[r][c];
-            if (ch === '#') {
-              const high = hides(c, r) ? LOW_H : WALL_H;
-              k.block('#fbeccb', c + 0.5, 0, r + 0.5, 1, high - 0.08, 1).block('#c8643c', c + 0.5, high - 0.1, r + 0.5, 1.04, 0.1, 1.04);
-            } else if (ch === 'W') {
-              if (plan.glassAt.has(r * w + c)) continue; // A window, see _buildWindows()
-              // The railing of a balcony: nobody gets through, things fly over it
-              k.block('#fbeccb', c + 0.5, 0, r + 0.5, 1, 0.1, 0.4).box('#7d8794', c + 0.5, LOW_H + 0.02, r + 0.5, 1, 0.07, 0.12);
-              for (let i = 0; i < 4; i++) k.block('#7d8794', c + 0.125 + i * 0.25, 0.1, r + 0.5, 0.045, LOW_H - 0.08, 0.045);
-            } else if (ch === '+') {
-              // A door frame where the doorway ends
-              const upright = !['#', 'W'].includes(map[r][c - 1]) && !['#', 'W'].includes(map[r][c + 1]); // No wall beside it
-              for (const end of [-1, 1]) {
-                const next = upright ? map[r + end]?.[c] : map[r]?.[c + end];
-                if (next !== '+') k.box('#7a4a26', c + 0.5 + (upright ? 0 : end * 0.5), 0, r + 0.5 + (upright ? end * 0.5 : 0), 0.18, WALL_H, 0.18, { r: 0.03 });
-              }
-            }
-          }
-        }
-      })
-    );
+    const hides = (c, r) => hidesFloor(map, c, r);
+    this.house.add(this._ownMesh((k) => buildWalls(k, plan)));
+    const street = this._ownMesh((k) => buildStreet(k, plan));
+    street.castShadow = false;
+    this.house.add(street);
     // What is cut off for the view still stops a throw: a shade of it stays
     const cells = [];
     for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) if (map[r][c] === '#' && hides(c, r)) cells.push([c, r]);
@@ -350,6 +258,7 @@ export class MovingScene {
   /** Every window twice: whole, and what is left of it once somebody has been through. */
   _buildWindows(plan) {
     const { map, glass } = plan;
+    const { wall } = styleOf(plan.house);
     const pane = this._own(new MeshLambertMaterial({ color: '#8fd6f5', transparent: true, opacity: 0.5, depthWrite: false }));
     this.windows = glass.map((cells) => {
       const [c0, r0] = cells[0];
@@ -366,7 +275,7 @@ export class MovingScene {
         return k.block(color, px, y, pz, w, h, d);
       };
       const whole = this._ownMesh((k) => {
-        slab(k, '#fbeccb', 0, 0.26, 0.6);
+        slab(k, wall, 0, 0.26, 0.6);
         slab(k, '#ffffff', 0.26, 0.06, 0.68);
         slab(k, '#ffffff', 0.86, 0.07, 0.14);
         for (let i = 0; i <= long; i++) slab(k, '#ffffff', 0.3, 0.6, 0.12, clamp(i - long / 2, 0.05 - long / 2, long / 2 - 0.05), 0.08);
@@ -379,7 +288,7 @@ export class MovingScene {
       const gone = this._ownMesh((k) => {
         slab(k, '#ffffff', 0, 0.025, 0.68);
         for (const end of [-1, 1]) {
-          slab(k, '#fbeccb', 0, 0.24, 0.5, end * (long / 2 - 0.04), 0.08);
+          slab(k, wall, 0, 0.24, 0.5, end * (long / 2 - 0.04), 0.08);
           slab(k, '#ffffff', 0.24, 0.56, 0.12, end * (long / 2 - 0.04), 0.08);
           for (const [y, h] of [[0.34, 0.12], [0.5, 0.09]]) slab(k, '#8fd6f5', y, h, 0.04, end * (long / 2 - 0.12), 0.1);
         }
@@ -542,6 +451,7 @@ export class MovingScene {
     this.doors = [];
     this.windows = [];
     this.cloths = [];
+    this.clutter = null;
     for (const p of this.particles) p.life = Math.min(p.life, 0.01);
     this.arcMesh.visible = false;
     this.landing.visible = false;
@@ -566,7 +476,9 @@ export class MovingScene {
   /** Somebody's arm shoots out. */
   slap(id) {
     const who = this.people.get(id);
-    if (who) who.slap = 1;
+    if (!who) return;
+    who.slap = 1;
+    this.clutter?.kick(who.x, who.z, Math.sin(who.heading), Math.cos(who.heading));
   }
 
   /** What an event of the match looks like. */
@@ -584,6 +496,7 @@ export class MovingScene {
       this.puff((truck.x0 + truck.x1) / 2, 0.9, truck.y0 + 1.5, { count: 14, color: '#ffe08a', speed: 2.6, up: 3, size: 0.1 });
     } else if (evt.k === 'land' && thing.heavy) {
       this.puff(at.x, 0.08, at.z, { count: 20, speed: 3, up: 1.4, size: 0.13 });
+      this.clutter?.quake(at.x, at.z);
       if (!this.reducedMotion) this.shake = 0.3;
     } else if (evt.k === 'glass') {
       const { x, z, long, along } = this.windows[evt.g];
@@ -630,6 +543,7 @@ export class MovingScene {
   update(dt, view, { target = -1, aim = null } = {}) {
     if (!this.house || !this.home) return; // No size yet: there is no picture to draw
     this.time += dt;
+    this._keepUp(dt);
     const { world } = view;
     this.truckWas = this.truckX;
     if (this.leaving > 0) {
@@ -646,6 +560,7 @@ export class MovingScene {
     });
     for (const [id, who] of this.people) this._person(id, who, world, view.players[id], dt);
     for (const thing of this.things) this._thing(thing, world, view.things[thing.n], thing.n === target, dt);
+    this.clutter?.step(dt, world, view);
     this._marks(world);
     this.critters.forEach((c, i) => this._critter(c, world.hazards[i], dt));
     this.doors.forEach((leaves, i) => {
@@ -726,6 +641,7 @@ export class MovingScene {
   _thing(thing, world, at, chosen, dt) {
     const it = world.things[thing.n];
     const { mesh } = thing;
+    thing.rim.visible = it.state === FLOOR;
     if (it.state === DONE) {
       const to = this._spotOf(Math.max(0, it.spot), thing.heavy);
       if (thing.fresh) mesh.position.set(to.x, to.y, to.z);
@@ -871,13 +787,27 @@ export class MovingScene {
     if (moved) this.particleMesh.instanceMatrix.needsUpdate = true;
   }
 
+  /** A computer that cannot keep up gets a picture with fewer pixels. */
+  _keepUp(dt) {
+    this.frames += 1;
+    this.frameTime = this.frames === 1 ? dt : damp(this.frameTime, dt, 1.5, dt);
+    if (this.frames < 90 || this.frameTime < SLOW_FRAME_S || this.maxPixels <= FEWEST_PIXELS) return;
+    this.maxPixels = Math.max(FEWEST_PIXELS, this.maxPixels * 0.7);
+    this.frames = 0;
+    this._sharpness();
+  }
+
+  _sharpness() {
+    this.renderer.setPixelRatio(Math.min(this.maxPixelRatio, Math.sqrt(this.maxPixels / (this.width * this.height))));
+  }
+
   // ── Camera ─────────────────────────────────────────────────────
 
   resize(width, height) {
     if (width < 2 || height < 2) return;
     this.width = width;
     this.height = height;
-    this.renderer.setPixelRatio(Math.min(this.maxPixelRatio, Math.sqrt(MAX_PIXELS / (width * height))));
+    this._sharpness();
     this.renderer.setSize(width, height);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
@@ -929,9 +859,10 @@ export class MovingScene {
     this.dist = hi;
     this.home = [w / 2, z];
     const cellPx = this.height / (2 * Math.tan((this.camera.fov * Math.PI) / 360) * hi);
-    this.follows = cellPx < MIN_CELL_PX;
+    const least = this.camera.aspect < 1.3 ? MIN_CELL_PX_UPRIGHT : MIN_CELL_PX;
+    this.follows = cellPx < least;
     if (this.follows) {
-      this.dist = hi * (cellPx / MIN_CELL_PX);
+      this.dist = hi * (cellPx / least);
       const tall = Math.tan((this.camera.fov * Math.PI) / 360) * this.dist;
       this.reach = [Math.max(0, w / 2 - tall * this.camera.aspect * 0.92), Math.max(0, h / 2 - (tall / Math.sin(this.tilt)) * 0.86)];
     }
@@ -1000,6 +931,7 @@ export class MovingScene {
     this.dotGeo.dispose();
     this.ringGeo.dispose();
     this.markMat.dispose();
+    for (const mat of this.rims) mat.dispose();
     for (const mesh of [this.particleMesh, this.arcMesh, this.landing]) {
       mesh.material.dispose();
       mesh.dispose?.();
