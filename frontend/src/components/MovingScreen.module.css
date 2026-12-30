@@ -734,8 +734,9 @@
     border-color: transparent;
   }
 
+  /* Clear of the score bar, which is 37px high with its margin */
   .feed {
-    top: 34px;
+    top: 42px;
   }
 
   .fillBtn {

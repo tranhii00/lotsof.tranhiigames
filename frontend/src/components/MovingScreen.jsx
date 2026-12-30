@@ -84,6 +84,8 @@ export default function MovingScreen({
   const throwRef = useRef(null);
   const targetRef = useRef(null);
   const truckRef = useRef(null);
+  const hudRef = useRef(null);
+  const feedRef = useRef(null);
   const tagRefs = useRef(new Map());
 
   const sceneRef = useRef(null);
@@ -438,7 +440,14 @@ export default function MovingScreen({
         if (out) {
           // 36: the circle and the tip of the arrow that sticks out of it
           const x = Math.max(36, Math.min(scene.width - 36, at.x));
-          const y = Math.max(36, Math.min(scene.height - 36, at.y));
+          // Below whatever lies over the top edge there: the score bar of a phone held sideways, the boss talking
+          const box = arena.getBoundingClientRect();
+          let top = 0;
+          for (const el of [hudRef.current, feedRef.current]) {
+            const r = el?.getBoundingClientRect();
+            if (r?.height && r.left - box.left < x + 36 && r.right - box.left > x - 36) top = Math.max(top, r.bottom - box.top);
+          }
+          const y = Math.min(scene.height - 36, Math.max(top + 36, at.y));
           truckRef.current.style.transform = `translate(-50%, -50%) translate(${x}px, ${y}px)`;
           truckRef.current.style.setProperty('--turn', `${Math.atan2(at.y - scene.height / 2, at.x - scene.width / 2)}rad`);
         }
@@ -829,7 +838,7 @@ export default function MovingScreen({
       compactLandscape
     >
       <div ref={wrapRef} className={styles.wrap}>
-        <div className={styles.hud}>
+        <div ref={hudRef} className={styles.hud}>
           <div className={styles.hudInfo}>
             {moving.stages > 1 && (
               <span className={`${styles.badge} tabular-nums`}>
@@ -942,7 +951,7 @@ export default function MovingScreen({
               </div>
             </div>
 
-            <div className={styles.feed} role="status">
+            <div ref={feedRef} className={styles.feed} role="status">
               {feed.map((f) => (
                 <div key={f.id} className={`${styles.feedItem} ${f.bad ? styles.feedBad : ''} ${f.look === 'boss' ? styles.feedBoss : f.look === 'goal' ? styles.feedGoal : ''}`}>
                   {f.look === 'boss' ? <BossSays text={f.text} /> : f.text}
