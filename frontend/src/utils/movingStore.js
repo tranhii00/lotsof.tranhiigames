@@ -1,8 +1,9 @@
+import { GOALS_PER_HOUSE } from '../../shared/movingGoals.js';
 import { HOUSES } from '../../shared/movingHouses.js';
 
 const KEY = 'chuyen_nha';
 
-/** Best stars for every house, played alone on this device. */
+/** Best stars for every house and the secret goals found, played alone on this device. goals: one after another, two for each house. */
 export function loadMoving() {
   let raw = null;
   try {
@@ -14,8 +15,11 @@ export function loadMoving() {
     const n = raw?.stars?.[i];
     return Number.isInteger(n) ? Math.max(0, Math.min(3, n)) : 0;
   });
-  return { stars };
+  const goals = Array.from({ length: HOUSES.length * GOALS_PER_HOUSE }, (_, i) => raw?.goals?.[i] === true);
+  return { stars, goals };
 }
+
+export const goalsOf = (goals, house) => goals.slice(house * GOALS_PER_HOUSE, (house + 1) * GOALS_PER_HOUSE);
 
 export function saveMoving(score) {
   try {

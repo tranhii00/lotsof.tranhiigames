@@ -1,3 +1,4 @@
+import { GOALS_PER_HOUSE } from '../../shared/movingGoals.js';
 import { BOARD_SIZE, DEFAULT_SETTINGS, GAME_TYPES, TANK_CONFIG, TEAM_LABELS } from '../constants';
 import { createInitialOthelloBoard } from '../../shared/othelloRules.js';
 import { buildJungleResult } from '../utils/jungleText';
@@ -228,7 +229,7 @@ export const initialMovingState = () => ({
   phase: 'fighting', // 'fighting' | 'stage_end' | 'game_over'
   fightAt: 0,
   world: null, // The whole house at the moment of (re)joining
-  stageEnd: null, // { clear, stars, broken, loaded, total, secondsLeft }
+  stageEnd: null, // { clear, stars, broken, goals, loaded, total, secondsLeft }
   won: false,
   syncToken: 0,
 });
@@ -578,9 +579,9 @@ function buildIceResult({ stats, scores, teamMap, winnerId, winnerTeam, winnerNa
 }
 
 function buildMovingResult({ stats, scores, myId, reason }) {
-  const { won, stage, stages, stars = [], broken = 0, quit = {} } = stats || {};
+  const { won, stage, stages, stars = [], broken = 0, goals, quit = {} } = stats || {};
   const got = stars.reduce((a, b) => a + b, 0);
-  const detail = [stars.length ? `${got}/${stars.length * 3} sao` : null, scores?.[myId] ? `Bạn đưa lên xe ${scores[myId]} món` : null, won ? (broken ? `Vỡ ${broken} món` : 'Không vỡ món nào') : null].filter(Boolean).join(' • ') || null;
+  const detail = [stars.length ? `${got}/${stars.length * 3} sao` : null, scores?.[myId] ? `Bạn đưa lên xe ${scores[myId]} món` : null, won ? (broken ? `Vỡ ${broken} món` : 'Không vỡ món nào') : null, stars.length && goals !== undefined ? `${goals}/${stars.length * GOALS_PER_HOUSE} nhiệm vụ mật` : null].filter(Boolean).join(' • ') || null;
   if (quit[myId]) return { title: 'Đã nghỉ khiêng', msg: 'Bạn đã rút khỏi ván này.', detail, type: 'lose' };
   if (won) return { title: got === stars.length * 3 ? 'Dọn nhà thần tốc!' : 'Dọn xong hết rồi!', msg: stages > 1 ? `Cả nhóm đã dọn xong ${stages} căn nhà.` : 'Đồ đạc đã lên xe đầy đủ.', detail, type: 'win' };
   if (reason !== 'timeout') return { title: 'Ván đã dừng', msg: 'Không còn ai khiêng đồ.', detail, type: 'lose' };

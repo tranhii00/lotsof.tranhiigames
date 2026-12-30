@@ -363,7 +363,7 @@ export const DEFAULT_SETTINGS = {
   },
   [GAME_TYPES.MOVING_HOUSE]: {
     start: 0, // An index of HOUSES in movingHouses.js
-    houses: 3, // How many houses in a row: 1, 3 or 6, as far as there are any
+    houses: 3, // How many houses in a row, one of HOUSE_COUNTS, as far as there are any
     pace: 'normal', // A key of PACES in movingWorld.js
   },
   [GAME_TYPES.POOL]: {
@@ -640,7 +640,7 @@ GAME_META[GAME_TYPES.MOVING_HOUSE] = {
   maxPlayers: 4,
   getRules: (s = DEFAULT_SETTINGS.moving_house) => [
     'Tới gần đồ rồi bấm Bê, đem chạm vào xe là xong. Đồ nhẹ ném được cho nhau hay thẳng lên xe. Đồ nặng cần hai người khiêng, cùng giữ nút Quăng là nó bay. Tay không thì nút đó là Tát: đập cửa kính làm đường tắt, đuổi mèo.',
-    `Đập cửa kính thoải mái, còn làm vỡ đồ thì hụt 1 sao. Hết giờ thì dọn lại căn đó, cả nhóm có 3 lượt. ${s.houses > 1 ? 'Nhà sau khó hơn nhà trước.' : 'Dọn nhanh, không vỡ gì là được 3 sao.'}`,
+    `Đập cửa kính thoải mái, còn làm vỡ đồ thì hụt 1 sao. Hết giờ thì dọn lại căn đó, cả nhóm có 3 lượt. Mỗi căn giấu 2 nhiệm vụ mật. ${s.houses > 1 ? 'Nhà sau khó hơn nhà trước.' : 'Dọn nhanh, không vỡ gì là được 3 sao.'}`,
   ],
 };
 

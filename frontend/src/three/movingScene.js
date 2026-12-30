@@ -174,6 +174,7 @@ export class MovingScene {
     this._buildWindows(plan);
     this._buildWater(plan);
     this._buildDoors(plan);
+    this._buildFlaps(plan);
     this._buildTruck(plan);
     this._buildCloth(plan);
     this._buildCritters(plan);
@@ -358,11 +359,59 @@ export class MovingScene {
     });
   }
 
-  _buildTruck({ truck }) {
+  /** One-way doors swing open for whoever goes the right way, and shut again with a wobble. */
+  _buildFlaps({ house }) {
+    this.flaps = (house.oneWay || []).map(({ cells, dir: [dx, dz] }) => {
+      const [c0, r0] = cells[0];
+      const [c1, r1] = cells.at(-1);
+      const upright = dx !== 0;
+      const long = cells.length / 2;
+      const leaves = [0, 1].map((end) => {
+        const pivot = new Group();
+        pivot.position.set(upright ? c0 + 0.5 : end ? c1 + 1 : c0, 0, upright ? (end ? r1 + 1 : r0) : r0 + 0.5);
+        pivot.add(this._ownMesh((k) => {
+          k.box('#ff9a3c', long / 2, 0.16, 0, long - 0.05, 0.62, 0.07, { r: 0.025 });
+          for (let i = 0; i < 3; i++) k.box('#fff4dc', long * (0.24 + i * 0.26), 0.24, 0, 0.09, 0.46, 0.085, { r: 0.012, rot: [0, 0, 0] });
+        }));
+        this.house.add(pivot);
+        const shut = upright ? (end ? Math.PI / 2 : -Math.PI / 2) : end ? Math.PI : 0;
+        return { pivot, shut, side: Math.sign(-Math.sin(shut) * dx - Math.cos(shut) * dz) };
+      });
+      return { leaves, dx, dz, x: (c0 + c1 + 1) / 2, z: (r0 + r1 + 1) / 2, turn: 0, speed: 0 };
+    });
+  }
+
+  _swing(world, view, dt) {
+    if (!this.flaps.length) return;
+    const bodies = Object.values(view.players).map((p) => [p.x, p.y]);
+    for (const it of world.things) {
+      if (it.state !== PAIR) continue;
+      const at = view.things[it.n];
+      const [cos, sin] = [Math.cos(at.a), Math.sin(at.a)];
+      for (const [x, y] of this.plan.shapes[it.n].parts) bodies.push([at.x + x * cos - y * sin, at.y + x * sin + y * cos]);
+    }
+    for (const f of this.flaps) {
+      const used = bodies.some(([x, z]) => {
+        const deep = (x - f.x) * f.dx + (z - f.z) * f.dz;
+        const off = Math.abs((x - f.x) * f.dz + (z - f.z) * f.dx);
+        return deep > -0.85 && deep < 0.8 && off < 1;
+      });
+      f.speed += ((used ? 1.35 : 0) - f.turn) * 130 * dt;
+      f.speed *= Math.exp(-7 * dt);
+      f.turn = clamp(f.turn + f.speed * dt, -0.5, 1.6);
+      for (const leaf of f.leaves) leaf.pivot.rotation.y = leaf.shut + leaf.side * f.turn;
+    }
+  }
+
+  _buildTruck({ truck, house }) {
     const w = truck.x1 - truck.x0;
     const d = truck.y1 - truck.y0;
     this.truck = new Group();
-    this.truck.position.set(truck.x0, 0, truck.y0);
+    // Drives off to the right, or the other way round: then it is its own mirror image
+    this.way = house.leaves || 1;
+    this.truckAt = this.way > 0 ? truck.x0 : truck.x1;
+    this.truck.position.set(this.truckAt, 0, truck.y0);
+    this.truck.scale.x = this.way;
     const bed = w - 1; // The last column is the driver's
     this.truck.add(
       this._ownMesh((k) => {
@@ -391,7 +440,7 @@ export class MovingScene {
     const { bed, d } = this.bed;
     const layer = Math.floor(spot / 9);
     return {
-      x: truck.x0 + 0.55 + (spot % 3) * ((bed - 1) / 2) + (layer ? 0.12 : 0),
+      x: this.truckAt + this.way * (0.55 + (spot % 3) * ((bed - 1) / 2) + (layer ? 0.12 : 0)),
       y: BED_Y + layer * 0.45,
       z: truck.y0 + 0.55 + (Math.floor(spot / 3) % 3) * ((d - 1.1) / 2),
       size: heavy ? 0.5 : 0.82,
@@ -449,6 +498,7 @@ export class MovingScene {
     this.things = [];
     this.critters = [];
     this.doors = [];
+    this.flaps = [];
     this.windows = [];
     this.cloths = [];
     this.clutter = null;
@@ -548,9 +598,9 @@ export class MovingScene {
     this.truckWas = this.truckX;
     if (this.leaving > 0) {
       this.leaving += dt;
-      if (this.leaving > 0.7) this.truckX += (this.leaving - 0.7) * 9 * dt;
-      if (Math.random() < dt * 25 && this.truckX < 30) this.puff(this.plan.truck.x0 + this.truckX, 0.3, this.plan.truck.y1 - 0.6, { count: 1, color: '#d9d9de', speed: 0.7, up: 0.9, size: 0.16 });
-      this.truck.position.x = this.plan.truck.x0 + this.truckX;
+      if (this.leaving > 0.7) this.truckX += this.way * (this.leaving - 0.7) * 9 * dt;
+      if (Math.random() < dt * 25 && Math.abs(this.truckX) < 30) this.puff(this.truckAt + this.truckX, 0.3, this.plan.truck.y1 - 0.6, { count: 1, color: '#d9d9de', speed: 0.7, up: 0.9, size: 0.16 });
+      this.truck.position.x = this.truckAt + this.truckX;
     }
     this.truckHop = damp(this.truckHop, 0, 7, dt);
     this.truck.position.y = Math.sin(this.time * 24) * 0.05 * this.truckHop;
@@ -569,6 +619,7 @@ export class MovingScene {
         leaf.pivot.rotation.y = leaf.turn;
       }
     });
+    this._swing(world, view, dt);
     for (const { mesh, from, to } of this.cloths) {
       mesh.position.x = from + CLOTH_HALF + clothAt(world.t) * (to + 1 - from - 2 * CLOTH_HALF);
       mesh.rotation.x = Math.sin(this.time * 2.2) * 0.08;

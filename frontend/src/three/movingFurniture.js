@@ -272,6 +272,71 @@ const MAKERS = {
   'loa-keo': (k) => k.box(INK, 0, 0.04, 0, 0.46, 0.7, 0.36, { r: 0.05 }).tube(YELLOW, 0, 0.22, 0.17, 0.16, 0.03, { rot: [Math.PI / 2, 0, 0] }).tube(GREY, 0, 0.22, 0.19, 0.12, 0.03, { rot: [Math.PI / 2, 0, 0] }).tube(YELLOW, 0, 0.54, 0.17, 0.09, 0.03, { rot: [Math.PI / 2, 0, 0] }).box(GREY, 0, 0.74, -0.1, 0.26, 0.12, 0.04),
   'truong-ky': bench,
   vali: (k) => suitcase(k, '#8e5bc9'),
+  'ke-hang': (k) => {
+    for (const y of [0.04, 0.34, 0.64]) k.box(STEEL, 0, y, 0, 2.84, 0.05, 0.78, { r: 0.015 });
+    for (const x of [-1.38, 0, 1.38]) for (const z of [-0.35, 0.35]) k.box(TEAL, x, 0, z, 0.06, 0.92, 0.06, { r: 0.015 });
+    for (let i = 0; i < 12; i++) {
+      const [x, z] = [-1.22 + (i % 6) * 0.49, i < 6 ? 0.2 : -0.18];
+      const color = [RED, YELLOW, BLUE, LEAF, PINK, CREAM][(i * 5) % 6];
+      if (i % 3) k.block(color, x, 0.69, z, 0.3, 0.2 + (i % 2) * 0.06, 0.24);
+      else k.tube(color, x, 0.69, z, 0.11, 0.24, { sides: 12 });
+      if (i < 6) k.block([BLUE, CREAM, RED][i % 3], x, 0.39, z, 0.34, 0.2, 0.26).block([YELLOW, PINK, LEAF][i % 3], x, 0.09, z, 0.36, 0.2, 0.26);
+    }
+  },
+  'tu-kem': (k) => {
+    k.box('#f1f6fa', 0, 0, 0, 1.84, 0.68, 0.84, { r: 0.07 }).box(BLUE, 0, 0.16, 0.41, 1.5, 0.34, 0.03, { r: 0.01 }).box(GLASS, 0, 0.67, 0, 1.66, 0.05, 0.68, { r: 0.015 });
+    for (let i = 0; i < 5; i++) k.box([PINK, YELLOW, MINT, RED, CREAM][i], -0.64 + i * 0.32, 0.7, i % 2 ? 0.12 : -0.12, 0.13, 0.05, 0.3, { r: 0.02 });
+    k.tube(PALE, -0.42, 0.22, 0.44, 0.02, 0.14, { top: 0.08, sides: 10 }).ball(PINK, -0.42, 0.34, 0.44, 0.09).tube(PALE, 0.42, 0.22, 0.44, 0.02, 0.14, { top: 0.08, sides: 10 }).ball(MINT, 0.42, 0.34, 0.44, 0.09);
+  },
+  'can-dong-ho': (k) => k.box(TEAL, 0, 0, 0, 0.42, 0.4, 0.28, { r: 0.05 }).tube('#ffffff', 0, 0.2, 0.13, 0.16, 0.03, { rot: [Math.PI / 2, 0, 0], sides: 22 }).box(RED, 0.03, 0.2, 0.165, 0.02, 0.13, 0.01, { r: 0.003, rot: [0, 0, -0.4] }).tube(STEEL, 0, 0.4, 0, 0.04, 0.05).tube(STEEL, 0, 0.45, 0, 0.2, 0.05, { top: 0.28, sides: 22 }),
+  'ket-nuoc': (k) => {
+    k.box(RED, 0, 0, 0, 0.64, 0.26, 0.46, { r: 0.03 }).box(CREAM, 0, 0.08, 0.225, 0.36, 0.1, 0.02, { r: 0.006 });
+    for (let i = 0; i < 12; i++) k.tube(i % 3 ? '#6b3f22' : LEAF, -0.22 + (i % 4) * 0.147, 0.1, -0.14 + Math.floor(i / 4) * 0.14, 0.052, 0.24, { sides: 8 }).tube(YELLOW, -0.22 + (i % 4) * 0.147, 0.34, -0.14 + Math.floor(i / 4) * 0.14, 0.026, 0.07, { sides: 8 });
+  },
+  'hu-keo': (k) => {
+    k.tube(GLASS, 0, 0, 0, 0.24, 0.06, { sides: 18 });
+    for (let i = 0; i < 13; i++) k.ball([RED, YELLOW, LEAF, PINK, BLUE][i % 5], Math.cos(i * 2.4) * (i % 3) * 0.075, 0.05 + Math.floor(i / 5) * 0.1, Math.sin(i * 2.4) * (i % 3) * 0.075, 0.075);
+    k.ring(GLASS, 0, 0.12, 0, 0.23, 0.02).ring(GLASS, 0, 0.32, 0, 0.22, 0.02).tube(RED, 0, 0.36, 0, 0.21, 0.09, { sides: 18 }).ball(CREAM, 0, 0.44, 0, 0.05);
+  },
+  'long-chim': (k) => {
+    k.tube(WOOD, 0, 0, 0, 0.26, 0.05, { sides: 18 }).ring(WOOD, 0, 0.28, 0, 0.25, 0.012).ball(WOOD, 0, 0.55, 0, 0.05).ring(STEEL, 0, 0.68, 0, 0.05, 0.012, [0, 0, 0]);
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      k.tube(PALE, Math.cos(a) * 0.25, 0.04, Math.sin(a) * 0.25, 0.011, 0.4, { sides: 5 }).tube(PALE, Math.cos(a) * 0.25, 0.43, Math.sin(a) * 0.25, 0.011, 0.28, { sides: 5, rot: [-Math.sin(a) * 1.1, 0, Math.cos(a) * 1.1] });
+    }
+    k.tube(DARK, 0, 0.18, 0, 0.012, 0.4, { sides: 5, rot: [0, 0, Math.PI / 2] }).ball(YELLOW, 0, 0.18, 0, 0.08, 0.09, 0.1).ball(YELLOW, 0, 0.31, 0.05, 0.06).tube(RED, 0, 0.36, 0.1, 0.018, 0.05, { top: 0.001, sides: 6, rot: [Math.PI / 2, 0, 0] });
+  },
+  'dan-piano': (k) => {
+    k.box(INK, 0, 0, -0.16, 2.84, 0.9, 0.5, { r: 0.05 }).box(INK, 0, 0.38, 0.2, 2.84, 0.12, 0.44, { r: 0.03 }).box('#fffdf5', 0, 0.49, 0.24, 2.56, 0.035, 0.3, { r: 0.008 });
+    for (let i = 0; i < 20; i++) if (i % 7 !== 2 && i % 7 !== 6) k.block(INK, -1.2 + i * 0.128, 0.515, 0.18, 0.06, 0.03, 0.17);
+    for (const x of [-1.3, 1.3]) k.box(INK, x, 0, 0.32, 0.14, 0.4, 0.14, { r: 0.02 });
+    k.box(CREAM, 0, 0.6, 0.1, 0.5, 0.24, 0.02, { r: 0.006, rot: [-0.15, 0, 0] }).tube(YELLOW, 1.05, 0.9, -0.16, 0.05, 0.12).ball(YELLOW, -1.05, 0.9, -0.16, 0.1);
+  },
+  'be-ca': (k) => {
+    k.box(DARK, 0, 0, 0, 1.84, 0.2, 0.84).box('#9adcf0', 0, 0.2, 0, 1.76, 0.44, 0.76, { r: 0.03 }).box(PALE, 0, 0.6, 0, 1.6, 0.05, 0.6, { r: 0.015 }).box(INK, 0, 0.64, 0, 1.84, 0.1, 0.84, { r: 0.03 });
+    [[-0.55, 0.4, RED], [0.1, 0.32, '#ff9a4a'], [0.6, 0.45, YELLOW]].forEach(([x, y, c], i) => k.ball(c, x, y - 0.06, 0.38, 0.12, 0.07, 0.03).tube(c, x + (i % 2 ? 0.1 : -0.1), y - 0.05, 0.385, 0.07, 0.09, { top: 0.001, sides: 4 }).ball(INK, x + (i % 2 ? -0.07 : 0.07), y + 0.01, 0.405, 0.015));
+    for (const x of [-0.8, -0.25, 0.38]) k.box(LEAF, x, 0.22, 0.375, 0.05, 0.26, 0.03, { r: 0.012, rot: [0, 0, 0.15] });
+  },
+  'xe-dap': (k) => {
+    for (const x of [-0.56, 0.56]) k.ring(INK, x, 0.34, 0, 0.3, 0.035, [0, 0, 0]).ring(STEEL, x, 0.34, 0, 0.17, 0.008, [0, 0, 0]).ball(STEEL, x, 0.3, 0, 0.045);
+    const bar = (x0, y0, x1, y1, r = 0.032) => k.tube(BLUE, x0, y0, 0, r, Math.hypot(x1 - x0, y1 - y0), { sides: 8, rot: [0, 0, Math.atan2(x0 - x1, y1 - y0)] });
+    bar(-0.56, 0.34, -0.14, 0.3);
+    bar(-0.14, 0.3, -0.24, 0.78);
+    bar(-0.56, 0.34, -0.2, 0.66);
+    bar(-0.2, 0.66, 0.4, 0.7);
+    bar(-0.14, 0.3, 0.42, 0.62);
+    bar(0.56, 0.34, 0.4, 0.88);
+    k.box(INK, -0.26, 0.77, 0, 0.26, 0.07, 0.15, { r: 0.03 }).tube(STEEL, 0.4, 0.88, -0.27, 0.022, 0.54, { sides: 8, rot: [Math.PI / 2, 0, 0] }).tube(STEEL, -0.14, 0.3, 0.02, 0.09, 0.03, { rot: [Math.PI / 2, 0, 0] });
+    k.box(PALE, 0.72, 0.62, 0, 0.3, 0.22, 0.34, { r: 0.03 }).ball(RED, 0.7, 0.78, 0.05, 0.08).ball(LEAF, 0.78, 0.78, -0.08, 0.08);
+  },
+  'tuong-sep': (k) => {
+    // The owner of the company, see movingBoss.js
+    const stone = '#efe9dc';
+    k.box('#b8b0a0', 0, 0, 0, 0.46, 0.14, 0.4, { r: 0.02 }).box(YELLOW, 0, 0.04, 0.2, 0.24, 0.06, 0.015, { r: 0.005 }).ball(stone, 0, 0.12, 0, 0.23, 0.13, 0.15).ball(stone, 0, 0.3, 0, 0.16, 0.18, 0.15);
+    k.ball(stone, 0, 0.4, 0.14, 0.035).tube('#e2dac8', 0, 0.55, 0, 0.21, 0.03, { sides: 18 }).ball('#e2dac8', 0, 0.5, 0, 0.17, 0.11, 0.16);
+    for (const x of [-1, 1]) k.box('#a89f8d', x * 0.065, 0.36, 0.145, 0.14, 0.05, 0.05, { r: 0.022, rot: [0, 0, x * -0.3] }).ball('#8d8574', x * 0.06, 0.47, 0.13, 0.018);
+  },
+  'cup-vang': (k) => k.box(DARK, 0, 0, 0, 0.3, 0.12, 0.3, { r: 0.02 }).tube(YELLOW, 0, 0.12, 0, 0.1, 0.05, { top: 0.04 }).tube(YELLOW, 0, 0.16, 0, 0.03, 0.12).tube(YELLOW, 0, 0.27, 0, 0.06, 0.26, { top: 0.2, sides: 20 }).tube('#d99e22', 0, 0.515, 0, 0.17, 0.02, { sides: 20 }).ring(YELLOW, 0.2, 0.42, 0, 0.08, 0.02, [0, 0, 0]).ring(YELLOW, -0.2, 0.42, 0, 0.08, 0.02, [0, 0, 0]),
 };
 
 const CREATURES = {

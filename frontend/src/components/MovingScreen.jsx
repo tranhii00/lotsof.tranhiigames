@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { EVENTS, sanitizeAvatar } from '../constants';
+import { goalTexts } from '../../shared/movingGoals.js';
 import { HOUSES } from '../../shared/movingHouses.js';
 import { MOVING, aimThrow, heaveAim, heaveArc, heaveReady, isFragile, pickTarget, throwArc } from '../../shared/movingWorld.js';
 import { socket } from '../socket';
 import { MovingScene } from '../three/movingScene';
+import { bossBrief, bossVerdict, createBoss } from '../utils/movingBoss';
 import { MovingPredictor } from '../utils/movingPredictor';
 import { sfx } from '../utils/sfx';
 import { detectHybrid, detectTouch } from '../utils/touch';
 import { isUiFocused, pressesButton } from '../utils/uiFocus';
 import GameShell from './GameShell';
+import { BossSays, SecretGoals } from './MovingBits';
 import styles from './MovingScreen.module.css';
 
 const ANALOG_SEND_MS = 50;
@@ -20,6 +23,8 @@ const DRAG_AIM = 16; // Pixels the thumb must slide before the throw button aims
 const DRAG_FULL = 78;
 const MINE_MS = 700; // For so long the server's echo of my own action stays silent
 const LAST_MS = 20_000;
+const BOSS_AFTER_MS = 1300; // His remark comes after the message about what happened
+const BOSS_MS = 5000;
 
 const MOVE_KEYS = {
   KeyA: ['x', -1],
@@ -100,7 +105,8 @@ export default function MovingScreen({
   // Latest props for the render loop and listeners, which mount only once
   const latest = useRef({});
   latest.current = { moving, onSendInput, onAct };
-  const endAtRef = useRef(0); // Broken things bring it closer
+  const endAtRef = useRef(0); // Later once somebody has left
+  const bossRef = useRef(null); // (kind) => he may say something about it
 
   const [webglFailed, setWebglFailed] = useState(false);
   const [touchUi, setTouchUi] = useState(() => Boolean(socketId) && detectTouch());
@@ -457,6 +463,7 @@ export default function MovingScreen({
         clearTimeout(cueTimer);
         cueTimer = setTimeout(() => setCue((c) => (c === 'last' ? null : c)), 1900);
         sfx.playBombAlarm();
+        bossRef.current?.('hurry');
       }
       const text = running && endAtRef.current ? clockText(left) : '';
       if (clockRef.current && text !== shownClock) {
@@ -519,6 +526,7 @@ export default function MovingScreen({
       clearInterval(go);
       setCue('go');
       sfx.playCountdownBeep(true);
+      bossRef.current?.('brief');
       clear = setTimeout(() => setCue((c) => (c === 'go' ? null : c)), 750);
     }, 40);
     return () => {
@@ -543,15 +551,30 @@ export default function MovingScreen({
   useEffect(() => {
     let feedId = 0;
     const timers = new Set();
-    const say = (text, bad = false) => {
-      const id = ++feedId;
-      setFeed((f) => [...f.slice(-2), { id, text, bad }]);
+    const later = (fn, ms) => {
       const timer = setTimeout(() => {
         timers.delete(timer);
-        setFeed((f) => f.filter((x) => x.id !== id));
-      }, 2600);
+        fn();
+      }, ms);
       timers.add(timer);
     };
+    const say = (text, bad = false, { look = '', ms = 2600 } = {}) => {
+      const id = ++feedId;
+      setFeed((f) => [...f.slice(-2), { id, text, bad, look }]);
+      later(() => setFeed((f) => f.filter((x) => x.id !== id)), ms);
+    };
+    const boss = createBoss();
+    const bossOn = (kind) => {
+      const { house: index, fightAt } = latest.current.moving;
+      if (kind === 'brief') boss.reset();
+      const line = boss.remark(kind, performance.now()) || (kind === 'brief' ? bossBrief(HOUSES[index].id) : '');
+      if (!line) return;
+      later(() => {
+        const now = latest.current.moving;
+        if (now.fightAt === fightAt && now.phase === 'fighting') say(line, false, { look: 'boss', ms: BOSS_MS });
+      }, BOSS_AFTER_MS);
+    };
+    bossRef.current = bossOn;
 
     const onEvent = (evt, broken) => {
       const { world } = predictorRef.current;
@@ -616,7 +639,13 @@ export default function MovingScreen({
         const hz = here.hazards[evt.h];
         say(hz.look === 'guard' ? `${nameOf(evt.id)} bị bác bảo vệ hỏi giấy tờ!` : `${nameOf(evt.id)} bị ${{ cat: 'mèo', rooster: 'gà', bike: 'xe đá', dog: 'chó' }[hz.look]} tông trúng!`, true);
         if (mine && world) navigator.userActivation?.hasBeenActive && navigator.vibrate?.(160);
+      } else if (evt.k === 'goal') {
+        sfx.playCatch();
+        if (world.loaded < here.things.length) say(`Nhiệm vụ mật: ${goalTexts(latest.current.moving.house)[evt.g]}!`, false, { look: 'goal', ms: 4000 }); // Else the card at the end tells
       }
+      if (evt.k === 'break') bossOn(thing.id === 'tuong-sep' ? 'statue' : 'broken');
+      else if (evt.k === 'load') evt.left === Math.floor(here.things.length / 2) && bossOn('half');
+      else if (['glass', 'flat', 'slapped', 'hit', 'shoo', 'heave'].includes(evt.k)) bossOn(evt.k);
     };
 
     const onState = (state) => {
@@ -635,6 +664,7 @@ export default function MovingScreen({
     link.on(EVENTS.MOVING_STATE, onState);
     return () => {
       link.off(EVENTS.MOVING_STATE, onState);
+      bossRef.current = null;
       for (const t of timers) clearTimeout(t);
     };
   }, [link, nameOf, socketId]);
@@ -774,6 +804,7 @@ export default function MovingScreen({
 
   const scoreOf = (id) => (moving.scores[id] || 0) + (fighting ? live.scores[id] || 0 : 0);
   const end = phase === 'stage_end' ? moving.stageEnd : null;
+  const verdict = useMemo(() => (moving.stageEnd ? bossVerdict(moving.stageEnd) : ''), [moving.stageEnd]);
   const nextHouse = end?.clear ? HOUSES[moving.house + 1] : house;
 
   return (
@@ -911,8 +942,8 @@ export default function MovingScreen({
 
             <div className={styles.feed} role="status">
               {feed.map((f) => (
-                <div key={f.id} className={`${styles.feedItem} ${f.bad ? styles.feedBad : ''}`}>
-                  {f.text}
+                <div key={f.id} className={`${styles.feedItem} ${f.bad ? styles.feedBad : ''} ${f.look === 'boss' ? styles.feedBoss : f.look === 'goal' ? styles.feedGoal : ''}`}>
+                  {f.look === 'boss' ? <BossSays text={f.text} /> : f.text}
                 </div>
               ))}
             </div>
@@ -938,6 +969,8 @@ export default function MovingScreen({
                     ? `Dư ${end.secondsLeft} giây, ${end.broken ? `vỡ ${end.broken} món` : 'không vỡ món nào'}`
                     : `Mới được ${end.loaded}/${end.total} món. Còn ${moving.tries} lượt, dọn lại căn này nha!`}
                 </span>
+                {end.goals && <SecretGoals house={moving.house} done={end.goals} />}
+                <BossSays text={verdict} />
                 {end.clear && nextHouse && <span>Căn tiếp theo: {nextHouse.name}</span>}
               </div>
             )}

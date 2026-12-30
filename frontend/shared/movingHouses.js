@@ -1,4 +1,4 @@
-// The six houses of "Chuyển Nhà Náo Loạn". One letter is one cell of 1 x 1.
+// The houses of "Chuyển Nhà Náo Loạn". One letter is one cell of 1 x 1.
 //   #  wall            .  floor inside       ,  ground outside     +  doorway
 //   W  window: smash it and it is a way through. In a `cloth` row a railing: only thrown things get over it
 //   ~  flooded alley   T  the bed of the truck                     P  where somebody starts
@@ -21,6 +21,9 @@ const heavy = (id, name, x, y, cells, fragile = false) => ({ id, name, x, y, hea
  *   push    pushes everybody in `rect` now and then: the garden hose, the wave in the alley
  * doors: inner doors the wind blows shut, each a list of cells. puddle: [x, y, radius], slippery.
  * cloth: rows of railing with washing that swings to and fro: [y, from, to]. flow: where the water carries things.
+ * oneWay: doorways that let people and furniture through in one direction only: { cells, dir: [dx, dy] }. Throws ignore them.
+ * leaves: -1 when the truck stands the other way round and drives off to the left.
+ * goals: two secret ones, see movingGoals.js.
  */
 export const HOUSES = [
   {
@@ -29,6 +32,10 @@ export const HOUSES = [
     seconds: 120,
     ground: 'yard',
     tip: 'Đem đồ chạm vào xe là xong, đứng xa thì ném! Cửa kính cứ đập, thành đường tắt.',
+    goals: [
+      { kind: 'last', need: 'chan-goi', text: 'Bọc chăn gối lên xe sau cùng' },
+      { kind: 'shoo', need: 1, text: 'Tát một cái cho mèo chạy về' },
+    ],
     map: [
       '##########,,,,,,,,',
       '#........#,,,,,,,,',
@@ -61,6 +68,10 @@ export const HOUSES = [
     seconds: 150,
     ground: 'yard',
     tip: 'Hai người khiêng đồ nặng, cùng giữ nút Quăng là nó bay lên xe!',
+    goals: [
+      { kind: 'heaved', need: 2, text: 'Quăng 2 món nặng thẳng lên xe' },
+      { kind: 'noGlass', need: 0, text: 'Không đập cửa kính nào' },
+    ],
     map: [
       '############,,,,,,,,',
       '#.....#....#,,,,,,,,',
@@ -98,6 +109,10 @@ export const HOUSES = [
     seconds: 180,
     ground: 'alley',
     tip: 'Đồ dài thì xoay dọc theo cửa. Gió khép cửa thì đẩy vào là mở.',
+    goals: [
+      { kind: 'last', need: 'guong', text: 'Gương soi lên xe sau cùng' },
+      { kind: 'noHit', need: 0, text: 'Không ai bị chó tông' },
+    ],
     map: [
       '################,,,,,,',
       '#....#.....#...#,,,,,,',
@@ -137,6 +152,10 @@ export const HOUSES = [
     seconds: 170,
     ground: 'alley',
     tip: 'Nghe còi xe thì tránh ra! Cà phê đổ trước cửa trơn lắm.',
+    goals: [
+      { kind: 'flown', need: 5, text: 'Ném 5 món nhẹ thẳng lên xe' },
+      { kind: 'noHit', need: 0, text: 'Không ai bị xe đá tông' },
+    ],
     map: [
       '############,,,,,,,,',
       '#....#.....#,,,,,,,,',
@@ -173,6 +192,10 @@ export const HOUSES = [
     seconds: 185,
     ground: 'alley',
     tip: 'Lội nước thì chậm, đồ rơi xuống nước sẽ trôi. Ném qua cho lẹ!',
+    goals: [
+      { kind: 'first', need: 'tivi', text: 'Cứu Tivi lên xe đầu tiên' },
+      { kind: 'allGlass', need: 0, text: 'Đập vỡ cửa kính bên hông' },
+    ],
     map: [
       '###########,,,,,,,,,,',
       '#....#....#,,,,,,,,,,',
@@ -208,6 +231,10 @@ export const HOUSES = [
     seconds: 195,
     ground: 'alley',
     tip: 'Ném đồ qua ban công cho nhanh, nhớ canh lúc dây phơi đung đưa.',
+    goals: [
+      { kind: 'flown', need: 6, text: 'Ném 6 món nhẹ thẳng lên xe' },
+      { kind: 'shoo', need: 2, text: 'Tát bác bảo vệ giật mình 2 lần' },
+    ],
     map: [
       '################,,,,,,',
       '#....#.....#...#,,,,,,',
@@ -240,6 +267,144 @@ export const HOUSES = [
     cloth: [[9, 3, 6], [9, 8, 11]],
     hazards: [{ kind: 'patrol', look: 'guard', name: 'Bác bảo vệ', path: [[16.5, 0.6], [16.5, 11.3]], speed: 1.5, hit: 'stun' }],
   },
+  {
+    id: 'tap-hoa',
+    name: 'Tạp Hóa Đầu Hẻm',
+    seconds: 185,
+    ground: 'alley',
+    tip: 'Cửa có mũi tên cam chỉ đi được một chiều. Vào bằng cửa dưới, ra bằng cửa bên xe.',
+    goals: [
+      { kind: 'first', need: 'can-dong-ho', text: 'Cân đồng hồ lên xe đầu tiên' },
+      { kind: 'noHit', need: 0, text: 'Không ai bị xe đá tông' },
+    ],
+    map: [
+      ',,,,,,,,############',
+      ',,,,,,,,#.....#....#',
+      ',,,,,,,,#.....#....#',
+      ',,TTTT,,+.....+....#',
+      ',,TTTT,,+.....+....#',
+      ',,TTTT,,#.....#....#',
+      ',,,,,,,,W..........#',
+      ',,,,,,,,W..........#',
+      ',,,,,,,,###++####++#',
+      ',,,,,,,,,,,,,,,,,,,,',
+      ',,,,,,,,,P,P,P,P,,,,',
+    ],
+    things: [
+      heavy('ke-hang', 'Kệ hàng', 10, 1, THREE),
+      heavy('tu-kem', 'Tủ kem', 15, 1, TWO),
+      heavy('tu-mat', 'Tủ mát nước ngọt', 15, 7, TWO, true),
+      light('can-dong-ho', 'Cân đồng hồ', 13, 2, true),
+      light('ket-nuoc', 'Két nước ngọt', 18, 1, true),
+      light('thung-mi', 'Thùng mì tôm', 15, 5),
+      light('thung-gao', 'Thùng gạo', 18, 4),
+      light('hu-keo', 'Hũ kẹo', 9, 5, true),
+      light('quat-cay', 'Quạt cây', 9, 7),
+      light('loa-keo', 'Loa kéo', 13, 5),
+      light('ghe-nhua', 'Chồng ghế nhựa', 18, 6),
+      light('long-chim', 'Lồng chim', 15, 9, true),
+    ],
+    oneWay: [{ cells: [[8, 3], [8, 4]], dir: [-1, 0] }],
+    leaves: -1,
+    hazards: [{ kind: 'runner', look: 'bike', name: 'Xe giao đá', path: [[6.9, 0.2], [6.9, 9.5], [19.8, 9.5]], speed: 7, first: 16, every: 18, warn: 2, hit: 'drop', hard: true }],
+  },
+  {
+    id: 'day-tro',
+    name: 'Dãy Trọ Hai Bên Sân',
+    seconds: 205,
+    ground: 'alley',
+    tip: 'Xe đậu giữa sân, hai bên đều có đồ. Cửa ra sân chỉ ra chứ không vào.',
+    goals: [
+      { kind: 'last', need: 'xe-dap', text: 'Xe đạp lên xe sau cùng' },
+      { kind: 'allGlass', need: 0, text: 'Đập hết cửa kính hai bên' },
+    ],
+    map: [
+      '#######,,,,,,,,#######',
+      '#.....#,,,,,,,,#.....#',
+      '#.....#,,,,,,,,#.....#',
+      '#.....+,,,,,,,,+.....#',
+      '#.....+,,,,,,,,+.....#',
+      '#.....W,,,,,,,,W.....#',
+      '#.....W,,,,,,,,W.....#',
+      '##++###,,,,,,,,###++##',
+      ',,,,,,,,,TTTT,,,,,,,,,',
+      ',,,,,,,,,TTTT,,,,,,,,,',
+      ',,,,,,,,,TTTT,,,,,,,,,',
+      ',,,P,P,,,,,,,,P,P,,,,,',
+    ],
+    things: [
+      heavy('giuong', 'Giường gỗ', 1, 1, SQUARE),
+      heavy('dan-piano', 'Đàn piano', 16, 1, THREE),
+      heavy('be-ca', 'Bể cá', 19, 5, TWO, true),
+      heavy('xe-dap', 'Xe đạp', 10, 1, TWO),
+      light('tivi', 'Tivi', 5, 1, true),
+      light('quat-ban', 'Quạt bàn', 1, 4),
+      light('vali', 'Vali kéo', 1, 6),
+      light('noi-com', 'Nồi cơm điện', 4, 6, true),
+      light('long-chim', 'Lồng chim', 20, 1, true),
+      light('am-chen', 'Bộ ấm chén', 20, 3, true),
+      light('thung-do', 'Thùng các-tông', 16, 6),
+      light('thau-nhua', 'Thau nhựa', 8, 5),
+      light('hoa-giay', 'Chậu hoa giấy', 13, 6, true),
+    ],
+    oneWay: [
+      { cells: [[6, 3], [6, 4]], dir: [1, 0] },
+      { cells: [[15, 3], [15, 4]], dir: [-1, 0] },
+    ],
+    hazards: [
+      { kind: 'runner', look: 'rooster', name: 'Gà trống', path: [[14.3, 0.4], [14.3, 2.6], [7.7, 2.6], [7.7, 7.2], [14.3, 7.2]], speed: 4.6, first: 18, every: 18, warn: 1.4, hit: 'drop' },
+      { kind: 'dog', look: 'dog', name: 'Chó cỏ', path: [[20.5, 9.4], [14, 9.4], [14, 7.5], [8, 7.5], [8, 9.4], [3, 9.4], [8, 9.4], [8, 7.5], [14, 7.5], [14, 9.4], [20.5, 9.4]], speed: 4.8, near: 1.6, warn: 0.6, rest: 9, hit: 'drop' },
+    ],
+  },
+  {
+    id: 'biet-thu',
+    name: 'Biệt Thự Của Sếp',
+    seconds: 220,
+    ground: 'yard',
+    tip: 'Xe đậu sau nhà. Cửa trái chỉ ra, cửa phải chỉ vào, còn kính ở giữa thì… bạn biết rồi đó.',
+    goals: [
+      { kind: 'broken', need: 'tuong-sep', text: 'Lỡ tay làm vỡ tượng của sếp' },
+      { kind: 'heaved', need: 2, text: 'Quăng 2 món nặng thẳng lên xe' },
+    ],
+    map: [
+      ',,,,,,,,,,,,,TTTT,,,,,',
+      ',,,,,,,,,,,,,TTTT,,,,,',
+      ',,,,,,,,,,,,,TTTT,,,,,',
+      ',,,,,,,,,,,,,,,,,,,,,,',
+      '#####++#####WW#####++#',
+      '#......#......#......#',
+      '#......+......+......#',
+      '#......+......+......#',
+      '#......#......#......#',
+      '#......#......#......#',
+      '###++#####WW######++##',
+      ',,,,,,P,P,P,P,,,,,,,,,',
+    ],
+    things: [
+      heavy('sofa-goc', 'Sofa góc', 1, 5, CORNER),
+      heavy('dan-piano', 'Đàn piano', 9, 5, THREE),
+      heavy('be-ca', 'Bể cá', 1, 9, TWO, true),
+      heavy('giuong', 'Giường nệm', 18, 7, SQUARE),
+      light('tuong-sep', 'Tượng sếp', 13, 9, true),
+      light('cup-vang', 'Cúp vàng', 8, 5),
+      light('loa-keo', 'Loa kéo', 11, 8),
+      light('long-chim', 'Lồng chim', 6, 9, true),
+      light('ke-giay', 'Kệ giày', 4, 7),
+      light('guong', 'Gương soi', 15, 5, true),
+      light('tivi', 'Tivi', 17, 5, true),
+      light('vali', 'Vali quần áo', 15, 9),
+      light('chau-lan', 'Chậu lan', 20, 9, true),
+    ],
+    oneWay: [
+      { cells: [[5, 4], [6, 4]], dir: [0, -1] },
+      { cells: [[19, 4], [20, 4]], dir: [0, 1] },
+    ],
+    doors: [{ cells: [[7, 6], [7, 7]], first: 24, every: 22 }],
+    hazards: [
+      { kind: 'patrol', look: 'guard', name: 'Bác bảo vệ', path: [[0.7, 3.5], [21.3, 3.5]], speed: 1.7, hit: 'stun' },
+      { kind: 'dog', look: 'dog', name: 'Chó cỏ', path: [[8.7, 9.3], [12.2, 9.3], [12.2, 6.9], [8.7, 6.9], [8.7, 9.3]], speed: 4.4, near: 1.2, warn: 0.6, rest: 10, hit: 'drop' },
+    ],
+  },
 ];
 
-export const HOUSE_COUNTS = [1, 3, 6];
+export const HOUSE_COUNTS = [1, 3, 6, 9];

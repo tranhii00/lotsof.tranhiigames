@@ -1,11 +1,12 @@
 // Rules and movement of "Chuyển Nhà Náo Loạn". The server runs all of it; the page runs the same movement ahead of the server
 // for as long as a message takes (stepAhead): there nothing is picked up, broken, delivered or decided.
+import { checkGoals, countForGoals, newTally } from './movingGoals.js';
 import { HOUSES } from './movingHouses.js';
 
 export const MOVING = {
   TICK_MS: 33,
   READY_MS: 3_200,
-  PAUSE_MS: 5_500, // Between two houses, to read the stars
+  PAUSE_MS: 7_500, // Between two houses, to read the stars and the secret goals
   TRIES: 3, // Houses that may be lost before the evening is over
   BODY_R: 0.31,
   SPEED: 4.3,
@@ -34,6 +35,8 @@ export const MOVING = {
   SLIDE: 5, // How fast a small thing on the floor slows down, 1/s
   SLAP_S: 0.4, // From one slap to the next
   RAM_S: 0.25, // Of pushing furniture against a window
+  FLAP: 3, // A one-way door shoves whatever is in it on, in cells per second
+  FLAP_OUT: 0.36, // How far beyond its cells it still does
   STUN_S: 0.9,
   SAFE_S: 2.6,
   FAST_SHARE: 0.25, // Time left for the second star
@@ -100,6 +103,20 @@ export function planOf(index) {
       });
     });
     (house.doors || []).forEach((door, n) => door.cells.forEach(([c, r]) => plan.doorAt.set(r * plan.w + c, n)));
+    // One-way doors: from the inner edge of the cells to a bit beyond the outer one
+    plan.flaps = (house.oneWay || []).map(({ cells, dir: [dx, dy] }) => {
+      const xs = cells.map(([c]) => c);
+      const ys = cells.map(([, r]) => r);
+      const over = MOVING.FLAP_OUT;
+      return {
+        dx,
+        dy,
+        x0: Math.min(...xs) - (dx < 0 ? over : 0),
+        x1: Math.max(...xs) + 1 + (dx > 0 ? over : 0),
+        y0: Math.min(...ys) - (dy < 0 ? over : 0),
+        y1: Math.max(...ys) + 1 + (dy > 0 ? over : 0),
+      };
+    });
     // Paths of whatever runs around, with the way to every corner
     plan.paths = (house.hazards || []).map((hz) => {
       if (!hz.path) return null;
@@ -227,6 +244,8 @@ export function createMovingWorld({ house, ids, seconds, fightAt }) {
     }),
     glass: plan.glass.map(() => 0), // 1: smashed
     ram: plan.glass.map(() => 0), // How long furniture has been pushed against it
+    tally: newTally(), // For the secret goals; only the server keeps it
+    goals: plan.house.goals.map(() => 0),
     loaded: 0,
     broken: 0,
     score: Object.fromEntries(ids.map((id) => [id, 0])),
@@ -277,6 +296,27 @@ function pushAt(world, x, y) {
   return [px, py];
 }
 
+/** The one-way door around this place and how hard it shoves: { dx, dy, force } or null. Softer towards its outer edge. */
+export function flapAt(plan, x, y) {
+  const f = plan.flaps.find((o) => x > o.x0 && x < o.x1 && y > o.y0 && y < o.y1);
+  if (!f) return null;
+  const deep = f.dx ? (f.dx > 0 ? f.x1 - x : x - f.x0) : f.dy > 0 ? f.y1 - y : y - f.y0;
+  return { dx: f.dx, dy: f.dy, force: MOVING.FLAP * Math.min(1, deep / 0.4) };
+}
+
+/** Takes away the speed against a one-way door. Returns what it adds, in cells per second. */
+function throughFlap(plan, body, spots) {
+  let best = null;
+  for (const [x, y] of spots) {
+    const f = flapAt(plan, x, y);
+    if (f && (!best || f.force > best.force)) best = f;
+  }
+  if (!best) return [0, 0];
+  if (best.dx && body.vx * best.dx < 0) body.vx = 0;
+  if (best.dy && body.vy * best.dy < 0) body.vy = 0;
+  return [best.dx * best.force, best.dy * best.force];
+}
+
 function onPuddle({ house }, x, y) {
   return Boolean(house.puddle) && Math.hypot(x - house.puddle[0], y - house.puddle[1]) < house.puddle[2];
 }
@@ -291,8 +331,9 @@ function walk(world, p, dt) {
   p.vx += (p.mx * speed - p.vx) * k;
   p.vy += (p.my * speed - p.vy) * k;
   const [px, py] = pushAt(world, p.x, p.y);
-  p.x += (p.vx + px) * dt;
-  p.y += (p.vy + py) * dt;
+  const [fx, fy] = throughFlap(plan, p, [[p.x, p.y]]);
+  p.x += (p.vx + px + fx) * dt;
+  p.y += (p.vy + py + fy) * dt;
   if (p.stun <= 0 && Math.hypot(p.mx, p.my) > 0.15) p.face = Math.atan2(p.my, p.mx);
   for (const it of world.things) {
     if (!it.heavy || (it.state !== FLOOR && it.state !== PAIR)) continue;
@@ -406,8 +447,9 @@ function haul(world, it, ids, dt) {
   const old = { x: it.x, y: it.y, a: it.a };
   const stuck = Math.max(0.04, deepest(world, it, others)?.depth ?? 0);
   const [px, py] = pushAt(world, it.x, it.y);
-  const dx = (it.vx + px * 0.5) * dt;
-  const dy = (it.vy + py * 0.5) * dt;
+  const [fx, fy] = throughFlap(plan, it, partsOf(world, it));
+  const dx = (it.vx + px * 0.5 + fx) * dt;
+  const dy = (it.vy + py * 0.5 + fy) * dt;
   // Everything at once; if that does not fit, without turning; if that does not either, one direction at a time
   const ways = [[dx, dy, it.spin * dt], [dx, dy, 0], [dx, 0, 0], [0, dy, 0], [0, 0, it.spin * dt]];
   for (const [wx, wy, wa] of ways) {
@@ -454,6 +496,9 @@ function nudge(world, it, dt) {
     it.vy *= k;
     if (Math.hypot(it.vx, it.vy) < 0.08) Object.assign(it, { vx: 0, vy: 0 });
   }
+  const [fx, fy] = throughFlap(world.plan, it, [[it.x, it.y]]);
+  it.x += fx * dt;
+  it.y += fy * dt;
   const way = flowAt(world.plan, it.x, it.y);
   if (way && world.plan.house.flow) {
     const [px, py] = pushAt(world, it.x, it.y);
@@ -924,6 +969,7 @@ function smash(world, it) {
 }
 
 function load(world, it, ids) {
+  const fly = it.state === FLYING;
   for (const id of ids) {
     const p = world.players[id];
     if (world.score[id] !== undefined) world.score[id] += 1;
@@ -933,7 +979,7 @@ function load(world, it, ids) {
   }
   Object.assign(it, { state: DONE, z: 0, vx: 0, vy: 0, vz: 0, spot: world.loaded });
   world.loaded += 1;
-  world.events.push({ k: 'load', n: it.n, ids, left: world.things.length - world.loaded });
+  world.events.push({ k: 'load', n: it.n, ids, left: world.things.length - world.loaded, ...(fly && { fly: 1 }) });
 }
 
 function land(world, it) {
@@ -1090,6 +1136,8 @@ export function stepMoving(world, now, dt) {
 
   if (world.loaded === world.things.length) world.done = 'clear';
   else if (now >= world.endAt) world.done = 'timeout';
+  for (const evt of world.events) countForGoals(world.tally, evt, world);
+  for (const g of checkGoals(world)) world.events.push({ k: 'goal', g });
   return world.events.splice(0);
 }
 

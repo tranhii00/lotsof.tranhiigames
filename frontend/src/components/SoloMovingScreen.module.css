@@ -99,6 +99,11 @@
   line-height: 1.35;
 }
 
+.houseGoals {
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
 .primary,
 .quiet {
   min-height: 42px;
@@ -126,13 +131,21 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   gap: 4px;
   padding: 10px;
   text-align: center;
   overflow-y: auto;
   background: rgba(8, 11, 20, 0.78);
   animation: appear 220ms ease-out;
+}
+
+/* In the middle, but the top can still be reached when there is not enough height */
+.result > :first-child {
+  margin-top: auto;
+}
+
+.result > :last-child {
+  margin-bottom: auto;
 }
 
 .result strong {

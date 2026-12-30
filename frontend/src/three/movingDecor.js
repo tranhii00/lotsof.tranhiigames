@@ -39,6 +39,18 @@ const STYLES = {
     wall: '#f3d3c0', cap: '#a85a4a', skirt: '#c58a78', frame: '#6b4326', door: '#5a7fa8', rug: ['#4f8f7c', '#f6d98a'],
     floors: [WOOD('#c98f58', '#b27a45'), TILE('#efe6d6', '#dfd0b6'), FLOWER('#f3ead8', '#a85a4a', '#5a7fa8')], hang: ['picture', 'lamp', 'shutter', 'clock', 'shelf', 'poster'], loose: ['slippers', 'ball', 'duck', 'cushion', 'book', 'can', 'paper'],
   },
+  'tap-hoa': {
+    wall: '#fbe0a6', cap: '#c9513f', skirt: '#d98f4a', frame: '#7a4a26', door: '#2f8f86', rug: null,
+    floors: [TILE('#efe2c6', '#dcc79c'), TILE('#dfe3dc', '#c8d1c9')], hang: ['calendar', 'shelf', 'poster', 'clock', 'shelf'], loose: ['can', 'bottle', 'orange', 'paper', 'can', 'ball', 'orange'],
+  },
+  'day-tro': {
+    wall: '#d6e4f2', cap: '#4a6fa5', skirt: '#93aeca', frame: '#6b4326', door: '#c8643c', rug: ['#c9513f', '#f6d98a'],
+    floors: [TILE('#f1e6d2', '#dfcba6'), FLOWER('#f0e7d6', '#5a7fa8', '#d9a441')], hang: ['poster', 'calendar', 'shutter', 'clock', 'picture'], loose: ['slippers', 'ball', 'paper', 'duck', 'cushion', 'book', 'mug'],
+  },
+  'biet-thu': {
+    wall: '#f4e3ea', cap: '#8c4f7a', skirt: '#c9a24a', frame: '#7a4a26', door: '#8c4f7a', rug: ['#8c2f45', '#f6c244'],
+    floors: [WOOD('#c58a55', '#a96f3d'), FLOWER('#fbf3e4', '#8c4f7a', '#c9a24a'), WOOD('#d3a06a', '#bb8450')], hang: ['picture', 'lamp', 'clock', 'picture', 'shelf'], loose: ['book', 'cushion', 'orange', 'mug', 'slippers', 'ball', 'duck'],
+  },
 };
 export const styleOf = (house) => STYLES[house.id] || STYLES['phong-tro'];
 
@@ -47,6 +59,8 @@ const noise = (c, r, n = 0) => {
   const v = Math.sin(c * 127.1 + r * 311.7 + n * 74.7) * 43758.5453;
   return v - Math.floor(v);
 };
+
+const oneWayAt = ({ house }, c, r) => (house.oneWay || []).find((d) => d.cells.some(([x, y]) => x === c && y === r));
 
 /** Whether a wall in this cell would hide floor behind it. */
 export const hidesFloor = (map, c, r) => r > 0 && !['#', 'W'].includes(map[r - 1][c]);
@@ -128,13 +142,15 @@ function paintFloor(g, { kind, a, b, c: third }, c, r) {
   g.strokeRect(x + 1, y + 1, PX - 2, PX - 2);
 }
 
-/** A way through. One that leads outside gets a green mat with arrows pointing out. */
-function paintDoorway(g, map, c, r) {
-  const out = SIDES.find(([dc, dr]) => map[r + dr]?.[c + dc] !== undefined && !INSIDE.has(map[r + dr][c + dc]));
+/** A way through. One that leads outside gets a green mat with arrows pointing out; one-way doors an orange one, red at the end. */
+function paintDoorway(g, plan, c, r) {
+  const { map } = plan;
+  const only = oneWayAt(plan, c, r)?.dir;
+  const out = only || SIDES.find(([dc, dr]) => map[r + dr]?.[c + dc] !== undefined && !INSIDE.has(map[r + dr][c + dc]));
   g.save();
   g.translate((c + 0.5) * PX, (r + 0.5) * PX);
   g.scale(PX / 48, PX / 48);
-  g.fillStyle = out ? '#3f9b72' : '#c99f6b';
+  g.fillStyle = only ? '#e8872b' : out ? '#3f9b72' : '#c99f6b';
   g.fillRect(-24, -24, 48, 48);
   if (out) {
     g.rotate(Math.atan2(out[1], out[0]));
@@ -148,6 +164,10 @@ function paintDoorway(g, map, c, r) {
       g.lineTo(x + 10, 0);
       g.lineTo(x, 11);
       g.stroke();
+    }
+    if (only) {
+      g.fillStyle = '#d63f36';
+      g.fillRect(20, -24, 4, 48);
     }
   }
   g.restore();
@@ -190,7 +210,7 @@ export function paintGround(plan) {
       const y = r * PX;
       if (INSIDE.has(map[r][c])) {
         paintFloor(g, style.floors[(roomAt.get(r * w + c) ?? 0) % style.floors.length], c, r);
-        if (map[r][c] === '+') paintDoorway(g, map, c, r);
+        if (map[r][c] === '+') paintDoorway(g, plan, c, r);
         continue;
       }
       if (yard) {
@@ -338,7 +358,7 @@ export function buildWalls(k, plan) {
           k.box(style.frame, c + 0.5 + (upright ? 0 : end * 0.5), 0, r + 0.5 + (upright ? end * 0.5 : 0), 0.18, WALL_H - 0.12, 0.18, { r: 0.03 });
           // The front door stands wide open, flat against the wall outside
           const out = upright ? [1, -1].find((d) => at(c + d, r) === ',') : [1, -1].find((d) => at(c, r + d) === ',');
-          if (!out || next !== '#') continue;
+          if (!out || next !== '#' || oneWayAt(plan, c, r)) continue; // Those have flaps, see movingScene.js
           const tall = hidesFloor(map, upright ? c : c + end, upright ? r + end : r) ? LOW_H - 0.02 : 1.02;
           const [x, z] = upright ? [c + 0.5 + out * 0.57, r + 0.5 + end] : [c + 0.5 + end, r + 0.5 + out * 0.57];
           const leaf = (color, y, long, tallness, thick) => k.box(color, x, y, z, upright ? thick : long, tallness, upright ? long : thick, { r: 0.012 });

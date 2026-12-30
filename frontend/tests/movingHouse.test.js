@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS, EVENTS, GAME_META, GAME_TYPES } from '../shared/protocol.js';
+import { GOALS_PER_HOUSE, goalTexts } from '../shared/movingGoals.js';
 import { HOUSES, HOUSE_COUNTS } from '../shared/movingHouses.js';
 import {
   DONE,
@@ -11,6 +12,7 @@ import {
   aimThrow,
   createMovingWorld,
   fitsAt,
+  flapAt,
   houseSeconds,
   isSolid,
   letGo,
@@ -49,6 +51,12 @@ function run(world, seconds, each = () => {}) {
   return events;
 }
 
+/** Whether a step into this cell goes against a one-way door. */
+const against = (plan, c, r, dx, dy) => {
+  const flap = flapAt(plan, c + 0.5, r + 0.5);
+  return Boolean(flap) && dx * flap.dx + dy * flap.dy < 0;
+};
+
 /** Shortest way on foot from cell to cell, as cell centres. goal(c, r) says where it ends. */
 function walkTo(world, from, goal) {
   const { plan } = world;
@@ -71,7 +79,7 @@ function walkTo(world, from, goal) {
     for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const next = [c + dc, r + dr];
       if (next[0] < 0 || next[1] < 0 || next[0] >= plan.w || next[1] >= plan.h) continue;
-      if (back.has(key(...next)) || isSolid(world, ...next, 'walk') || heavy.has(key(...next))) continue;
+      if (back.has(key(...next)) || isSolid(world, ...next, 'walk') || heavy.has(key(...next)) || against(plan, ...next, dc, dr)) continue;
       back.set(key(...next), [c, r]);
       queue.push(next);
     }
@@ -121,7 +129,7 @@ function porter(world, id) {
   } else if (!follow((c, r) => Math.abs(c + 0.5 - it.x) + Math.abs(r + 0.5 - it.y) < 1.02)) steer(it.x, it.y);
 }
 
-describe('The six houses', () => {
+describe('The houses', () => {
   it.each(HOUSES.map((h, i) => [h.name, i]))('%s is drawn properly', (_, i) => {
     const plan = planOf(i);
     const { house } = plan;
@@ -161,6 +169,8 @@ describe('The six houses', () => {
         const key = next.join();
         const [nx, ny, na] = pose(next);
         if (seen.has(key) || nx < 0 || ny < 0 || nx > w || ny > h || !fitsAt(world, n, nx, ny, na)) continue;
+        const [cos, sin] = [Math.cos(na), Math.sin(na)];
+        if ((di || dj) && world.plan.shapes[n].parts.some(([px, py]) => against(world.plan, nx + px * cos - py * sin - 0.5, ny + px * sin + py * cos - 0.5, di, dj))) continue;
         seen.add(key);
         queue.push(next);
       }
@@ -178,6 +188,31 @@ describe('The six houses', () => {
       expect(walkTo(world, world.players.a, (c, r) => Math.hypot(c + 0.5 - it.x, r + 0.5 - it.y) < 1.1), `to ${it.n}`).not.toBeNull();
       expect(walkTo(world, it, beside), `from ${it.n}`).not.toBeNull();
     }
+  });
+
+  it.each(HOUSES.map((h, i) => [h.name, i]).slice(6))('%s: two people carry out the small things, round by the one-way doors', (_, i) => {
+    const ids = ['a', 'b'];
+    const world = open(i, ids, houseSeconds(HOUSES[i], 2));
+    for (const it of world.things) {
+      if (!it.heavy) continue;
+      it.state = DONE;
+      world.loaded += 1;
+    }
+    run(world, 400, () => ids.forEach((id) => porter(world, id)));
+    expect(world.done, `${world.loaded}/${world.things.length}`).toBe('clear');
+  });
+
+  it('has two secret goals for every house, about things that are there', () => {
+    HOUSES.forEach((house, i) => {
+      expect(house.goals).toHaveLength(GOALS_PER_HOUSE);
+      expect(new Set(goalTexts(i)).size).toBe(GOALS_PER_HOUSE);
+      for (const { kind, need } of house.goals) {
+        if (['first', 'last', 'broken'].includes(kind)) expect(house.things.some((t) => t.id === need && (kind !== 'broken' || t.fragile)), need).toBe(true);
+        if (kind === 'heaved') expect(house.things.filter((t) => t.heavy).length).toBeGreaterThanOrEqual(need);
+        if (kind === 'shoo') expect(house.hazards.some((h) => h.path && h.look !== 'bike')).toBe(true);
+        if (kind === 'allGlass') expect(planOf(i).glass.length).toBeGreaterThan(0);
+      }
+    });
   });
 
   it('gives one person more time and four people less', () => {
@@ -365,8 +400,8 @@ describe('Throwing', () => {
 describe('Smashing, slapping, heaving', () => {
   const windows = HOUSES.map((h, i) => [h.name, i]).filter(([, i]) => planOf(i).glass.length > 0);
 
-  it('five houses have a window of glass, the balcony has railings', () => {
-    expect(windows.map(([, i]) => i)).toEqual([0, 1, 2, 3, 4]);
+  it('all houses but one have windows of glass, the balcony has railings', () => {
+    expect(windows.map(([, i]) => i)).toEqual([0, 1, 2, 3, 4, 6, 7, 8]);
     expect(planOf(0).glass).toEqual([[[9, 5], [9, 6]]]);
   });
 
@@ -375,17 +410,22 @@ describe('Smashing, slapping, heaving', () => {
     const [[c, r]] = world.plan.glass[0];
     for (const it of world.things) it.state = DONE;
     world.loaded = -99;
-    put(world, 'a', c - 0.4, r + 0.5, 0);
+    // From inside, or from the left where the wall runs away from the camera
+    const [dx, dy] = world.plan.map[r][c - 1] === '#' ? [0, -1] : [1, 0];
+    put(world, 'a', c + 0.5 - dx * 0.9, r + 0.5 - dy * 0.9, 0);
     for (const kind of ['walk', 'thing']) expect(isSolid(world, c, r, kind)).toBe(true);
-    expect(slap(world, 'a', -1, 0)).toBe(true); // The other way
+    expect(slap(world, 'a', -dx, -dy)).toBe(true); // The other way
     expect(world.glass[0]).toBe(0);
     world.players.a.cool = 0;
-    expect(slap(world, 'a', 1, 0)).toBe(true);
-    expect(slap(world, 'a', 1, 0)).toBe(false); // Not that fast
+    expect(slap(world, 'a', dx, dy)).toBe(true);
+    expect(slap(world, 'a', dx, dy)).toBe(false); // Not that fast
     for (const kind of ['walk', 'thing']) expect(isSolid(world, c, r, kind)).toBe(false);
-    run(world, 1, () => Object.assign(world.players.a, { mx: 1, my: 0 }));
-    expect(world.players.a.x).toBeGreaterThan(c + 1);
-    expect(openMoving(house, packMoving(world, true)).glass).toEqual([1]);
+    world.hazards = []; // The dog may not get in the way here
+    world.plan = { ...world.plan, house: { ...world.plan.house, hazards: [] } };
+    run(world, 1, () => Object.assign(world.players.a, { mx: dx, my: dy }));
+    const { a } = world.players;
+    expect((a.x - c - 0.5) * dx + (a.y - r - 0.5) * dy).toBeGreaterThan(0.5);
+    expect(world.glass[0]).toBe(1);
   });
 
   it('a throw goes through the glass and smashes it', () => {
@@ -511,6 +551,143 @@ describe('Smashing, slapping, heaving', () => {
   });
 });
 
+describe('One-way doors', () => {
+  const flaps = HOUSES.flatMap((h, i) => (h.oneWay || []).map((_, n) => [h.name, n, i]));
+
+  it.each(flaps)('%s, door %i: out is easy, in is not, on foot and with furniture', (_name, n, house) => {
+    const { cells, dir: [dx, dy] } = HOUSES[house].oneWay[n];
+    const mid = [(cells[0][0] + cells.at(-1)[0] + 1) / 2, (cells[0][1] + cells.at(-1)[1] + 1) / 2];
+    const depth = ({ x, y }) => (x - mid[0]) * dx + (y - mid[1]) * dy; // Behind the door above 0
+    const fresh = () => {
+      const world = open(house, ['a']);
+      // The truck of the grocery stands so close that whatever is put before the door is on it at once
+      world.plan = { ...world.plan, truck: { x0: 50, y0: 50, x1: 54, y1: 53 }, house: { ...world.plan.house, hazards: [] } };
+      world.hazards = [];
+      for (const it of world.things) Object.assign(it, { state: DONE });
+      world.loaded = -99;
+      return world;
+    };
+    for (const way of [1, -1]) {
+      const world = fresh();
+      put(world, 'a', mid[0] - dx * way * 1.6, mid[1] - dy * way * 1.6);
+      run(world, 1.5, () => Object.assign(world.players.a, { mx: dx * way, my: dy * way }));
+      expect(depth(world.players.a)).toBeGreaterThan(way > 0 ? 1 : 0.7);
+
+      const other = fresh();
+      const it = other.things.find((t) => t.heavy && other.plan.shapes[t.n].parts.length === 2) || other.things.find((t) => t.heavy);
+      Object.assign(it, { state: FLOOR, x: mid[0] - dx * way * 2, y: mid[1] - dy * way * 2, a: dx ? 0 : Math.PI / 2 });
+      const { grips } = other.plan.shapes[it.n];
+      expect(grips.some(([x, y]) => {
+        put(other, 'a', it.x + (dx ? x : -y), it.y + (dx ? y : x));
+        return takeThing(other, 'a');
+      })).toBe(true);
+      run(other, 3, () => Object.assign(other.players.a, { mx: dx * way, my: dy * way }));
+      expect(depth(it)).toBeGreaterThan(0.8);
+    }
+  });
+
+  it('nobody can stand still in one, and leaning against it is no trembling', () => {
+    const world = open(6, ['a']);
+    put(world, 'a', 8.5, 4);
+    run(world, 2);
+    expect(world.players.a.x).toBeLessThan(7.75);
+    const seen = [];
+    run(world, 2, () => {
+      Object.assign(world.players.a, { mx: 1, my: 0 });
+      seen.push(world.players.a.x);
+    });
+    const rest = seen.slice(30);
+    expect(Math.max(...rest) - Math.min(...rest)).toBeLessThan(0.05);
+  });
+
+  it('a throw flies through against the arrow', () => {
+    const world = open(6, ['a']);
+    const it = find(world, 'thung-mi');
+    for (const o of world.things) if (o !== it) o.state = DONE;
+    world.loaded = -99;
+    put(world, 'a', 7, 4);
+    world.players.a.hold = it.n;
+    Object.assign(it, { state: HELD, last: 'a', x: 7, y: 4 });
+    throwThing(world, 'a', 1, 0, 0.8);
+    world.players.a.x = 1; // Not in the way of the truck's help
+    run(world, 2);
+    expect(it.x).toBeGreaterThan(9);
+  });
+});
+
+describe('Secret goals', () => {
+  /** Everything goes onto the truck by itself, in this order. */
+  const loadAll = (world, order, how = {}) => {
+    const { truck } = world.plan;
+    const events = [];
+    world.t = 1;
+    for (const id of order) {
+      const it = find(world, id);
+      if (how[id] === 'fly') Object.assign(it, { state: FLYING, x: truck.x0 + 1, y: truck.y0 + 1, z: 1, vx: 0, vy: 0, vz: 0, age: 1, touched: true, last: 'a' });
+      else Object.assign(it, { state: FLOOR, x: truck.x0 + 1, y: truck.y0 + 1, last: 'a' });
+      events.push(...run(world, 0.05));
+    }
+    return events;
+  };
+  const ids = (house) => HOUSES[house].things.map((t) => t.id);
+
+  it('the last thing onto the truck counts only when the house is empty', () => {
+    const world = open(0);
+    const rest = ids(0).filter((id) => id !== 'chan-goi');
+    expect(loadAll(world, rest).some((e) => e.k === 'goal')).toBe(false);
+    expect(loadAll(world, ['chan-goi']).filter((e) => e.k === 'goal')).toEqual([{ k: 'goal', g: 0 }]);
+    expect(world.goals).toEqual([1, 0]);
+  });
+
+  it('the first one, windows, throws and whom nobody ran into', () => {
+    const water = open(4);
+    expect(loadAll(water, ['tivi']).filter((e) => e.k === 'goal')).toEqual([{ k: 'goal', g: 0 }]);
+    water.glass[0] = 1;
+    expect(run(water, 0.1).filter((e) => e.k === 'goal')).toEqual([{ k: 'goal', g: 1 }]);
+    expect(run(water, 0.1).some((e) => e.k === 'goal')).toBe(false); // Told once
+
+    const cafe = open(3);
+    const light = HOUSES[3].things.filter((t) => !t.heavy).map((t) => t.id);
+    const thrown = Object.fromEntries(light.slice(0, 5).map((id) => [id, 'fly']));
+    loadAll(cafe, light.slice(0, 4), thrown);
+    expect(cafe.goals).toEqual([0, 0]);
+    loadAll(cafe, light.slice(4, 5), thrown);
+    expect(cafe.goals).toEqual([1, 0]);
+    cafe.tally.hits = 1;
+    loadAll(cafe, ids(3).filter((id) => !light.slice(0, 5).includes(id)));
+    expect(cafe.done).toBe('clear');
+    expect(cafe.goals).toEqual([1, 0]);
+  });
+
+  it('two heavy things thrown, and the glass left alone', () => {
+    const world = open(1);
+    loadAll(world, ids(1), { giuong: 'fly', 'tu-lanh': 'fly' });
+    expect(world.goals).toEqual([1, 1]);
+    const other = open(1);
+    other.glass[0] = 1;
+    loadAll(other, ids(1), { giuong: 'fly' });
+    expect(other.goals).toEqual([0, 0]);
+  });
+
+  it('chasing the guard and dropping the statue of the boss', () => {
+    const flat = open(5);
+    for (let i = 0; i < 2; i++) {
+      put(flat, 'a', flat.hazards[0].x + 0.6, flat.hazards[0].y, Math.PI);
+      Object.assign(flat.players.a, { cool: 0, safe: 9 });
+      slap(flat, 'a', -1, 0);
+      run(flat, 0.1);
+    }
+    expect(flat.goals[1]).toBe(1);
+    const villa = open(8);
+    const statue = find(villa, 'tuong-sep');
+    put(villa, 'a', 12, 7);
+    villa.players.a.hold = statue.n;
+    Object.assign(statue, { state: HELD, last: 'a', x: 12, y: 7 });
+    throwThing(villa, 'a', 0, 1, 0);
+    expect(run(villa, 2).filter((e) => e.k === 'goal')).toEqual([{ k: 'goal', g: 0 }]);
+  });
+});
+
 describe('What gets in the way', () => {
   it('the cat knocks a thing out of the hands and gives a moment of peace afterwards', () => {
     const world = open(0);
@@ -632,7 +809,7 @@ describe('On the wire', () => {
     for (const bad of [null, {}, { a: 'fly' }, { a: 'throw', dx: 1, dy: 0 }, { a: 'throw', dx: 1, dy: 0, p: NaN }]) expect(validateMovingAct(bad).ok).toBe(false);
     const clean = sanitizeSettings(TYPE, { start: 99, houses: 4, pace: 'constructor', tries: 50 });
     expect(clean).toEqual(DEFAULT_SETTINGS.moving_house);
-    expect(sanitizeSettings(TYPE, { start: 4, houses: HOUSE_COUNTS.at(-1), pace: 'easy' })).toEqual({ start: 4, houses: 6, pace: 'easy' });
+    expect(sanitizeSettings(TYPE, { start: 4, houses: HOUSE_COUNTS.at(-1), pace: 'easy' })).toEqual({ start: 4, houses: HOUSES.length, pace: 'easy' });
   });
 
   it('has two lines of rules', () => {
@@ -679,12 +856,17 @@ describe('In a room', () => {
       await empty(env);
       if (i === 2) break;
       expect(env.b.last(EVENTS.MOVING_STAGE_END)).toMatchObject({ clear: true, stars: 3 });
+      expect(env.b.last(EVENTS.MOVING_STAGE_END).goals).toHaveLength(GOALS_PER_HOUSE);
       await env.advance(MOVING.PAUSE_MS + 50);
       expect(env.b.last(EVENTS.MOVING_STAGE_STARTED)).toMatchObject({ house: i + 1, stage: i + 1 });
     }
     const over = env.b.last(EVENTS.MOVING_GAME_OVER);
     expect(over).toMatchObject({ winnerId: null, scores: { a: 3, b: 0 }, stats: { won: true, coop: true, stars: [3, 3, 3] } });
     expect(env.room.loadRoom().status).toBe('finished');
+    // Cleared at once by hand: no glass smashed in house 2, nobody hit in house 3
+    expect(over.stats.goals).toBeGreaterThanOrEqual(2);
+    expect(over.stats.lastGoals).toHaveLength(GOALS_PER_HOUSE);
+    expect(buildResultModal({ ...over, gameType: TYPE, myId: 'b' }).detail).toContain(`${over.stats.goals}/6 nhiệm vụ mật`);
     expect(buildResultModal({ ...over, gameType: TYPE, myId: 'b' })).toMatchObject({ type: 'win' });
   });
 

@@ -60,6 +60,7 @@ export async function initMovingHouse(ctx, room) {
     maxTries: tries,
     stars: [], // One entry per finished house
     broken: 0,
+    goals: 0, // Secret goals reached in the finished houses
     scores: Object.fromEntries(roster.map((r) => [r.id, 0])), // Things brought to the truck
     quit: {},
     phase: 'fighting',
@@ -110,6 +111,8 @@ function finishMoving(ctx, room, { won, reason = 'win' }) {
     stages: stageCount(gs.settings),
     stars: gs.stars,
     broken: gs.broken,
+    goals: gs.goals || 0,
+    lastGoals: won ? gs.lastGoals || [] : [], // Of the last house, one 0 or 1 for each
     house: gs.settings.start + gs.stage,
     quit: gs.quit,
   };
@@ -128,6 +131,8 @@ async function concludeStage(ctx, room, world, now) {
   if (clear) {
     gs.stars = [...gs.stars, stars];
     gs.broken += world.broken;
+    gs.goals = (gs.goals || 0) + world.goals.filter(Boolean).length;
+    gs.lastGoals = [...world.goals];
     // A house that is started again does not count twice
     gs.scores = withHouse(gs.scores, world);
   } else {
@@ -142,7 +147,7 @@ async function concludeStage(ctx, room, world, now) {
     return;
   }
   gs.phase = 'stage_end';
-  gs.stageEnd = { stage: gs.stage, clear, stars, broken: world.broken, loaded: world.loaded, total: world.things.length, secondsLeft: Math.max(0, Math.round((world.endAt - now) / 1000)) };
+  gs.stageEnd = { stage: gs.stage, clear, stars, broken: world.broken, goals: clear ? [...world.goals] : null, loaded: world.loaded, total: world.things.length, secondsLeft: Math.max(0, Math.round((world.endAt - now) / 1000)) };
   if (clear) gs.stage += 1;
   gs.round += 1;
   ctx.movingRuntime = null;
