@@ -107,6 +107,11 @@ body {
   background-attachment: fixed;
 }
 
+html.in-game,
+html.in-game body {
+  overscroll-behavior: none;
+}
+
 #root {
   min-height: 100dvh;
   width: 100%;

@@ -1,6 +1,7 @@
-import { useRef } from 'react';
+import { useMemo, useRef } from 'react';
 import { PLAYER_COLORS, TEAM_COLORS, TEAM_LABELS, sanitizeAvatar } from '../constants';
 import { GROUP_LABELS, INNINGS_PER_POINT, POOL_MODE_INFO, SUITS, groupOf, legalTargets, rankLabel, teamGroup } from '../../shared/poolRules.js';
+import { tellApart } from '../utils/names';
 import { CAROM_COLORS, ballColor, isStriped } from '../utils/poolLook';
 import styles from './PoolScreen.module.css';
 
@@ -16,7 +17,7 @@ export function BallIcon({ id, off = false, hot = false }) {
   );
 }
 
-function Member({ id, player, view, me, ringRef, away }) {
+function Member({ id, player, name, view, me, ringRef, away }) {
   const av = sanitizeAvatar(player?.avatar);
   const on = view.turn === id && !view.winners;
   return (
@@ -30,7 +31,7 @@ function Member({ id, player, view, me, ringRef, away }) {
           {av.emoji}
         </span>
       </span>
-      <span className={styles.name}>{id === me ? 'Bạn' : player?.name || 'Người chơi'}{away ? ' ⏳' : ''}</span>
+      <span className={styles.name}>{id === me ? 'Bạn' : name || 'Người chơi'}{away ? ' ⏳' : ''}</span>
     </span>
   );
 }
@@ -84,6 +85,10 @@ export function PoolHud({ view, players, me, ringRef, awayIds }) {
   const target = view.mode === 'carom' ? view.settings.points : view.settings.racks;
   const showScore = target > 1;
   const pair = sides.length === 2;
+  const labels = useMemo(
+    () => tellApart(view.order.filter((id) => id !== me).map((id) => ({ id, name: players[id]?.name }))),
+    [view.order, players, me]
+  );
 
   return (
     <div className={`${styles.hud} ${pair ? styles.hudPair : styles.hudMany}`}>
@@ -96,7 +101,7 @@ export function PoolHud({ view, players, me, ringRef, awayIds }) {
         >
           <div className={styles.members}>
             {side.ids.map((id) => (
-              <Member key={id} id={id} player={players[id]} view={view} me={me} ringRef={ringRef} away={awayIds.includes(id)} />
+              <Member key={id} id={id} player={players[id]} name={labels[id]} view={view} me={me} ringRef={ringRef} away={awayIds.includes(id)} />
             ))}
           </div>
           <div className={styles.info}>
@@ -169,7 +174,10 @@ export function CushionCount({ need, countRef, cueId }) {
 const SPIN_VIEW = 0.74; // Drawn further out than it is, so a thumb can aim it
 
 export function SpinPicker({ spin, color, onChange, onClose }) {
-  const dragging = useRef(false);
+  const dragging = useRef(null); // The finger on the ball
+  const drop = (e) => {
+    if (dragging.current === e.pointerId) dragging.current = null;
+  };
   const set = (e) => {
     const rect = e.currentTarget.getBoundingClientRect();
     let s = ((e.clientX - rect.left) / rect.width - 0.5) * 2 / SPIN_VIEW;
@@ -196,13 +204,15 @@ export function SpinPicker({ spin, color, onChange, onClose }) {
         aria-valuetext={words.join(', ') || 'Giữa bi'}
         aria-valuenow={Math.round(spin[1] * 100)}
         onPointerDown={(e) => {
+          if (dragging.current !== null) return;
           e.currentTarget.setPointerCapture(e.pointerId);
-          dragging.current = true;
+          dragging.current = e.pointerId;
           set(e);
         }}
-        onPointerMove={(e) => dragging.current && set(e)}
-        onPointerUp={() => { dragging.current = false; }}
-        onPointerCancel={() => { dragging.current = false; }}
+        onPointerMove={(e) => dragging.current === e.pointerId && set(e)}
+        onPointerUp={drop}
+        onPointerCancel={drop}
+        onLostPointerCapture={drop}
       >
         <span className={styles.spinLimit} style={{ inset: `${(1 - SPIN_VIEW) * 50}%` }} />
         <span

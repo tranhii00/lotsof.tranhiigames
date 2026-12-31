@@ -33,6 +33,7 @@ import { RAIL_W, buildTable, railTop } from './poolTable.js';
 const TOP_FOV = 22;
 const VIEW_FOV = 40;
 const DROP_S = 0.45;
+const PITCH = 0.36; // Of the view along the cue
 const CUE_LENGTH = 1.42;
 const GUIDE_FLOATS = 6 * 3 * 900; // Room for 900 quads
 const UP_Z = new Vector3(0, 0, 1);
@@ -52,7 +53,7 @@ export class PoolScene {
     this.dirty = true;
     this.view = 'top'; // See setView
     this.aim = { x: 0, y: 0, dx: 1, dy: 0 };
-    this.pitch = 0.36;
+    this.pitch = PITCH;
     this.slope = 0; // Of the cue, see setCue
     this.yaw = 0;
     this.balls = new Map(); // id -> { mesh, blob, drop }
@@ -395,6 +396,12 @@ export class PoolScene {
     this._aimCamera();
   }
 
+  /** Back to the usual height of the eye. */
+  level() {
+    this.pitch = PITCH;
+    this._aimCamera();
+  }
+
   tilt(delta) {
     this.pitch = Math.max(0.16, Math.min(1.15, this.pitch + delta));
     this._aimCamera();
@@ -433,7 +440,7 @@ export class PoolScene {
     // Far enough to see every corner of the table
     const fov = this.portrait ? 50 : 34;
     const t = Math.tan((fov * Math.PI) / 360);
-    const lift = this.portrait ? 0.95 : this.view === 'side' ? 0.92 : 0.6;
+    const lift = this.portrait ? 1.16 : this.view === 'side' ? 0.92 : 0.6;
     const yaw = this.view === 'room' ? this.yaw : this.portrait ? 0 : Math.PI / 2;
     const cx = Math.cos(yaw);
     const cy = Math.sin(yaw);
@@ -450,7 +457,10 @@ export class PoolScene {
       }
     }
     far *= 1.06;
-    this._look(-cx * cl * far, -cy * cl * far, sl * far - 0.05, 0, 0, -0.05, 0, 0, 1, fov);
+    // The near half looks bigger than the far one: upright, look a little nearer so the table is in the middle
+    const long = Math.abs(hx * cx) + Math.abs(hy * cy);
+    const nearer = this.portrait ? (long * long * cl) / far : 0;
+    this._look(-cx * cl * far, -cy * cl * far, sl * far - 0.05, -cx * nearer, -cy * nearer, -0.05, 0, 0, 1, fov);
   }
 
   resize(width, height) {

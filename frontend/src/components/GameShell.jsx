@@ -42,6 +42,12 @@ export default function GameShell({
   const [confirmAction, setConfirmAction] = useState(null); // 'leave' | 'forfeit' | null
   const lastSeenRef = useRef(chatMsgs.at(-1)?.seq ?? 0);
 
+  // In a game a finger that misses the controls must not drag the page or pull it to reload (see index.css)
+  useEffect(() => {
+    document.documentElement.classList.add('in-game');
+    return () => document.documentElement.classList.remove('in-game');
+  }, []);
+
   // The match is over or the next one begins: "give up?" is no longer a question
   useEffect(() => {
     if (covered) setConfirmAction(null);

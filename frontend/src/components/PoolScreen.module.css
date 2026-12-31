@@ -300,6 +300,7 @@
   border-radius: var(--r-xl);
   background: radial-gradient(ellipse at 50% 40%, #2c4c8c, #16264c 58%, #0c152d);
   box-shadow: var(--shadow-float), inset 0 0 0 1.5px rgba(255, 255, 255, 0.1);
+  touch-action: none; /* The gaps between the controls too: a thumb often lands beside them */
 }
 
 .table {
@@ -307,7 +308,6 @@
   position: relative;
   min-width: 0;
   min-height: 0;
-  touch-action: none;
 }
 
 .arena[data-mine] .table {
@@ -331,6 +331,9 @@
 .left {
   grid-area: bar;
   min-height: 0;
+  /* Out to the edge of the arena and into the gap, so the thumb has at least 47px */
+  margin: 0 -3px 0 -4px;
+  padding: 0 3px 0 4px;
 }
 
 .power {
@@ -344,7 +347,6 @@
   border-radius: 14px;
   border: 2px solid #52689e;
   background: linear-gradient(90deg, #0a1124, #1b294c 50%, #0a1124);
-  touch-action: none;
   opacity: 0.45;
   transition: opacity 200ms;
 }
@@ -377,7 +379,6 @@
 }
 
 .powerText,
-.powerUp,
 .powerGo,
 .powerNo {
   position: absolute;
@@ -393,27 +394,35 @@
   pointer-events: none;
 }
 
-/* While pulling, the bar itself says what letting go will do */
-.powerUp,
+/* While pulling, the bar itself says what letting go will do, at the end the thumb is not at */
 .powerGo,
 .powerNo,
 .power[data-pull]:not([data-pull='']) .powerText {
   display: none;
 }
 
-.power[data-pull='shoot'] :is(.powerUp, .powerGo),
+.power[data-pull='shoot'] .powerGo,
 .power[data-pull='cancel'] .powerNo {
   display: block;
 }
 
-.powerUp {
+.powerGo,
+.powerNo {
+  padding: 0 1px;
+  font-size: 0.82rem;
+  line-height: 1.15;
+}
+
+.powerGo,
+.power[data-from='low'] .powerNo {
   top: 5px;
   bottom: auto;
 }
 
-.powerGo,
-.powerNo {
-  line-height: 1.2;
+.powerGo small {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 0.66rem;
 }
 
 .powerNo {
@@ -461,13 +470,12 @@
   flex: 1 1 0;
   min-height: 40px;
   max-height: 260px;
-  width: 34px;
+  width: 44px;
   border-radius: 10px;
   border: 2px solid #52689e;
   background: linear-gradient(180deg, rgba(4, 8, 20, 0.9), transparent 28% 72%, rgba(4, 8, 20, 0.9)),
     repeating-linear-gradient(180deg, #a9b7d6 0 2px, #55648c 2px 5px, #2b3860 5px 10px) 0 var(--roll);
   background-size: 100% 100%, 100% 10px;
-  touch-action: none;
   opacity: 0.45;
 }
 
@@ -479,7 +487,7 @@
 .viewBtn {
   flex: none;
   width: 50px;
-  height: 38px;
+  height: 44px;
   border-radius: 12px;
   background: linear-gradient(180deg, #4e7de0, #2a4fa8);
   border: 2px solid #86a8f2;
@@ -499,7 +507,7 @@
 
 .arena[data-tools='bottom'] .wheel {
   width: auto;
-  height: 40px;
+  height: 46px;
   max-height: none;
   background: linear-gradient(90deg, rgba(4, 8, 20, 0.9), transparent 28% 72%, rgba(4, 8, 20, 0.9)),
     repeating-linear-gradient(90deg, #a9b7d6 0 2px, #55648c 2px 5px, #2b3860 5px 10px) var(--roll) 0;
@@ -697,13 +705,12 @@
 
 .spinBall {
   position: relative;
-  width: clamp(110px, calc(var(--arena-h, 400px) - 124px), 178px);
+  width: clamp(110px, min(calc(var(--arena-h, 400px) - 134px), 42cqw), 178px);
   aspect-ratio: 1;
   border-radius: 50%;
   background: radial-gradient(circle at 34% 28%, #fff, transparent 26%),
     radial-gradient(circle at 60% 74%, transparent 42%, rgba(0, 0, 0, 0.38)), var(--ball);
   cursor: crosshair;
-  touch-action: none;
 }
 
 .spinBall::before,
@@ -751,7 +758,7 @@
 }
 
 .spinBtns button {
-  min-height: 34px;
+  min-height: 44px;
   padding: 0 14px;
   border-radius: 10px;
   background: var(--surface-2);
@@ -969,13 +976,13 @@
   }
 
   .spinBtn {
-    width: 42px;
-    height: 42px;
+    width: 44px;
+    height: 44px;
   }
 
   .viewBtn {
-    width: 42px;
-    height: 36px;
+    width: 44px;
+    height: 44px;
     font-size: 0.78rem;
   }
 
@@ -1136,7 +1143,7 @@
 
   .viewBtn {
     width: 46px;
-    height: min(34px, 11dvh);
+    height: min(44px, 13.8dvh);
   }
 
   .hintPill,
@@ -1160,12 +1167,32 @@
   }
 
   .spinPanel {
-    padding: 7px 10px;
+    display: grid;
+    grid-template: 'ball words' 1fr 'ball buttons' auto / auto 84px;
+    align-items: center;
+    padding: 8px 10px;
+    gap: 6px 10px;
+  }
+
+  .spinBall {
+    grid-area: ball;
+  }
+
+  .spinWords {
+    grid-area: words;
+    text-align: center;
+    line-height: 1.2;
+  }
+
+  .spinBtns {
+    grid-area: buttons;
+    flex-direction: column;
     gap: 4px;
   }
 
   .spinBtns button {
-    min-height: 28px;
+    min-height: min(44px, 13.8dvh);
+    padding: 0 6px;
   }
 
   .tray {

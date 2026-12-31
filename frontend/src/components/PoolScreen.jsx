@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { EVENTS } from '../constants';
 import {
   AIM_UNIT,
@@ -11,10 +11,12 @@ import {
   tableOf,
 } from '../../shared/poolPhysics.js';
 import { POOL_MODE_INFO, canPlaceCue, legalTargets, placeCue } from '../../shared/poolRules.js';
+import { useStillTouch } from '../hooks/useStillTouch';
 import { socket } from '../socket';
 import { PoolScene } from '../three/poolScene';
 import { defaultAim, guideReach, traceShot } from '../utils/poolGuide';
 import { CAROM_COLORS, IVORY } from '../utils/poolLook';
+import { fingerLift, pullTravel, tapAim } from '../utils/poolTouch';
 import { describeNotice, describeResult, turnHint } from '../utils/poolText';
 import { sfx } from '../utils/sfx';
 import { detectTouch } from '../utils/touch';
@@ -91,6 +93,7 @@ export default function PoolScreen({
       play: null, // Shot being animated
       aim: { dx: 1, dy: 0 },
       aimed: false, // The player has chosen a direction, so stop suggesting one
+      tuned: false, // ...and has turned it by hand on a touch screen: a stray tap must not undo that
       power: 0,
       place: null, // Cue ball while it is in hand
       placing: false, // 3D: look at the whole table until the cue ball lies where the player wants it
@@ -106,6 +109,9 @@ export default function PoolScreen({
   }
   const latest = useRef({});
   const powerDrag = useRef(null); // Finger on the power bar
+  const wheelDrag = useRef(null); // Finger on the fine wheel
+  useStillTouch(wrapRef);
+  useStillTouch(arenaRef);
   latest.current = { onAim, onShoot, players, spin, viewMode };
 
   const view = shown?.view || null;
@@ -134,9 +140,22 @@ export default function PoolScreen({
     const c = g.current;
     c.power = Math.max(0, Math.min(1, p));
     c.guideDirty = true;
-    powerRef.current?.style.setProperty('--power', c.power.toFixed(3));
-    if (powerRef.current) powerRef.current.dataset.pull = powerDrag.current ? (c.power >= MIN_POWER ? 'shoot' : 'cancel') : '';
+    const bar = powerRef.current;
+    if (!bar) return;
+    bar.style.setProperty('--power', c.power.toFixed(3));
+    bar.setAttribute('aria-valuenow', Math.round(c.power * 100));
+    bar.dataset.pull = powerDrag.current ? (c.power >= MIN_POWER ? 'shoot' : 'cancel') : '';
   }, []);
+
+  /** Whatever the fingers were holding, they hold it no longer. */
+  const letGo = useCallback(() => {
+    const c = g.current;
+    c.drag = null;
+    powerDrag.current = null;
+    wheelDrag.current = null;
+    c.guideDirty = true;
+    setPower(0);
+  }, [setPower]);
 
   const turnAim = useCallback((angle) => {
     const c = g.current;
@@ -167,10 +186,10 @@ export default function PoolScreen({
       c.remote = null;
       c.place = null;
       c.aimed = false;
-      c.drag = null;
+      c.tuned = false;
       c.sentAim = '';
       c.aim = defaultAim(v.balls, v.cueId, legalTargets(v));
-      setPower(0);
+      letGo();
       setSpin([0, 0]);
       setSpinOpen(false);
       if (arenaRef.current) delete arenaRef.current.dataset.busy;
@@ -185,7 +204,7 @@ export default function PoolScreen({
     c.guideDirty = true;
     setShown(c.shown);
     if (!same && packet.phase === 'aiming' && v.turn === socketId && !v.winners && before) sfx.playPoolTurn();
-  }, [setPower, socketId]);
+  }, [letGo, socketId]);
 
   const startPlay = useCallback((shot, packet, elapsedMs = 0) => {
     const c = g.current;
@@ -213,14 +232,14 @@ export default function PoolScreen({
     c.scene.beginGuide();
     c.scene.endGuide();
     c.remote = null;
-    c.drag = null;
+    letGo(); // The bar is empty again while the balls roll
     setSpinOpen(false);
     if (cushionRef.current) cushionRef.current.textContent = '0';
     if (c.shown) {
       c.shown = { ...c.shown, phase: 'rolling' };
       setShown(c.shown);
     }
-  }, []);
+  }, [letGo]);
 
   const endPlay = useCallback(() => {
     const c = g.current;
@@ -241,7 +260,7 @@ export default function PoolScreen({
 
   // ── The 3D table and its frame loop ────────────────────────────
   const mode = pool.packet?.view.mode || null;
-  useEffect(() => {
+  useLayoutEffect(() => { // Before the effect that puts the balls on it
     if (!mode) return undefined;
     const c = g.current;
     const wrap = wrapRef.current;
@@ -277,7 +296,11 @@ export default function PoolScreen({
       scene.resize(holder.clientWidth, holder.clientHeight);
     };
     fit();
-    const observer = new ResizeObserver(fit);
+    let fitting = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(fitting);
+      fitting = requestAnimationFrame(fit);
+    });
     observer.observe(holder);
     observer.observe(wrap);
     window.addEventListener('resize', fit);
@@ -343,6 +366,7 @@ export default function PoolScreen({
       const power = mine ? c.power : c.remote?.power || 0;
       const spinNow = mine ? latest.current.spin : c.remote?.spin || [0, 0];
       const legal = legalTargets(v);
+      wheelRef.current?.setAttribute('aria-valuenow', (Math.round(Math.atan2(aim.dy, aim.dx) / DEG) + 360) % 360);
       scene.beginGuide();
       if (mine && v.ballInHand === 'kitchen') scene.area(-table.halfL, -table.halfW, table.headX, table.halfW, '#ffffff', 0.09);
       if (mine && v.ballInHand) {
@@ -460,6 +484,7 @@ export default function PoolScreen({
 
     return () => {
       cancelAnimationFrame(raf);
+      cancelAnimationFrame(fitting);
       observer.disconnect();
       window.removeEventListener('resize', fit);
       scene.dispose();
@@ -581,7 +606,7 @@ export default function PoolScreen({
         // In 3D the first touch goes back to the view of the whole table, the next one moves the ball
         const ready = c.placing || latest.current.viewMode !== '3d';
         c.placing = true;
-        if (ready) c.drag = { kind: 'place', id: e.pointerId, ox: cue.x - at.x, oy: cue.y - at.y };
+        if (ready) c.drag = { kind: 'place', id: e.pointerId, ox: cue.x - at.x, oy: cue.y - at.y, x0: e.clientX, y0: e.clientY, far: 0 };
         c.guideDirty = true;
         return;
       }
@@ -593,17 +618,25 @@ export default function PoolScreen({
     const c = g.current;
     const d = c.drag;
     if (!d || d.id !== e.pointerId || !isMyShot()) return;
-    const at = c.scene.pick(e.clientX, e.clientY);
+    let lift = 0;
+    if (d.kind === 'place' && e.pointerType !== 'mouse') {
+      d.far = Math.max(d.far, Math.hypot(e.clientX - d.x0, e.clientY - d.y0));
+      lift = fingerLift(e.clientY, e.currentTarget.getBoundingClientRect().bottom, d.far);
+    }
+    const at = c.scene.pick(e.clientX, e.clientY - lift);
     if (d.kind === 'place') {
       if (at) setPlace(at.x + d.ox, at.y + d.oy);
       return;
     }
     if (!d.moved && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 5) return;
+    // In 3D one drag either turns the cue or tilts the view, so tilting never spoils the aim
+    if (!d.moved) d.tilts = latest.current.viewMode === '3d' && Math.abs(e.clientY - d.y0) > Math.abs(e.clientX - d.x0) * 1.3;
     d.moved = true;
     c.placing = false;
+    if (e.pointerType !== 'mouse' && !d.tilts) c.tuned = true;
     if (latest.current.viewMode === '3d') {
-      turnAim(-(e.clientX - d.x) * 0.0021);
-      c.scene.tilt((e.clientY - d.y) * 0.004);
+      if (d.tilts) c.scene.tilt((e.clientY - d.y) * 0.004);
+      else turnAim(-(e.clientX - d.x) * 0.0021);
     } else if (at) {
       // The table turns with the finger around the cue ball: far away means fine control
       const { view: v } = c.shown;
@@ -627,20 +660,22 @@ export default function PoolScreen({
     if (!d || d.id !== e.pointerId) return;
     c.drag = null;
     c.guideDirty = true;
-    if (!isMyShot() || e.type === 'pointercancel') return;
+    if (!isMyShot()) return;
     const { view: v } = c.shown;
     const table = tableOf(v.mode);
     if (d.kind === 'place') {
       if (c.place) setPlace(c.place.x, c.place.y, { free: true });
       return;
     }
-    if (d.moved) return;
+    if (d.moved || e.type !== 'pointerup') return;
     const at = c.scene.pick(e.clientX, e.clientY);
     const cue = layout().find((b) => b.id === v.cueId);
     if (!at) return;
-    const len = Math.hypot(at.x - cue.x, at.y - cue.y);
-    if (len < table.R * 1.5) return;
-    c.aim = { dx: (at.x - cue.x) / len, dy: (at.y - cue.y) / len };
+    const near = c.scene.pick(e.clientX + 14, e.clientY); // A fingertip, in metres on the table
+    const aim = tapAim({ at, cue, balls: v.balls, aim: c.aim, tuned: c.tuned, R: table.R, slack: near ? Math.hypot(near.x - at.x, near.y - at.y) : 0 });
+    if (!aim) return;
+    c.aim = aim;
+    c.tuned = false;
     c.aimed = true;
     c.placing = false;
   };
@@ -658,62 +693,73 @@ export default function PoolScreen({
   }, [isMyShot, turnAim]);
 
   // ── Power bar and fine wheel ───────────────────────────────────
+  const dropPower = (e) => {
+    if (powerDrag.current?.id !== e.pointerId) return;
+    powerDrag.current = null;
+    setPower(0);
+  };
   const powerHandlers = {
     onPointerDown: (e) => {
       if (!isMyShot()) return;
       e.preventDefault();
       e.currentTarget.setPointerCapture(e.pointerId);
+      if (powerDrag.current) return; // A second finger does not take over
       setSpinOpen(false);
       clearHint();
-      powerDrag.current = { id: e.pointerId, y: e.clientY, h: e.currentTarget.clientHeight * 0.78 };
+      const bar = powerRef.current.getBoundingClientRect();
+      powerRef.current.dataset.from = e.clientY > bar.top + bar.height / 2 ? 'low' : 'high';
+      powerDrag.current = { id: e.pointerId, y: e.clientY, h: pullTravel(e.clientY, bar.height, window.innerHeight) };
       setPower(0);
     },
     onPointerMove: (e) => {
       const d = powerDrag.current;
       if (d?.id !== e.pointerId) return;
       if (!isMyShot()) return;
-      const bar = e.currentTarget.getBoundingClientRect();
+      const bar = powerRef.current.getBoundingClientRect();
       const aside = Math.max(bar.left - e.clientX, e.clientX - bar.right);
       setPower(aside > CANCEL_PX ? 0 : (e.clientY - d.y) / d.h);
     },
     onPointerUp: (e) => {
       if (powerDrag.current?.id !== e.pointerId) return;
       powerDrag.current = null;
-      e.currentTarget.dataset.pull = '';
+      powerRef.current.dataset.pull = '';
       shoot();
     },
-    onPointerCancel: (e) => {
-      if (powerDrag.current?.id !== e.pointerId) return;
-      powerDrag.current = null;
-      setPower(0);
-    },
+    onPointerCancel: dropPower,
+    onLostPointerCapture: dropPower, // Comes after every pointerup too: nothing is held any more by then
     onContextMenu: (e) => e.preventDefault(),
   };
 
-  const wheelDrag = useRef(null);
+  const dropWheel = (e) => {
+    if (wheelDrag.current?.id === e.pointerId) wheelDrag.current = null;
+  };
   const wheelHandlers = {
     onPointerDown: (e) => {
+      if (!isMyShot() || wheelDrag.current) return;
       e.preventDefault();
       e.currentTarget.setPointerCapture(e.pointerId);
       wheelDrag.current = { id: e.pointerId, at: e.clientX + e.clientY };
     },
     onPointerMove: (e) => {
       const d = wheelDrag.current;
-      if (d?.id !== e.pointerId) return;
+      if (d?.id !== e.pointerId || !isMyShot()) return;
       // Down on the upright wheel, right on the lying one: both turn the cue clockwise
       const by = e.clientX + e.clientY - d.at;
       d.at += by;
       const c = g.current;
       c.wheel += by;
+      if (e.pointerType !== 'mouse' && by) c.tuned = true;
       wheelRef.current.style.setProperty('--roll', `${c.wheel}px`);
       turnAim(-by * 0.045 * DEG);
     },
-    onPointerUp: () => { wheelDrag.current = null; },
-    onPointerCancel: () => { wheelDrag.current = null; },
+    onPointerUp: dropWheel,
+    onPointerCancel: dropWheel,
+    onLostPointerCapture: dropWheel,
     onContextMenu: (e) => e.preventDefault(),
   };
 
   const toggleView = useCallback(() => {
+    g.current.scene?.level(); // Coming back to 3D also puts a tilted view right
     setViewMode((v) => {
       const next = v === '3d' ? '2d' : '3d';
       try {
@@ -753,10 +799,8 @@ export default function PoolScreen({
     };
     const releaseAll = () => {
       c.keys.clear();
-      if (powerDrag.current) {
-        powerDrag.current = null;
-        setPower(0);
-      }
+      if (c.drag?.kind === 'place' && c.place) setPlace(c.place.x, c.place.y, { free: true });
+      letGo();
     };
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
@@ -766,7 +810,7 @@ export default function PoolScreen({
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', releaseAll);
     };
-  }, [isMyShot, say, setPower, shoot, toggleView]);
+  }, [isMyShot, letGo, say, setPlace, setPower, shoot, toggleView]);
 
   const activePlayers = useMemo(
     () => (playersList.length > 0 ? playersList : Object.values(players || {})),
@@ -791,18 +835,19 @@ export default function PoolScreen({
       canForfeit={Boolean(view) && !iQuit && !view.winners}
       compactLandscape
       wideStage
+      foldingChat
     >
       <div ref={wrapRef} className={styles.wrap}>
         {view && <PoolHud view={view} players={players} me={socketId} ringRef={ringRef} awayIds={awayIds} />}
 
         <div ref={arenaRef} className={styles.arena} data-mine={myTurn || undefined} data-watching={!socketId || undefined}>
-          <div className={styles.left}>
-            <div ref={powerRef} className={styles.power} role="slider" aria-label="Lực đánh" aria-valuemin={0} aria-valuemax={100} aria-valuenow={0} tabIndex={-1} {...powerHandlers}>
+          {/* The whole column takes the thumb, not only the bar */}
+          <div className={styles.left} {...powerHandlers}>
+            <div ref={powerRef} className={styles.power} role="slider" aria-label="Lực đánh" aria-valuemin={0} aria-valuemax={100} aria-valuenow={0} tabIndex={-1}>
               <span className={styles.powerFill} />
               <span className={styles.powerCue} />
               <span className={styles.powerText}>{touchUi ? 'Kéo' : 'LỰC'}</span>
-              <span className={styles.powerUp}>▲ Hủy</span>
-              <span className={styles.powerGo}>Thả là đánh</span>
+              <span className={styles.powerGo}><small>▲ Hủy</small>Thả là đánh</span>
               <span className={styles.powerNo}>Thả là hủy</span>
             </div>
           </div>
@@ -816,6 +861,7 @@ export default function PoolScreen({
             onPointerMove={onTableMove}
             onPointerUp={onTableUp}
             onPointerCancel={onTableUp}
+            onLostPointerCapture={onTableUp}
             onContextMenu={(e) => e.preventDefault()}
           />
 
@@ -823,7 +869,7 @@ export default function PoolScreen({
             <button type="button" className={styles.spinBtn} style={{ '--ball': cueColor }} onClick={() => setSpinOpen((v) => !v)} disabled={!myTurn} aria-label="Chọn xoáy" aria-expanded={spinOpen} title="Chọn điểm chạm trên bi cái">
               <span className={styles.spinMark} style={{ left: `${50 + spin[0] * 34}%`, top: `${50 - spin[1] * 34}%` }} />
             </button>
-            <div ref={wheelRef} className={styles.wheel} role="slider" aria-label="Chỉnh góc thật nhẹ" aria-valuenow={0} tabIndex={-1} {...wheelHandlers} />
+            <div ref={wheelRef} className={styles.wheel} role="slider" aria-label="Chỉnh góc thật nhẹ" aria-valuemin={0} aria-valuemax={359} aria-valuenow={0} tabIndex={-1} {...wheelHandlers} />
             <button type="button" className={styles.viewBtn} onClick={toggleView} title="Đổi góc nhìn (V)" aria-label={`Đang xem ${viewMode.toUpperCase()}, bấm để đổi`}>
               {viewMode === '3d' ? '2D' : '3D'}
             </button>
