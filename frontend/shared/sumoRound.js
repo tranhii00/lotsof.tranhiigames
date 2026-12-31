@@ -1,7 +1,7 @@
 // One round of Sumo Arena, without any network: the room, the tower played alone and the tests all run this.
 import { CROWD, PLAYER_COLORS, SUMO_CONFIG } from './protocol.js';
 import { runSumoBots } from './sumoBot.js';
-import { SUMO_CARD_IDS, SUMO_ITEM_IDS, SUMO_MAP_IDS, bumpersOf, createSumoWorld } from './sumoMaps.js';
+import { SUMO_CARD_IDS, SUMO_ITEM_IDS, SUMO_MAP_IDS, bumpersOf, createSumoWorld, holeOf } from './sumoMaps.js';
 import {
   ALL_SUMO_TILES,
   TILE_GONE,
@@ -10,8 +10,11 @@ import {
   TILE_WORN,
   applyBrace,
   applyDash,
+  arenaFor,
   chargeOf,
+  firmAround,
   isSupported,
+  loseGrip,
   radiusOf,
   startTiles,
   stepSumoPlayers,
@@ -44,19 +47,17 @@ export function pickRules(settings, round, before = {}, rng = Math.random) {
  * accelerating until even the center is gone so a round can never stall.
  */
 export function buildDropPlan(fightAt, rng = Math.random, playerCount = 2, { map = 'ice', mode = 'last' } = {}) {
-  const big = playerCount >= SUMO_CONFIG.BIG_FROM;
-  const delay = big ? SUMO_CONFIG.BIG_COLLAPSE_DELAY_MS : SUMO_CONFIG.COLLAPSE_DELAY_MS;
-  const span = big ? SUMO_CONFIG.BIG_COLLAPSE_SPAN_MS : SUMO_CONFIG.COLLAPSE_SPAN_MS;
+  const { rings, delayMs, spanMs } = arenaFor(playerCount);
   const start = startTiles(map, playerCount);
   const tiles = sumoTilesFor(playerCount).filter((t) => start[t.id] !== TILE_GONE);
-  const rings = tiles[tiles.length - 1].ring;
   // The donut is eaten from both sides
-  const depth = (t) => (map === 'ring' ? Math.abs(t.ring - 3.4) * 1.6 : t.ring);
+  const middle = (holeOf(rings) + rings) / 2 - 0.1;
+  const depth = (t) => (map === 'ring' ? Math.abs(t.ring - middle) * 1.6 : t.ring);
   const order = tiles.map((t) => ({ id: t.id, ring: t.ring, key: depth(t) + rng() * 1.7 })).sort((a, b) => b.key - a.key);
   return order
     .map(({ id, ring }, i) => {
       const progress = ((i + 1) / order.length) ** 0.72;
-      const warnAt = fightAt + delay + span * progress;
+      const warnAt = fightAt + delayMs + spanMs * progress;
       return { id, ring, warnAt, dropAt: warnAt + SUMO_CONFIG.TILE_WARN_MS };
     })
     .filter(({ ring }) => mode !== 'crown' || ring >= rings - 1) // People come back: most of the ice has to stay
@@ -70,10 +71,8 @@ export function createSumoRuntime(
 ) {
   const count = playerIds.length;
   const fightAt = now + (rules.skills ? SUMO_CONFIG.NEW_READY_MS : SUMO_CONFIG.READY_MS);
-  const wide = count >= SUMO_CONFIG.BIG_FROM;
-  const spawnRadius = wide ? SUMO_CONFIG.BIG_SPAWN_RADIUS : SUMO_CONFIG.SPAWN_RADIUS;
+  const { rings, spawn: spawnRadius } = arenaFor(count);
   const tiles = startTiles(rules.map, count);
-  const rings = wide ? SUMO_CONFIG.BIG_RINGS : SUMO_CONFIG.RINGS;
   const bumpers = rules.map === 'bumper' ? bumpersOf(rings, ALL_SUMO_TILES).map((b) => b.id) : [];
   const taken = new Set(bumpers);
   const players = {};
@@ -142,7 +141,7 @@ export function createSumoRuntime(
 
 const round2 = (v) => Math.round(v * 100) / 100;
 /** Only sent when they say something, so the old game keeps its small packets. */
-const EXTRAS = ['ch', 'chT', 'dk', 'brT', 'bcT', 'stT', 'heat', 'big', 'spr', 'bub', 'spk', 'safe', 'crown', 'out'];
+const EXTRAS = ['ch', 'chT', 'dk', 'brT', 'bcT', 'stT', 'slT', 'heat', 'big', 'spr', 'bub', 'spk', 'safe', 'crown', 'out'];
 
 export function serializePlayers(players) {
   const out = {};
@@ -179,6 +178,25 @@ function freeTile(rt, now, { far = 1.7, maxRing = 9, keepMs = 4_000 } = {}) {
   const free = firm.filter((t) => things.every((o) => Math.hypot(o.x - t.x, o.y - t.y) >= far));
   const list = free.length ? free : firm.length ? firm : all;
   return list.length ? list[Math.floor(rt.rng() * list.length)] : null;
+}
+
+/** Where an item lands: well inside, firm all around, and about as far for one player as for the next. */
+function itemTile(rt, now) {
+  const until = Object.fromEntries(rt.dropPlan.map((d) => [d.id, d.warnAt]));
+  const stays = (id) => solid(rt, id) && (until[id] ?? Infinity) > now + 5_000;
+  const bumpers = rt.rules.map === 'bumper' ? bumpersOf(rt.world.rings, ALL_SUMO_TILES).map((b) => b.id) : [];
+  const alive = Object.values(rt.players).filter((p) => p.alive);
+  const far = (t, list, d) => list.every((o) => Math.hypot(o.x - t.x, o.y - t.y) >= d);
+  const free = ALL_SUMO_TILES.filter((t) => t.ring <= rt.world.rings - 2 && stays(t.id) && !bumpers.includes(t.id) && far(t, alive, 1.7) && far(t, rt.items, 2.5));
+  // Little ice left, or an arena of narrow paths: the best there is, but never a tile with water on half its sides
+  const list = [6, 5, 4].map((n) => free.filter((t) => firmAround(t, stays) >= n)).find((l) => l.length);
+  if (!list) return null;
+  const unfair = (t) => {
+    const [a, b = a] = alive.map((p) => Math.hypot(p.x - t.x, p.y - t.y)).sort((x, y) => x - y);
+    return b - a;
+  };
+  const some = Array.from({ length: 3 }, () => list[Math.floor(rt.rng() * list.length)]);
+  return some.reduce((best, t) => (unfair(t) < unfair(best) ? t : best));
 }
 
 function crownSpot(rt) {
@@ -252,6 +270,7 @@ const shove = (p, x, y, push, soft = 1) => {
   const k = (push * soft * (1 + (p.heat || 0) * SUMO_CONFIG.HEAT_PUSH)) / (p.brT > 0 ? 3 : p.big > 0 ? 1.6 : 1);
   p.vx += nx * k;
   p.vy += ny * k;
+  loseGrip(p, k);
 };
 
 function takeItem(rt, p, item, alive, now, events) {
@@ -293,7 +312,7 @@ function stepItems(rt, alive, now, events) {
   if (now >= rt.nextItemAt && !rt.roundClosingAt) {
     rt.nextItemAt = now + Math.max(2_200, 6_200 - many * 420) * (0.75 + rt.rng() * 0.5);
     const over = rt.rules.mode === 'last' && now > rt.fightAt + SUMO_CONFIG.ITEM_UNTIL_MS;
-    const spot = !over && rt.items.length < (many > 4 ? 5 : 3) && freeTile(rt, now);
+    const spot = !over && rt.items.length < (many > 4 ? 5 : 3) && itemTile(rt, now);
     if (spot) {
       const gone = rt.dropPlan.filter((d) => rt.tiles[d.id] === TILE_GONE).length;
       const kinds = SUMO_ITEM_IDS.filter((k) => (k !== 'patch' || gone >= 8) && (k !== 'bun' || rt.rules.card !== 'giant'));
@@ -350,9 +369,9 @@ function comeBack(rt, now, events) {
     if (now < at) continue;
     delete rt.back[id];
     const p = rt.players[id];
-    const spot = freeTile(rt, now, { far: 2.4, maxRing: 3 });
+    const spot = freeTile(rt, now, { far: 2.4, maxRing: rt.rules.map === 'ring' ? holeOf(rt.world.rings) + 1 : 3 });
     if (!spot || p.out) continue;
-    Object.assign(p, { x: spot.x, y: spot.y, vx: 0, vy: 0, dashT: 0, cdT: 0, chT: 0, ch: false, brT: 0, bcT: 0, stT: 0, spr: 0, bub: 0, spk: 0, heat: (p.heat || 0) / 2, safe: SUMO_CONFIG.SAFE_S, alive: true, lastHitBy: null });
+    Object.assign(p, { x: spot.x, y: spot.y, vx: 0, vy: 0, dashT: 0, cdT: 0, chT: 0, ch: false, brT: 0, bcT: 0, stT: 0, slT: 0, spr: 0, bub: 0, spk: 0, heat: (p.heat || 0) / 2, safe: SUMO_CONFIG.SAFE_S, alive: true, lastHitBy: null });
     events.push({ type: 'back', playerId: id });
   }
 }

@@ -2,7 +2,7 @@
 // times a second and miss a little, depending on their skill.
 import { AVATARS, SUMO_CONFIG } from './protocol.js';
 import { BALL, ballAt, beamAt } from './sumoMaps.js';
-import { ALL_SUMO_TILES, TILE_GONE, TILE_WARN, chargeOf, tileAt } from './sumoPhysics.js';
+import { ALL_SUMO_TILES, TILE_GONE, TILE_WARN, chargeOf, isSliding, tileAt } from './sumoPhysics.js';
 
 /** skill 0..1: speed of thought and aim. charge, brace, greed 0..1: how often. bold: how far from the middle it dares to go. */
 export const SUMO_STYLES = {
@@ -117,7 +117,8 @@ export function thinkSumo(rt, p, bot, memo, now, rng) {
     out.mx = d.x * k;
     out.my = d.y * k;
   };
-  const coast = 0.3 + 0.12 * skill;
+  // How far ahead it looks for the edge: braking takes longer without grip
+  const coast = isSliding(p) || !rt.rules.skills ? 0.3 + 0.12 * skill : 0.2 + 0.08 * skill;
   const [ax, ay] = [p.x + p.vx * coast, p.y + p.vy * coast];
   if (!solidAt(rt, p.x, p.y) || !solidAt(rt, ax, ay)) {
     const home = homeOf(rt, p);

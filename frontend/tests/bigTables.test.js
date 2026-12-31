@@ -76,11 +76,12 @@ describe('Chia nhiều đội', () => {
 });
 
 describe('Sumo bàn đông', () => {
-  it('đài 91 ô tới 7 người, 127 ô từ 8 người', () => {
+  it('đài 91 ô tới 4 người, 127 ô từ 5 người, 169 ô từ 8 người', () => {
     expect(SUMO_TILES).toHaveLength(91);
-    expect(ALL_SUMO_TILES).toHaveLength(127);
-    expect(sumoTilesFor(7)).toBe(SUMO_TILES);
-    expect(sumoTilesFor(8)).toBe(ALL_SUMO_TILES);
+    expect(ALL_SUMO_TILES).toHaveLength(169);
+    expect([2, 4, 5, 7, 8, 10].map((n) => sumoTilesFor(n).length)).toEqual([91, 91, 127, 127, 169, 169]);
+    // Tile ids stay the same on every size
+    expect(sumoTilesFor(5)).toEqual(ALL_SUMO_TILES.slice(0, 127));
   });
 
   it('điểm hạng cộng số lần húc rớt; bỏ cuộc thì không có điểm hạng', () => {

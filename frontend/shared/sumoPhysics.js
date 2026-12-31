@@ -21,15 +21,18 @@ const HEX_NEIGHBORS = [
   [-1, 1],
 ];
 
-// Pointy-top hex grid, ordered from center ring outward. Index in this list = tile id, so the small arena is
-// simply the beginning of the big one: a match uses as many tiles as its state has entries.
-export const ALL_SUMO_TILES = buildHexTiles(SUMO_CONFIG.BIG_RINGS);
+/** How much ice so many players get, and how fast it goes. */
+export const arenaFor = (playerCount) => SUMO_CONFIG.ARENAS.findLast((a) => playerCount >= a.from);
+
+// Pointy-top hex grid, ordered from center ring outward. Index in this list = tile id, so a small arena is
+// simply the beginning of a bigger one: a match uses as many tiles as its state has entries.
+export const ALL_SUMO_TILES = buildHexTiles(SUMO_CONFIG.ARENAS.at(-1).rings);
 export const SUMO_TILES = ALL_SUMO_TILES.filter((t) => t.ring <= SUMO_CONFIG.RINGS);
-export const sumoTilesFor = (playerCount) => (playerCount >= SUMO_CONFIG.BIG_FROM ? ALL_SUMO_TILES : SUMO_TILES);
+export const sumoTilesFor = (playerCount) => ALL_SUMO_TILES.filter((t) => t.ring <= arenaFor(playerCount).rings);
 /** The tiles a map begins with: some have holes. */
 export const startTiles = (map, playerCount) => {
   const tiles = sumoTilesFor(playerCount);
-  const rings = tiles[tiles.length - 1].ring;
+  const { rings } = arenaFor(playerCount);
   return tiles.map((t) => (isTileInMap(map, t, rings) ? TILE_SOLID : TILE_GONE));
 };
 const TILE_ID_BY_AXIAL = new Map(ALL_SUMO_TILES.map((t) => [`${t.q},${t.r}`, t.id]));
@@ -74,6 +77,9 @@ export function isSupported(x, y, tileStates) {
   }
   return false;
 }
+
+/** How many of the six tiles around one still hold, by the caller's idea of holding. */
+export const firmAround = (t, holds) => HEX_NEIGHBORS.reduce((n, [dq, dr]) => n + ((dq || dr) && holds(TILE_ID_BY_AXIAL.get(`${t.q + dq},${t.r + dr}`) ?? -1) ? 1 : 0), 0);
 
 /** The tile below a point, or -1 beside the arena. */
 export function tileAt(x, y) {
@@ -128,7 +134,15 @@ export function applyBrace(p, cooldownLeniencyS = 0) {
   return true;
 }
 
-const TIMERS = ['brT', 'bcT', 'stT', 'big', 'spk', 'safe'];
+/** Pushed hard: no grip for a moment, so the push carries as far as it should. */
+export function loseGrip(p, push) {
+  if (push < SUMO_CONFIG.SLIP_MIN) return;
+  p.slT = Math.max(p.slT || 0, Math.min(SUMO_CONFIG.SLIP_MAX_S, SUMO_CONFIG.SLIP_S + push * SUMO_CONFIG.SLIP_PER_PUSH));
+}
+/** Dashing or pushed: sliding on bare ice. Walking holds on to it. */
+export const isSliding = (p) => p.dashT > 0 || p.slT > 0;
+
+const TIMERS = ['brT', 'bcT', 'stT', 'slT', 'big', 'spk', 'safe'];
 
 function integrate(p, dt, w) {
   // Closed-form solution of v' = accel * input + field - drag * v
@@ -136,13 +150,18 @@ function integrate(p, dt, w) {
   let drag = SUMO_CONFIG.ICE_DRAG;
   let field = null;
   if (w) {
+    const grip = !isSliding(p);
+    if (grip) {
+      accel = SUMO_CONFIG.GRIP_ACCEL;
+      drag = SUMO_CONFIG.GRIP_DRAG;
+    }
     if (w.card === 'slick') {
-      accel *= 0.78;
-      drag *= 0.65;
+      accel *= grip ? 0.55 : 0.78; // Walking is now as slippery as the ice of the classic game
+      drag *= grip ? 0.55 : 0.65;
     }
     if (p.spk > 0) {
-      accel *= 2.3; // Grip: stops and turns at once, about the same top speed
-      drag *= 2.2;
+      accel *= grip ? 1.65 : 2.3; // Spikes: stops and turns at once, about the same top speed
+      drag *= grip ? 1.6 : 2.2;
     }
     if (p.crown) accel *= SUMO_CONFIG.CROWN_SLOW;
     if (p.ch && p.cdT <= 0 && !(p.stT > 0)) {
@@ -155,7 +174,8 @@ function integrate(p, dt, w) {
       drag *= 3;
     }
     field = fieldAt(w, p.x, p.y);
-    if (p.spk > 0 || p.brT > 0) field = { fx: field.fx * 0.4, fy: field.fy * 0.4 };
+    const hold = (p.spk > 0 || p.brT > 0 ? 0.4 : 1) * (grip ? 1.4 : 1); // Wind and water must still be felt while walking
+    field = { fx: field.fx * hold, fy: field.fy * hold };
   }
   const decay = Math.exp(-drag * dt);
   const tx = (p.mx * accel + (field ? field.fx : 0)) / drag;
@@ -207,6 +227,9 @@ function collide(a, b, bumps, w) {
     if (bDashHit) toA = takeDash(a, b, toA, bump, w);
     if (bump.parry === b.id) toA += SUMO_CONFIG.PARRY_PUSH * (1 + 0.4 * (a.dk || 0));
     if (bump.parry === a.id) toB += SUMO_CONFIG.PARRY_PUSH * (1 + 0.4 * (b.dk || 0));
+    // Whoever lands a dash keeps the grip
+    if (!aDashHit || bDashHit || bump.parry === b.id) loseGrip(a, toA);
+    if (!bDashHit || aDashHit || bump.parry === a.id) loseGrip(b, toB);
   }
   a.vx -= nx * toA;
   a.vy -= ny * toA;
@@ -256,6 +279,7 @@ function strike(p, nx, ny, depth, vx, vy, kick, thing, bumps) {
   const power = (closing * 1.15 + kick) / (p.brT > 0 ? 2.5 : p.big > 0 ? 1.4 : 1);
   p.vx += nx * power;
   p.vy += ny * power;
+  loseGrip(p, power);
   if (power > SUMO_CONFIG.BUMP_EVENT_MIN) p.chT = 0;
   bumps.push({ a: p.id, b: null, thing, x: p.x - nx * radiusOf(p), y: p.y - ny * radiusOf(p), power });
 }

@@ -167,7 +167,7 @@ describe('Sumo rounds', () => {
     expect(early).toBeGreaterThan(late + 1.5);
     const end = Math.max(...plan.map((d) => d.dropAt));
     expect(end).toBeLessThanOrEqual(
-      1000 + SUMO_CONFIG.COLLAPSE_DELAY_MS + SUMO_CONFIG.COLLAPSE_SPAN_MS + SUMO_CONFIG.TILE_WARN_MS
+      1000 + SUMO_CONFIG.ARENAS[0].delayMs + SUMO_CONFIG.ARENAS[0].spanMs + SUMO_CONFIG.TILE_WARN_MS
     );
   });
 

@@ -230,7 +230,9 @@ export class SumoScene {
       }
     } else if (map === 'snowball') {
       put('ball', this.props.snow(BALL.RADIUS)).visible = false;
-      put('lane', this.props.lane()).visible = false;
+      const lane = put('lane', this.props.lane());
+      lane.visible = false;
+      lane.scale.x *= rings / SUMO_CONFIG.RINGS;
     }
   }
 
@@ -323,7 +325,7 @@ export class SumoScene {
   _setRings(rings) {
     if (rings === this.ringCount) return;
     this.ringCount = rings;
-    const reach = rings > SUMO_CONFIG.RINGS ? 12.4 : 10.5;
+    const reach = 10.5 + (rings - SUMO_CONFIG.RINGS) * 1.9;
     Object.assign(this.sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach });
     this.sun.shadow.camera.updateProjectionMatrix();
     if (this.width) this._fitCamera();
@@ -911,12 +913,14 @@ export class SumoScene {
     }
   }
 
-  /** Screen position (CSS px) above a player's head, or null when they are out of the game. */
+  /** Screen position (CSS px) above a player's head, foot: just below the feet. Null when they are out of the game. */
   getTagPosition(id) {
     const actor = this.actors.get(id);
     if (!actor || !actor.alive || actor.y < -0.5) return null;
     const v = this.tmpVec.set(actor.x, actor.y + (this.crownAt?.[0] === id ? 2.1 : 1.62) * actor.size, actor.z).applyMatrix4(this.stage.matrixWorld).project(this.camera);
-    return { x: ((v.x + 1) / 2) * this.width, y: ((1 - v.y) / 2) * this.height };
+    const [x, y] = [((v.x + 1) / 2) * this.width, ((1 - v.y) / 2) * this.height];
+    v.set(actor.x, actor.y, actor.z + 0.95 * actor.size).applyMatrix4(this.stage.matrixWorld).project(this.camera);
+    return { x, y, foot: ((1 - v.y) / 2) * this.height };
   }
 
   // ── Camera ─────────────────────────────────────────────────────
@@ -980,6 +984,9 @@ export class SumoScene {
       else lo = dist;
     }
     placeCentered(hi);
+    // The haze begins behind the arena, however far away the camera had to go
+    this.scene.fog.near = Math.max(34, hi + this.ringCount * 1.8);
+    this.scene.fog.far = this.scene.fog.near + 44;
   }
 
   dispose() {

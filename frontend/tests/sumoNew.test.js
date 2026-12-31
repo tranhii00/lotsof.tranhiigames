@@ -359,3 +359,54 @@ describe('Sumo: the tower', () => {
     });
   });
 });
+
+describe('Sumo: grip, the size of the ice and where items land', () => {
+  const glide = (over = {}, card = null) => {
+    const p = body('a', { vx: 6, ...over });
+    const w = createSumoWorld({ skills: true, card });
+    for (let i = 0; i < 240; i++) stepSumoPlayers([p], 1 / 60, w);
+    return p.x;
+  };
+
+  it('stops a walker soon, but not somebody who was thrown', () => {
+    expect(glide()).toBeLessThan(2);
+    expect(glide({ slT: 0.8 })).toBeGreaterThan(glide() + 0.6);
+    expect(glide({}, 'slick')).toBeGreaterThan(glide() * 1.6);
+    expect(glide({ spk: 5 })).toBeLessThan(glide() * 0.75);
+  });
+
+  it('takes the grip from the one who is hit and leaves it to the one who hits', () => {
+    const w = createSumoWorld({ skills: true });
+    const [a, b] = [body('a', { x: -1.6 }), body('b')];
+    applyDash(a, 1, 0);
+    for (let i = 0; i < 6; i++) stepSumoPlayers([a, b], 1 / 60, w);
+    expect(b.slT).toBeGreaterThan(0.3);
+    expect(a.slT || 0).toBe(0);
+    const rt = createSumoRuntime(['a', 'b'], { now: 0, rules: RULES });
+    rt.players.a.slT = 0.5;
+    expect(tickView(rt, 1).players.a.slT).toBe(0.5); // The page has to know, or it predicts a stop
+  });
+
+  it('gives more ice to more people', () => {
+    const size = (n) => createSumoRuntime(Array.from({ length: n }, (_, i) => `p${i}`), { now: 0, rules: RULES }).tiles.length;
+    expect([2, 4, 5, 7, 8, 10].map(size)).toEqual([91, 91, 127, 127, 169, 169]);
+  });
+
+  it.each(SUMO_MAP_IDS)('never drops an item at the rim or beside a hole on %s', (map) => {
+    for (const n of [2, 6, 10]) {
+      const rt = createSumoRuntime(Array.from({ length: n }, (_, i) => `p${i}`), { now: 0, rules: { ...RULES, map, items: true }, rng: rngOf(n) });
+      let landed = 0;
+      for (let i = 0; i < 40; i++) {
+        Object.assign(rt, { items: [], nextItemAt: 0 });
+        stepSumoRuntime(rt, rt.fightAt + 1, 0.001);
+        for (const it of rt.items) {
+          landed++;
+          const tile = ALL_SUMO_TILES.reduce((a, b) => (Math.hypot(b.x - it.x, b.y - it.y) < Math.hypot(a.x - it.x, a.y - it.y) ? b : a));
+          expect(tile.ring).toBeLessThanOrEqual(rt.world.rings - 2);
+          for (let k = 0; k < 6; k++) expect(isSupported(it.x + Math.cos(k) * 1, it.y + Math.sin(k) * 1, rt.tiles)).toBe(true);
+        }
+      }
+      expect(landed).toBeGreaterThan(30);
+    }
+  });
+});

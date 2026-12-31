@@ -341,7 +341,13 @@ export default function SumoArenaScreen({
       for (const [id, el] of tagRefs.current) {
         const pos = scene.getTagPosition(id);
         el.style.opacity = pos ? 1 : 0;
-        if (pos) el.style.transform = `translate(-50%, -100%) translate(${pos.x}px, ${Math.max(pos.y, ceiling + (id === socketId ? 40 : 22))}px)`;
+        if (!pos) continue;
+        // No room between the head and the bar on top: the name goes below the feet, not over the face
+        const top = ceiling + (id === socketId ? 40 : 22);
+        const under = pos.y < top - (el.dataset.under ? 2 : 8);
+        if (under) el.dataset.under = '1';
+        else delete el.dataset.under;
+        el.style.transform = under ? `translate(-50%, 0) translate(${pos.x}px, ${pos.foot}px)` : `translate(-50%, -100%) translate(${pos.x}px, ${Math.max(pos.y, top)}px)`;
       }
       const out = mine && !mine.alive;
       const charge = out ? 1 - Math.max(0, inp.snowAt - now) / SUMO_CONFIG.SNOW_COOLDOWN_MS : Math.max(0, 1 - (mine?.cdT ?? 0) / SUMO_CONFIG.DASH_COOLDOWN_S);

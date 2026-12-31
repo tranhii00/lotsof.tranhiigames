@@ -61,9 +61,8 @@ export const TANK_CONFIG = {
 // Units are "world meters": 1 = hex tile circumradius. Physics is 2D (x, y); the client draws y as depth.
 export const SUMO_CONFIG = {
   TICK_MS: 33,
-  RINGS: 5, // 91 hex tiles
+  RINGS: 5, // 91 hex tiles; more people get more ice, see ARENAS
   PLAYER_RADIUS: 0.62,
-  SPAWN_RADIUS: 5.2,
   MOVE_ACCEL: 13,
   ICE_DRAG: 1.9, // Top speed = MOVE_ACCEL / ICE_DRAG (~6.8/s); low drag = slippery
   DASH_SPEED: 10.5,
@@ -75,14 +74,12 @@ export const SUMO_CONFIG = {
   BUMP_EVENT_MIN: 2.6,
   HIT_CREDIT_MS: 3_000,
   READY_MS: 1_900, // Frozen "get ready" moment at the start of each round
-  COLLAPSE_DELAY_MS: 5_000,
-  COLLAPSE_SPAN_MS: 62_000,
-  // Eight people and more: one more ring of ice, which also goes faster
-  BIG_FROM: 8,
-  BIG_RINGS: 6,
-  BIG_SPAWN_RADIUS: 6.9,
-  BIG_COLLAPSE_DELAY_MS: 4_000,
-  BIG_COLLAPSE_SPAN_MS: 48_000,
+  // The more people, the more ice, which also goes a little faster: 91, 127 or 169 tiles
+  ARENAS: [
+    { from: 0, rings: 5, spawn: 5.2, delayMs: 5_000, spanMs: 62_000 },
+    { from: 5, rings: 6, spawn: 6.6, delayMs: 4_500, spanMs: 54_000 },
+    { from: 8, rings: 7, spawn: 8.2, delayMs: 4_000, spanMs: 48_000 },
+  ],
   TEAMMATE_PUSH: 0.35, // How much of a bump reaches a teammate
   CROWD_POINTS: [5, 3, 2, 1], // By place; everybody thrown off is worth one more
   CROWD_ROUNDS: 5,
@@ -93,6 +90,12 @@ export const SUMO_CONFIG = {
   ROUND_PAUSE_MS: 2_600,
 
   // ── The new rules (settings.play 'new'); the classic game uses nothing below ──
+  GRIP_ACCEL: 20, // Walking holds on to the ice: top speed 6.25/s, and half the way to a stop
+  GRIP_DRAG: 3.2,
+  SLIP_MIN: 2.6, // A push harder than this takes the grip away: that is how people still fly off ...
+  SLIP_S: 0.2, // ... for this long ...
+  SLIP_PER_PUSH: 0.06, // ... and longer the harder it was
+  SLIP_MAX_S: 0.8,
   NEW_READY_MS: 2_700, // Time to read which arena and which card it is
   CHARGE_S: 0.8, // Holding the button this long gives the hardest charge
   CHARGE_TAP_S: 0.14, // Let go before that: an ordinary dash
@@ -116,7 +119,7 @@ export const SUMO_CONFIG = {
   ITEM_FIRST_MS: 3_200,
   ITEM_FALL_MS: 900,
   ITEM_UNTIL_MS: 46_000, // The end of a round is for the players alone
-  ITEM_REACH: 0.55,
+  ITEM_REACH: 0.65,
   CRACKER_RADIUS: 3.4,
   CRACKER_PUSH: 9,
   PATCH_TILES: 7,

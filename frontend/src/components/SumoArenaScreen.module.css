@@ -893,8 +893,15 @@
   }
 
   .roundBadge,
-  .chip {
+  .chip,
+  .left {
     background: rgba(8, 11, 20, 0.62);
+  }
+
+  .left {
+    padding: 3px 9px;
+    border-radius: var(--r-pill);
+    font-size: 0.72rem;
   }
 
   .roundBadge {

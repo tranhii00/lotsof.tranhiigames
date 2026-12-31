@@ -47,9 +47,11 @@ export function hash01(seed, n) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-/** Tiles a map never has. rings: 5 or 6. */
+/** The hole in the donut, in rings. */
+export const holeOf = (rings) => (rings > 6 ? 3 : 2);
+/** Tiles a map never has. rings: 5 to 7. */
 export function isTileInMap(map, t, rings) {
-  if (map === 'ring') return t.ring >= 2;
+  if (map === 'ring') return t.ring >= holeOf(rings);
   if (map === 'clover') {
     if (t.ring <= 1) return true;
     const reach = rings * 1.5;
