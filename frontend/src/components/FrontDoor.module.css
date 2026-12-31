@@ -362,7 +362,7 @@
 }
 
 /* A phone held sideways */
-@media (max-height: 420px) and (min-width: 540px) {
+@media (max-height: 460px) and (min-width: 540px) {
   .door {
     flex-basis: clamp(290px, 48vw, 420px);
     gap: 8px;
@@ -394,20 +394,27 @@
   .door input,
   .join input,
   .join button {
-    height: 44px;
-    min-height: 44px;
+    height: 42px;
+    min-height: 42px;
   }
 
   .avatars {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 2px;
   }
 
   .avatar {
-    height: 44px;
+    height: 40px;
   }
 
   .go {
-    min-height: 44px;
+    min-height: 42px;
+    font-size: 1.08rem;
+  }
+
+  .google {
+    min-height: 40px;
+    font-size: 0.86rem;
   }
 
   .screen {

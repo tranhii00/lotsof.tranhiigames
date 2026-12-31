@@ -111,3 +111,16 @@
     min-height: 44px;
   }
 }
+
+/* A phone held sideways */
+@media (orientation: landscape) and (max-height: 500px) {
+  .code,
+  .send,
+  .qrBtn {
+    min-height: 44px;
+  }
+
+  .code strong {
+    font-size: 1.12rem;
+  }
+}

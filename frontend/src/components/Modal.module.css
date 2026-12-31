@@ -575,3 +575,25 @@
     min-height: 42px;
   }
 }
+
+/* A phone held sideways: the same sizes as in the rest of the app */
+@media (orientation: landscape) and (max-height: 480px) {
+  .title,
+  .fittedCard .title {
+    font-size: 1.05rem;
+  }
+
+  .msg,
+  .fittedCard .msg {
+    font-size: 0.8rem;
+  }
+
+  .primaryBtn,
+  .secondaryBtn {
+    font-size: 0.86rem;
+  }
+
+  .fittedCard .clock strong {
+    font-size: 1.15rem;
+  }
+}

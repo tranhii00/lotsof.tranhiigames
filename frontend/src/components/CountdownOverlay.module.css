@@ -337,7 +337,12 @@
 }
 
 /* A phone held sideways */
-@media (max-height: 420px) {
+@media (max-height: 460px) {
+  .eyebrow,
+  .progressCaption {
+    font-size: 11px;
+  }
+
   .overlay {
     padding: 8px max(20px, var(--safe-right)) 8px max(20px, var(--safe-left));
   }
@@ -348,7 +353,7 @@
   }
 
   .headline {
-    font-size: 2rem;
+    font-size: 1.7rem;
   }
 
   .accentBar {

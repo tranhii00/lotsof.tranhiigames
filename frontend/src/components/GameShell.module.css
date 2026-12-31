@@ -902,8 +902,30 @@
 
 /* A narrow strip beside a square board: the buttons stand two and two there */
 @media (orientation: landscape) and (max-height: 560px) and (max-width: 740px) {
+  .compactLandscape:has([data-side-hud]) .topBar {
+    align-items: start;
+  }
+
   .compactLandscape:has([data-side-hud]) .rightGroup {
-    max-width: 76px;
+    justify-self: end;
+    max-width: 90px;
     flex-wrap: wrap;
+  }
+}
+
+/* A phone held sideways */
+@media (orientation: landscape) and (max-height: 500px) {
+  :global(html:not(.in-match)) .topBar {
+    --bar-y: 4px;
+    --bar-x: 12px;
+  }
+
+  :global(html:not(.in-match)) .workspace {
+    padding: 8px max(12px, var(--safe-right)) max(10px, var(--safe-bottom)) max(12px, var(--safe-left));
+    gap: 10px;
+  }
+
+  :global(html:not(.in-match)) .topBar :is(.ghostBtn, .membersBtn, .sessionScore) {
+    height: 36px;
   }
 }

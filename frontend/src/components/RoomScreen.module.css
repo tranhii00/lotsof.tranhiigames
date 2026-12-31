@@ -570,3 +570,58 @@
     content: none;
   }
 }
+
+/* A phone held sideways */
+@media (orientation: landscape) and (max-height: 500px) {
+  .container {
+    gap: 14px;
+  }
+
+  .stage {
+    gap: 9px;
+    padding: 10px 12px;
+  }
+
+  .figure {
+    height: 66px;
+    margin-bottom: 5px;
+  }
+
+  .figure canvas {
+    transform: scale(0.72);
+    transform-origin: 50% 100%;
+  }
+
+  .figure::before {
+    width: min(70px, 90%);
+    height: 18px;
+  }
+
+  .plus {
+    width: 34px;
+    height: 34px;
+    margin-bottom: 10px;
+  }
+
+  .manage {
+    right: max(0px, calc(50% - 56px));
+  }
+
+  .section {
+    gap: 10px;
+  }
+
+  .sectionHead h2 {
+    font-size: 1.12rem;
+  }
+
+  .crowd .seatStatus,
+  .people,
+  .wish {
+    font-size: 11px;
+  }
+
+  .cardBody {
+    padding: 6px 9px 9px;
+  }
+}

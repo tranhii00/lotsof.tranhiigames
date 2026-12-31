@@ -74,3 +74,17 @@
     padding: 7px 8px;
   }
 }
+
+/* A phone held sideways */
+@media (orientation: landscape) and (max-height: 500px) {
+  .item {
+    min-height: 46px;
+    padding: 4px 10px;
+  }
+
+  .picture {
+    width: 30px;
+    height: 30px;
+    font-size: 1.2rem;
+  }
+}

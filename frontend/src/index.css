@@ -119,7 +119,14 @@ body {
 /* A phone held sideways is low: outside a match everything written in rem gets smaller together */
 @media (orientation: landscape) and (max-height: 500px) {
   html:not(.in-match) {
-    font-size: 14px;
+    font-size: 14.5px;
+  }
+
+  /* Smaller than this and an iPhone zooms in, and stays there */
+  input:not([type='range'], [type='checkbox'], [type='radio']),
+  textarea,
+  select {
+    font-size: 16px !important;
   }
 }
 

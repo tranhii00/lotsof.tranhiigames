@@ -253,3 +253,47 @@ button.me:hover {
     grid-area: games;
   }
 }
+
+/* A phone held sideways */
+@media (orientation: landscape) and (max-height: 500px) {
+  .bar {
+    padding-block: 4px;
+  }
+
+  .me {
+    min-height: 40px;
+    padding-block: 1px;
+  }
+
+  .face {
+    height: 36px;
+  }
+
+  .who strong {
+    font-size: 0.92rem;
+  }
+
+  .lobby {
+    padding-top: 8px;
+    gap: 12px;
+  }
+
+  .start {
+    padding: 10px;
+  }
+
+  .create {
+    min-height: 46px;
+    font-size: 1.1rem;
+  }
+
+  .join input,
+  .join button {
+    height: 46px;
+    min-height: 46px;
+  }
+
+  .games {
+    gap: 16px;
+  }
+}

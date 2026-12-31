@@ -873,11 +873,6 @@
   .scoreRow .chipName {
     display: none;
   }
-
-  /* No room beside the house for the buttons here: give them a strip of their own, so the truck stays in sight */
-  .stage:has(.controls) {
-    padding-right: calc(min(86px, 26dvh) + 10px);
-  }
 }
 
 /* In GameShell on a phone held sideways: the house from edge to edge, the scores between its buttons */

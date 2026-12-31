@@ -1289,6 +1289,20 @@
     margin: 0 var(--chrome-r, 0px) 0 var(--chrome-l, 0px);
   }
 
+  /* Three or four plates between the buttons: the number of cards says enough, the names need the room */
+  .hudMany .plate {
+    padding-inline: 6px;
+    gap: 5px;
+  }
+
+  .hudMany .back {
+    display: none;
+  }
+
+  .hudMany .backs strong {
+    margin-left: 0;
+  }
+
   .arena {
     background: radial-gradient(ellipse 50% 60% at 50% 45%, #2c4c8c, #16264c 58%, #0c152d);
     box-shadow: none;
@@ -1304,5 +1318,41 @@
 
   .score {
     font-size: 1.05rem;
+  }
+}
+
+/* The narrowest screens: a name stands over the number of its cards */
+@media (orientation: landscape) and (max-height: 560px) and (max-width: 740px) {
+  .hudMany .members {
+    flex: 1;
+  }
+
+  .hudMany .member {
+    flex: 1;
+    flex-direction: row;
+    align-items: center;
+    min-width: 0;
+  }
+
+  .hudMany .name {
+    align-self: flex-start;
+    font-size: 11px;
+    line-height: 15px;
+  }
+
+  .hudMany .plate .info {
+    position: absolute;
+    left: 38px;
+    bottom: 2px;
+    min-height: 0;
+  }
+
+  .hudMany .plate .info :is(.note, .backs, strong) {
+    font-size: 11px;
+    line-height: 13px;
+  }
+
+  .hudMany .plate .score {
+    position: static;
   }
 }

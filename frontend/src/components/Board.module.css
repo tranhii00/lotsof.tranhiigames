@@ -7,7 +7,7 @@
 }
 
 .boardFrame {
-  --board-size: min(calc(100vw - 52px), calc(100dvh - 235px), 555px);
+  --board-size: min(calc(100vw - 52px), calc(100dvh - 238px), 555px);
   background: var(--bg-elevated);
   border: 1px solid var(--border-strong);
   border-radius: var(--r-xl);

@@ -265,3 +265,19 @@
 .sendBtn:hover:not(:disabled) {
   background: #67e8f9;
 }
+
+/* A phone held sideways */
+@media (orientation: landscape) and (max-height: 500px) {
+  .bubble {
+    padding: 5px 10px;
+    font-size: 0.82rem;
+  }
+
+  .time {
+    font-size: 11px;
+  }
+
+  .inputBar {
+    padding: 6px 8px;
+  }
+}

@@ -831,7 +831,7 @@
 /* In GameShell on a phone held sideways: the board from top to bottom, a player on each side of it */
 @media (orientation: landscape) and (max-height: 560px) {
   .arena {
-    --board: min(100dvh - var(--banner-h, 0px) - var(--in-t, 4px) - var(--in-b, 5px) - 10px, 100vw - 290px);
+    --board: min(100dvh - var(--banner-h, 0px) - var(--in-t, 4px) - var(--in-b, 5px) - 10px, 100vw - var(--in-l, 6px) - var(--in-r, 6px) - 2 * max(var(--chrome-l, 0px), var(--chrome-r, 0px)) - 24px);
     position: relative;
     max-width: none;
     height: 100%;
