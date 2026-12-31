@@ -54,3 +54,22 @@
 .danger .bar {
   background: linear-gradient(90deg, var(--rose-strong), var(--amber));
 }
+
+/* On the line of the buttons in GameShell */
+@media (orientation: landscape) and (max-height: 560px) {
+  :global(html.in-match) .wrap {
+    gap: 3px;
+    min-width: 92px;
+    padding: 5px 10px;
+    border-radius: var(--r-md);
+    background: rgba(8, 11, 20, 0.62);
+  }
+
+  :global(html.in-match) .num {
+    font-size: 0.9rem;
+  }
+
+  :global(html.in-match) .track {
+    height: 4px;
+  }
+}

@@ -1,12 +1,14 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { PLAYER_COLORS, sanitizeAvatar } from '../constants';
 import AudioControl from './AudioControl';
 import ChatPanel from './ChatPanel';
 import Dialog from './Dialog';
+import { ChatIcon, FlagIcon, LeaveIcon } from './Icons';
 import MembersSheet from './MembersSheet';
 import VoiceControl from './VoiceControl';
 import { useRoom } from '../state/RoomContext';
 import { useAccount } from '../utils/account';
+import { useGlow } from '../hooks/useGlow';
 import { ROOM_BACK } from '../hooks/useRoomBack';
 import styles from './GameShell.module.css';
 
@@ -47,6 +49,29 @@ export default function GameShell({
     document.documentElement.classList.add('in-game');
     return () => document.documentElement.classList.remove('in-game');
   }, []);
+
+  // On a phone held sideways the buttons lie in the upper corners of the picture (GameShell.module.css). A score bar that
+  // shares that line has to know how much of it they take: --chrome-l and --chrome-r
+  const shellRef = useRef(null);
+  const leftRef = useRef(null);
+  const rightRef = useRef(null);
+  const glowRef = useRef(null);
+  useGlow(glowRef, compactLandscape);
+  useLayoutEffect(() => {
+    if (!compactLandscape) return undefined;
+    document.documentElement.classList.add('in-match');
+    const measure = () => {
+      for (const [name, ref] of [['--chrome-l', leftRef], ['--chrome-r', rightRef]]) shellRef.current?.style.setProperty(name, `${ref.current.offsetWidth + 6}px`);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(leftRef.current);
+    observer.observe(rightRef.current);
+    measure();
+    return () => {
+      observer.disconnect();
+      document.documentElement.classList.remove('in-match');
+    };
+  }, [compactLandscape]);
 
   // The match is over or the next one begins: "give up?" is no longer a question
   useEffect(() => {
@@ -96,10 +121,11 @@ export default function GameShell({
   const seatText = !seat?.free ? '👁 Đang xem' : seat.now ? '+ Vào chơi' : seat.wanted ? '✓ Ván sau vào' : '+ Chơi ván sau';
 
   return (
-    <div className={`${styles.shell} ${compactLandscape ? styles.compactLandscape : ''} ${isFolded ? styles.foldedChat : ''}`}>
+    <div ref={shellRef} className={`${styles.shell} ${compactLandscape ? styles.compactLandscape : ''} ${isFolded ? styles.foldedChat : ''}`}>
+      {compactLandscape && <canvas ref={glowRef} className={styles.glow} aria-hidden="true" />}
       {/* Unified Top Bar */}
       <header className={`${styles.topBar} ${hasSecondButton ? styles.topBarWithForfeit : ''}`}>
-        <div className={styles.leftGroup}>
+        <div ref={leftRef} className={styles.leftGroup}>
           <button
             type="button"
             className={styles.ghostBtn}
@@ -107,6 +133,7 @@ export default function GameShell({
             title={solo ? 'Thoát ra menu' : 'Rời phòng chơi'}
             aria-label={solo ? 'Thoát ra menu' : 'Rời phòng chơi'}
           >
+            <span className={styles.btnIcon}><LeaveIcon size={17} /></span>
             <span className={styles.btnText}>Thoát</span>
           </button>
 
@@ -131,12 +158,13 @@ export default function GameShell({
               title="Đầu hàng ván này (giữ nguyên phòng)"
               aria-label="Đầu hàng ván này"
             >
+              <span className={styles.btnIcon}><FlagIcon size={17} /></span>
               <span className={styles.btnText}>Đầu hàng</span>
             </button>
           )}
         </div>
 
-        <div className={styles.centerGroup}>
+        <div className={`${styles.centerGroup} ${headerCenter ? styles.ownCenter : ''}`}>
           {headerCenter || (
             <div className={styles.titlePill}>
               <span className={styles.titleText}>{title}</span>
@@ -145,7 +173,7 @@ export default function GameShell({
           )}
         </div>
 
-        <div className={styles.rightGroup}>
+        <div ref={rightRef} className={styles.rightGroup}>
           {!bare && (
           <button
             type="button"
@@ -196,8 +224,10 @@ export default function GameShell({
             onClick={() => (isFolded && window.matchMedia('(min-width: 1021px)').matches ? foldChat(false) : setChatOpenMobile((v) => !v))}
             aria-label="Mở hoặc đóng khung chat"
             aria-expanded={chatOpenMobile}
+            data-lit={unread > 0 || undefined}
           >
-            <span>Chat</span>
+            <span className={styles.btnIcon}><ChatIcon size={17} /></span>
+            <span className={styles.btnText}>Chat</span>
             {unread > 0 && <span className={`${styles.unreadBadge} tabular-nums`}>{unread}</span>}
           </button>
           )}
@@ -209,7 +239,7 @@ export default function GameShell({
       </header>
 
       {/* Main Responsive Arena + Desktop Sidebar Chat */}
-      <div className={`${styles.workspace} ${wideStage ? styles.wideStage : ''} ${bare ? styles.soloStage : ''}`}>
+      <div className={`${styles.workspace} ${wideStage ? styles.wideStage : ''} ${bare ? styles.soloStage : ''}`} data-workspace>
         <main className={styles.stage}>{children}</main>
 
         {!bare && (

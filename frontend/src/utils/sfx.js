@@ -14,10 +14,27 @@ class SoundEngine {
       if (!AudioCtx) return null;
       this.ctx = new AudioCtx();
     }
-    if (this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {});
-    }
+    // An iPhone also knows 'interrupted', after a call or another app
+    if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
     return this.ctx;
+  }
+
+  /**
+   * On every touch. An iPhone only lets sound begin inside a touch, and most effects are started by the picture instead
+   * (the opening film, for one): without this they stay silent for the whole visit.
+   */
+  unlock() {
+    if (this.ctx?.state === 'running') return;
+    try {
+      const ctx = this._ctx();
+      if (!ctx) return;
+      const quiet = ctx.createBufferSource();
+      quiet.buffer = ctx.createBuffer(1, 1, 22050);
+      quiet.connect(ctx.destination);
+      quiet.start(0);
+    } catch {
+      // ignore
+    }
   }
 
   setVolume(vol) {

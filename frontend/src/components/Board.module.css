@@ -265,3 +265,43 @@
     font-size: 0.56rem;
   }
 }
+
+/* On a phone held sideways, see GameScreen.module.css: no letters around the board, the question beside it */
+@media (orientation: landscape) and (max-height: 560px) {
+  .boardFrame {
+    --board-size: var(--board, 300px);
+    padding: 4px;
+    border-radius: var(--r-lg);
+  }
+
+  .colHeader,
+  .rowHeader {
+    display: none;
+  }
+
+  .confirmStrip {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: calc((100% - var(--board, 300px)) / 2 - 15px);
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding: 8px;
+    text-align: center;
+  }
+
+  .confirmCoord {
+    font-size: 0.78rem;
+  }
+
+  .confirmActions {
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .confirmPlaceBtn {
+    order: 1;
+    min-height: 44px;
+  }
+}

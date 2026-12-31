@@ -788,7 +788,7 @@ export default function WallTable({
   const showConfirm = myTurn && ((mode === 'fence' && ghost) || (ghost?.pinned ?? false));
 
   return (
-    <div ref={tableRef} className={styles.table} data-wide={wide || undefined} data-low={size.h < 380 || undefined} data-many={order.length > 2 || undefined}>
+    <div ref={tableRef} className={styles.table} data-bleed data-wide={wide || undefined} data-low={size.h < 380 || undefined} data-many={order.length > 2 || undefined}>
       <canvas ref={canvasRef} className={styles.canvas} aria-label="Bàn cờ chặn tường" />
       {failed && <p className={styles.failed}>Máy này không mở được hình 3D. Bạn thử bật tăng tốc phần cứng trong cài đặt trình duyệt hoặc đổi trình duyệt khác nha.</p>}
       {!view && !failed && <p className={styles.failed}>Đang lát sân gạch...</p>}

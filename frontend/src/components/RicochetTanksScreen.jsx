@@ -16,6 +16,7 @@ import {
 } from '../../shared/tankGeometry.js';
 import { socket } from '../socket';
 import { useStillTouch } from '../hooks/useStillTouch';
+import { pageGap } from '../utils/pageGap';
 import { sfx } from '../utils/sfx';
 import { detectHybrid, detectTouch } from '../utils/touch';
 import { isUiFocused } from '../utils/uiFocus';
@@ -237,7 +238,7 @@ export default function RicochetTanksScreen({
       const beside = wing && wing.offsetTop < arena.offsetTop + arena.offsetHeight;
       const others = wrap.offsetHeight - (beside ? stage : arena).offsetHeight;
       const top = wrap.getBoundingClientRect().top + window.scrollY;
-      const next = Math.max(MIN_ARENA_H, Math.floor(window.innerHeight - top - others - PAGE_GAP));
+      const next = Math.max(MIN_ARENA_H, Math.floor(window.innerHeight - top - others - pageGap(wrap, PAGE_GAP)));
       if (Math.abs(next - arenaH) < 2) return; // Rounding must not make it flip back and forth
       arenaH = next;
       wrap.style.setProperty('--arena-h', `${next}px`);
@@ -281,9 +282,8 @@ export default function RicochetTanksScreen({
       if (stageW < 200 || stageH < 100) return;
 
       const wingW = Math.round(Math.max(102, Math.min(122, stageW * 0.14)));
-      const gap = Math.round(Math.max(14, Math.min(24, stageW * 0.025)));
-      // Reserve comfortable inward clearance from screen edges / iPhone Dynamic Island
-      const edgePad = Math.round(Math.max(24, Math.min(56, stageW * 0.05)));
+      const gap = Math.round(Math.max(8, Math.min(24, stageW * 0.02)));
+      const edgePad = 2; // GameShell already keeps clear of the notch
       const availW = Math.max(
         180,
         stageW - (touchUiVisible ? wingW * 2 + gap * 2 + edgePad * 2 : edgePad * 2)
@@ -1794,6 +1794,7 @@ export default function RicochetTanksScreen({
           {/* Canvas Arena */}
           <div ref={arenaRef} className={styles.arenaFrame} style={arenaInlineStyle}>
             <canvas
+              data-glow
               ref={canvasRef}
               className={styles.canvas}
               onPointerMove={handleCanvasPointerMove}

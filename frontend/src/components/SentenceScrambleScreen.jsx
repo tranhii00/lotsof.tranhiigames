@@ -139,6 +139,7 @@ export default function SentenceScrambleScreen({
       onChat={onChat}
       onLeave={onLeave}
       onForfeit={onForfeit}
+      compactLandscape
       headerCenter={
         <div className={`${styles.roundBadge} tabular-nums`}>
           {socketId ? `Câu #${round} • ` : ''}Đích {target} câu

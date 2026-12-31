@@ -133,6 +133,7 @@ export default function WordChainScreen({
       onChat={onChat}
       onLeave={onLeave}
       onForfeit={onForfeit}
+      compactLandscape
       headerCenter={<Timer timerInfo={timerInfo} turnDuration={turnDuration} />}
     >
       <div className={styles.arena}>

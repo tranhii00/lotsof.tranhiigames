@@ -258,3 +258,38 @@
     font-size: 0.7rem;
   }
 }
+
+/* In GameShell on a phone held sideways: the tunnel from edge to edge, the names on the line of its buttons */
+@media (orientation: landscape) and (max-height: 560px) {
+  .page {
+    position: relative;
+    gap: 0;
+  }
+
+  .hud {
+    position: absolute;
+    z-index: 3;
+    top: var(--in-t, 4px);
+    left: calc(var(--in-l, 6px) + var(--chrome-l, 0px));
+    right: calc(var(--in-r, 6px) + var(--chrome-r, 0px));
+    height: 30px;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+  }
+
+  .side {
+    flex: 0 1 190px;
+    height: 26px;
+    font-size: 0.75rem;
+    background: rgba(8, 11, 20, 0.62);
+    border-color: transparent;
+    border-bottom-color: var(--color);
+  }
+
+  .round {
+    padding: 2px 8px;
+    border-radius: var(--r-pill);
+    background: rgba(8, 11, 20, 0.62);
+  }
+}

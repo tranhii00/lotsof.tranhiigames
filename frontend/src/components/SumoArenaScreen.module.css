@@ -713,3 +713,70 @@
     height: 94px;
   }
 }
+
+/* In GameShell on a phone held sideways: the ice from edge to edge, the scores on the line of its buttons */
+@media (orientation: landscape) and (max-height: 560px) {
+  .wrap {
+    position: relative;
+  }
+
+  .hud {
+    position: absolute;
+    z-index: 3;
+    top: var(--in-t, 4px);
+    left: calc(var(--in-l, 6px) + var(--chrome-l, 0px));
+    right: calc(var(--in-r, 6px) + var(--chrome-r, 0px));
+    min-height: 30px;
+    justify-content: center;
+    background: none;
+    border: 0;
+    padding: 0;
+  }
+
+  .roundBadge,
+  .chip {
+    background: rgba(8, 11, 20, 0.62);
+  }
+
+  .roundBadge {
+    font-size: 0.72rem;
+  }
+
+  .scoreRow {
+    flex: 0 1 auto;
+  }
+
+  .chipScore {
+    font-size: 0.9rem;
+  }
+
+  .arena {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .controls {
+    padding: 0 calc(var(--in-r, 6px) + 10px) calc(var(--in-b, 5px) + 6px) calc(var(--in-l, 6px) + 10px);
+  }
+
+  .joyBase {
+    width: min(118px, 34dvh);
+    height: min(118px, 34dvh);
+    opacity: 0.85;
+  }
+
+  .joyKnob {
+    width: 44%;
+    height: 44%;
+  }
+
+  .dashBtn {
+    width: min(92px, 27dvh);
+    height: min(92px, 27dvh);
+  }
+
+  .dashBtn span {
+    font-size: 0.95rem;
+  }
+}

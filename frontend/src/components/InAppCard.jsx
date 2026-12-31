@@ -12,7 +12,7 @@ function OpenOutside({ app }) {
   return (
     <>
       {url && (
-        <a className={styles.main} href={url}>
+        <a className={styles.main} href={url} target="_top">
           Mở bằng {browser}
         </a>
       )}

@@ -26,11 +26,12 @@ export default function AudioControl({ compact = false }) {
     sfx.setVolume(sfxVolume / 100);
 
     const unlock = () => {
+      sfx.unlock();
       if (playingRef.current) bgm.play(); // Browsers keep a page silent until the first touch
     };
 
     if (playingRef.current) bgm.play();
-    const events = ['click', 'touchstart', 'keydown'];
+    const events = ['click', 'touchstart', 'touchend', 'keydown'];
     events.forEach((e) => window.addEventListener(e, unlock, { passive: true }));
     return () => events.forEach((e) => window.removeEventListener(e, unlock));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -112,6 +113,9 @@ export default function AudioControl({ compact = false }) {
 
       {open && (
         <div className={styles.popover} role="dialog" aria-label="Cài đặt âm thanh">
+          <button type="button" className={styles.musicRow} onClick={togglePlay} aria-pressed={playing}>
+            <MusicIcon off={!playing} size={16} /> {playing ? 'Nhạc nền: đang bật' : 'Nhạc nền: đang tắt'}
+          </button>
           <label className={styles.sliderRow}>
             <span className={styles.sliderLabel}>Nhạc nền</span>
             <input

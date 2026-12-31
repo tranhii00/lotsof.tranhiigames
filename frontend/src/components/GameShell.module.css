@@ -17,7 +17,7 @@
   --bar-y: 10px;
   --bar-x: 16px;
   /* The banner, when there is one, already keeps clear of the notch */
-  padding: max(var(--bar-y), calc(env(safe-area-inset-top) - var(--banner-h, 0px))) max(var(--bar-x), env(safe-area-inset-right)) var(--bar-y) max(var(--bar-x), env(safe-area-inset-left));
+  padding: max(var(--bar-y), calc(var(--safe-top) - var(--banner-h, 0px))) max(var(--bar-x), var(--safe-right)) var(--bar-y) max(var(--bar-x), var(--safe-left));
   background: rgba(8, 11, 20, 0.86);
   border-bottom: 1px solid var(--border);
   backdrop-filter: blur(12px);
@@ -403,7 +403,7 @@
   background: var(--bg-elevated);
   border-top: 1px solid var(--border-strong);
   border-radius: var(--r-xl) var(--r-xl) 0 0;
-  padding: 12px 14px max(14px, env(safe-area-inset-bottom));
+  padding: 12px 14px max(14px, var(--safe-bottom));
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -447,7 +447,7 @@
 @media (max-height: 600px) {
   .mobileSheet {
     height: calc(100dvh - 8px);
-    padding: 4px 10px max(8px, env(safe-area-inset-bottom));
+    padding: 4px 10px max(8px, var(--safe-bottom));
     gap: 4px;
   }
 }
@@ -749,78 +749,161 @@
   }
 }
 
-/* Compact chrome on Landscape Mobile for action arenas (maximizes Canvas & side control wings) */
+.btnIcon,
+.glow {
+  display: none;
+}
+
+/*
+ * A match on a phone held sideways: the picture gets the whole screen. The buttons lie in its upper corners, half
+ * see-through until they are touched or have something to say.
+ */
 @media (orientation: landscape) and (max-height: 560px) {
   .compactLandscape {
+    --in-t: 4px;
+    --in-r: max(6px, var(--safe-right));
+    --in-b: max(5px, calc(var(--safe-bottom) * 0.5));
+    --in-l: max(6px, var(--safe-left));
+    --chrome-h: 34px; /* The line of the buttons, the gap below included */
     height: calc(100dvh - var(--banner-h, 0px));
     min-height: 0;
     overflow: hidden;
+    isolation: isolate;
   }
 
   .compactLandscape .topBar {
-    grid-template-columns: 1fr auto 1fr;
-    grid-template-areas: none;
-    padding: 2px max(10px, env(safe-area-inset-right)) 2px max(10px, env(safe-area-inset-left));
-    gap: 6px;
-    flex-shrink: 0;
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    display: flex;
+    justify-content: space-between;
+    padding: var(--in-t) var(--in-r) 0 var(--in-l);
+    background: none;
+    border: 0;
+    backdrop-filter: none;
+    pointer-events: none;
+  }
+
+  .compactLandscape .centerGroup,
+  .compactLandscape .btnText,
+  .compactLandscape .sessionScore,
+  .compactLandscape .multiScoreStrip {
+    display: none;
+  }
+
+  /* A clock or a round number of the game itself stays: in the middle, or beside a board that needs the middle */
+  .compactLandscape .ownCenter {
+    display: flex;
+    padding: 0;
+  }
+
+  .compactLandscape:has([data-board-stage]) .ownCenter {
+    position: absolute;
+    top: calc(var(--in-t) + var(--chrome-h));
+    right: var(--in-r);
   }
 
   .compactLandscape .leftGroup,
-  .compactLandscape .centerGroup,
   .compactLandscape .rightGroup {
-    grid-area: auto;
-    padding-top: 0;
+    gap: 4px;
+    padding: 0;
+  }
+
+  .compactLandscape .leftGroup > *,
+  .compactLandscape .rightGroup > * {
+    pointer-events: auto;
+    opacity: 0.62;
+    transition: opacity 160ms ease;
+  }
+
+  .compactLandscape .leftGroup > :is(:hover, :active, :focus-within, [data-lit]),
+  .compactLandscape .rightGroup > :is(:hover, :active, :focus-within, [data-lit], :has([aria-expanded='true'], [data-lit])) {
+    opacity: 1;
+  }
+
+  .compactLandscape .btnIcon {
+    display: grid;
+    place-items: center;
   }
 
   .compactLandscape .ghostBtn,
-  .compactLandscape .sessionScore,
-  .compactLandscape .multiScoreStrip,
   .compactLandscape .membersBtn,
   .compactLandscape .mobileChatBtn {
-    height: 28px;
-    font-size: 0.72rem;
+    display: inline-flex;
+    justify-content: center;
+    min-width: 32px;
+    height: 30px;
+    padding: 0 6px;
+    border-radius: var(--r-md);
+    background: rgba(8, 11, 20, 0.62);
+    border-color: rgba(255, 255, 255, 0.18);
+    font-size: 0.75rem;
+    color: #fff;
   }
 
-  .compactLandscape .ghostBtn {
-    padding: 0 8px;
+  /* As big as a thumb needs, without reaching into the next button */
+  .compactLandscape .ghostBtn::after,
+  .compactLandscape .membersBtn::after,
+  .compactLandscape .mobileChatBtn::after {
+    inset: -5px -2px -9px;
   }
 
-  .compactLandscape .titlePill {
-    padding: 2px 9px;
-  }
-
-  .compactLandscape .titleText {
-    font-size: 0.76rem;
-  }
-
-  .compactLandscape .roomTag {
-    font-size: 0.66rem;
-    padding: 1px 6px;
+  .compactLandscape .ghostBtn.seatBtn {
+    width: auto;
+    white-space: nowrap;
+    background: rgba(6, 60, 44, 0.8);
   }
 
   .compactLandscape .workspace {
     flex: 1;
     min-height: 0;
+    max-width: none;
     overflow: hidden;
     grid-template-columns: minmax(0, 1fr);
     align-items: stretch;
-    padding: 3px max(8px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom))
-      max(8px, env(safe-area-inset-left));
-    gap: 3px;
+    padding: var(--in-t) var(--in-r) var(--in-b) var(--in-l);
+    gap: 0;
   }
 
   .compactLandscape .desktopSidebar {
     display: none;
   }
 
-  .compactLandscape .mobileChatBtn {
-    display: inline-flex;
-  }
-
   .compactLandscape .stage {
     height: 100%;
     min-height: 0;
-    overflow: hidden;
     gap: 4px;
+  }
+
+  .compactLandscape .glow {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    opacity: 0.42;
+    filter: blur(10px);
+  }
+
+  /* A picture that can have any shape goes over the edges, also under the notch. What lies on it keeps clear of them */
+  .compactLandscape .stage [data-bleed] {
+    flex: none;
+    width: calc(100% + var(--in-l) + var(--in-r));
+    max-width: none;
+    height: calc(100dvh - var(--banner-h, 0px));
+    margin: calc(var(--in-t) * -1) calc(var(--in-r) * -1) calc(var(--in-b) * -1) calc(var(--in-l) * -1);
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
+/* A narrow strip beside a square board: the buttons stand two and two there */
+@media (orientation: landscape) and (max-height: 560px) and (max-width: 740px) {
+  .compactLandscape:has([data-side-hud]) .rightGroup {
+    max-width: 76px;
+    flex-wrap: wrap;
   }
 }

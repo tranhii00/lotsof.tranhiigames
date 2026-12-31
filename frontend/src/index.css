@@ -3,6 +3,12 @@
    ============================================================ */
 
 :root {
+  /* The notch and the home bar. In the turned frame of a phone sideways.js sets them */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+
   /* Surfaces */
   --bg: #080b14;
   --bg-elevated: #0e1424;
@@ -92,6 +98,9 @@ body {
   font-family: var(--font-sans);
   font-size: 16px;
   line-height: 1.5;
+  /* Without it an iPhone held sideways makes the text bigger than written here */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow-x: hidden;
@@ -105,6 +114,38 @@ body {
     radial-gradient(ellipse 70% 50% at 88% 108%, rgba(251, 113, 133, 0.09), transparent 58%),
     radial-gradient(circle at 50% 45%, rgba(245, 158, 11, 0.03), transparent 65%);
   background-attachment: fixed;
+}
+
+/* A phone held sideways is low: outside a match everything written in rem gets smaller together */
+@media (orientation: landscape) and (max-height: 500px) {
+  html:not(.in-match) {
+    font-size: 14px;
+  }
+}
+
+/* The page around the app on a phone: see sideways.js */
+html.holds-frame,
+html.holds-frame body {
+  position: fixed;
+  inset: 0;
+  min-height: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.app-frame {
+  position: fixed;
+  top: 0;
+  left: 0;
+  border: 0;
+  transform-origin: 0 0;
+  background: var(--bg);
+}
+
+.frame-probe {
+  position: fixed;
+  visibility: hidden;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
 }
 
 html.in-game,

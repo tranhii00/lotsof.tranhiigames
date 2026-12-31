@@ -32,6 +32,32 @@ export function SpeakerIcon({ level = 100, off = level <= 0, size }) {
   );
 }
 
+export function LeaveIcon({ size }) {
+  return (
+    <Icon size={size}>
+      <path d="M13.5 4H5.5v16h8M10 12h10.5m-4-4.2 4.2 4.2-4.2 4.2" />
+    </Icon>
+  );
+}
+
+export function FlagIcon({ size }) {
+  return (
+    <Icon size={size}>
+      <path d="M6 21V3.6" />
+      <path d="M6 4.4h12.4l-3 4.3 3 4.3H6z" fill="currentColor" />
+    </Icon>
+  );
+}
+
+export function ChatIcon({ size }) {
+  return (
+    <Icon size={size}>
+      <path d="M4 5h16v11h-8.6L7 20v-4H4z" />
+      <path d="M8.4 10.5h.01M12 10.5h.01M15.6 10.5h.01" />
+    </Icon>
+  );
+}
+
 export function MicIcon({ off, size }) {
   return (
     <Icon size={size}>

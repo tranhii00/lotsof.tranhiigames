@@ -1091,3 +1091,20 @@
     animation-iteration-count: 1 !important;
   }
 }
+
+/* In GameShell on a phone held sideways: no frame, the felt goes on under the notch */
+@media (orientation: landscape) and (max-height: 560px) {
+  .table[data-low] {
+    border: 0;
+    border-radius: 0;
+    box-shadow: 0 0 0 100px #0d1424;
+  }
+
+  .table[data-low] .seats {
+    max-width: calc(100% - 2 * max(var(--chrome-l, 0px), var(--chrome-r, 0px)));
+  }
+
+  .table[data-low] .buttons .unoBtn {
+    font-size: 0.95rem;
+  }
+}

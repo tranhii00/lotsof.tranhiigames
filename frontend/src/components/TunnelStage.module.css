@@ -450,3 +450,27 @@
     height: 70px;
   }
 }
+
+/* Inside GameShell the picture reaches over the edges (data-bleed), so what lies on it steps in */
+@media (orientation: landscape) and (max-height: 560px) {
+  [data-bleed] > .wrap .slot {
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  [data-bleed] > .wrap .top {
+    top: calc(var(--in-t) + var(--chrome-h));
+    left: var(--in-l);
+    right: var(--in-r);
+  }
+
+  [data-bleed] > .wrap .pad {
+    left: calc(var(--in-l) + 4px);
+    bottom: calc(var(--in-b) + 4px);
+  }
+
+  [data-bleed] > .wrap .right {
+    right: calc(var(--in-r) + 4px);
+    bottom: calc(var(--in-b) + 4px);
+  }
+}

@@ -683,3 +683,11 @@
     display: none;
   }
 }
+
+/* In GameShell on a phone held sideways the scores share the line of its buttons */
+@media (orientation: landscape) and (max-height: 560px) {
+  .hudBar {
+    height: 30px;
+    margin: 0 var(--chrome-r, 0px) 0 var(--chrome-l, 0px);
+  }
+}

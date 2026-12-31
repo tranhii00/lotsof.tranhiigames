@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { loginUrl, useAccount } from '../utils/account';
 import { inApp } from '../utils/inApp';
+import { leaveFor } from '../utils/sideways';
 import styles from './FrontDoor.module.css';
 
 function GoogleMark() {
@@ -25,7 +26,7 @@ export default function DoorAccount({ onLeave }) {
   const go = (url) => {
     setLeaving(true);
     onLeave();
-    window.location.assign(url);
+    leaveFor(url);
   };
 
   return (

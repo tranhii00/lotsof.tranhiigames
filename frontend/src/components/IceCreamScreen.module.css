@@ -384,7 +384,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 4px 14px;
-  margin-bottom: env(safe-area-inset-bottom);
+  margin-bottom: var(--safe-bottom);
 }
 
 .joyBase {
@@ -754,5 +754,97 @@
     bottom: 3px;
     padding: 2px 10px;
     font-size: 0.66rem;
+  }
+}
+
+/* In GameShell on a phone held sideways: the board from top to bottom, the scores in the strip beside it */
+@media (orientation: landscape) and (max-height: 560px) {
+  .wrap {
+    --board-w: min(100% - 244px, (100dvh - var(--banner-h, 0px) - var(--in-t, 4px) - var(--in-b, 5px)) * var(--ratio));
+    position: relative;
+    container: none;
+  }
+
+  .hud {
+    position: absolute;
+    z-index: 2;
+    top: var(--chrome-h, 0px);
+    left: 0;
+    width: calc((100% - var(--board-w)) / 2 - 8px);
+    max-width: 190px;
+    flex-flow: column;
+    align-items: stretch;
+    gap: 5px;
+    padding: 0;
+    background: none;
+    border: 0;
+  }
+
+  .hudInfo {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 4px;
+  }
+
+  .scoreRow,
+  .scoreRowMany {
+    flex: none;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .chip {
+    background: rgba(8, 11, 20, 0.55);
+  }
+
+  .scoreRow .chipName,
+  .scoreRowMany .chipName {
+    display: block;
+    max-width: none;
+    font-size: 0.72rem;
+  }
+
+  .chipScore {
+    margin-left: auto;
+    font-size: 0.9rem;
+  }
+
+  .badge,
+  .clock {
+    font-size: 0.7rem;
+  }
+
+  .stage {
+    height: 100%;
+  }
+
+  .arena {
+    width: var(--board-w);
+    height: auto;
+    border-radius: var(--r-md);
+  }
+
+  .tag {
+    font-size: 0.66rem;
+  }
+
+  .waves {
+    flex-wrap: wrap;
+    align-self: flex-start;
+  }
+
+  .controls {
+    padding: 0 2px 4px;
+  }
+
+  .joyBase {
+    width: min(116px, 35dvh);
+    height: min(116px, 35dvh);
+  }
+
+  .iceBtn {
+    width: min(94px, 28dvh);
+    height: min(94px, 28dvh);
+    font-size: 1rem;
   }
 }

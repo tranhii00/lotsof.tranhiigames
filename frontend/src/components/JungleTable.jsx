@@ -518,6 +518,7 @@ export default function JungleTable({
   return (
     <div
       ref={tableRef}
+      data-bleed
       className={styles.table}
       data-wide={wide || undefined}
       data-lying={lying || undefined}

@@ -1277,3 +1277,32 @@
     animation: none;
   }
 }
+
+/* In GameShell on a phone held sideways: the plates share the line of its buttons, and the blue goes on under the notch */
+@media (orientation: landscape) and (max-height: 560px) {
+  .wrap {
+    background: #0c152d;
+    box-shadow: 0 0 0 100px #0c152d;
+  }
+
+  .hud {
+    margin: 0 var(--chrome-r, 0px) 0 var(--chrome-l, 0px);
+  }
+
+  .arena {
+    background: radial-gradient(ellipse 50% 60% at 50% 45%, #2c4c8c, #16264c 58%, #0c152d);
+    box-shadow: none;
+    border-radius: 0;
+    padding: 2px;
+  }
+
+  .goal,
+  .hintPill,
+  .flash {
+    font-size: 0.7rem;
+  }
+
+  .score {
+    font-size: 1.05rem;
+  }
+}

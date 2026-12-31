@@ -3,6 +3,7 @@ import { ITEMS, KEY_ITEM, KEY_JUMP, KEY_LEFT, KEY_RIGHT, ROW, ranking } from '..
 import { sanitizeAvatar } from '../constants';
 import { useStillTouch } from '../hooks/useStillTouch';
 import { TunnelScene } from '../three/tunnelScene';
+import { pageGap } from '../utils/pageGap';
 import { sfx } from '../utils/sfx';
 import { detectHybrid, detectTouch } from '../utils/touch';
 import { timeText } from '../utils/tunnelStore';
@@ -75,7 +76,7 @@ export default function TunnelStage({ source, meId, people, look = 0, playing = 
     const fit = () => {
       const top = wrap.getBoundingClientRect().top + window.scrollY;
       // The page around it may leave more room for the bar at the bottom of a phone
-      const gap = Math.max(bottomGap, parseFloat(getComputedStyle(wrap.parentElement).paddingBottom) || 0);
+      const gap = pageGap(wrap, Math.max(bottomGap, parseFloat(getComputedStyle(wrap.parentElement).paddingBottom) || 0));
       const next = Math.max(170, Math.floor(window.innerHeight - top - gap));
       if (Math.abs(next - height) >= 2) {
         height = next;

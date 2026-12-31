@@ -6,6 +6,7 @@ import { paintCard } from '../canvas/alleyArt';
 import { ALLEY_RATIO, AlleyScene } from '../canvas/alleyScene';
 import { useStillTouch } from '../hooks/useStillTouch';
 import { alleyMusic } from '../utils/alleyAudio';
+import { pageGap } from '../utils/pageGap';
 import { sfx } from '../utils/sfx';
 import { detectHybrid, detectTouch } from '../utils/touch';
 import { isUiFocused, pressesButton } from '../utils/uiFocus';
@@ -154,7 +155,7 @@ export default function AlleyStage({ source, seats, people, paused = false, onPa
       if (fill) {
         const top = root.getBoundingClientRect().top + window.scrollY;
         // The page around it may leave more room for the bar at the bottom of a phone
-        const gap = Math.max(17, parseFloat(getComputedStyle(root.parentElement).paddingBottom) || 0);
+        const gap = pageGap(root, Math.max(17, parseFloat(getComputedStyle(root.parentElement).paddingBottom) || 0));
         const next = Math.max(190, Math.floor(window.innerHeight - top - gap));
         if (Math.abs(next - height) >= 2) {
           height = next;
@@ -593,7 +594,7 @@ export default function AlleyStage({ source, seats, people, paused = false, onPa
       <div ref={wrapRef} className={`${styles.wrap} ${touchUi && playsHere ? styles.touch : ''}`} data-covered={covered}>
         <div ref={slotRef} className={styles.slot}>
           <div ref={arenaRef} className={styles.arena}>
-            <canvas ref={canvasRef} className={styles.canvas} role="img" aria-label="Con hẻm" />
+            <canvas ref={canvasRef} className={styles.canvas} role="img" aria-label="Con hẻm" data-glow />
             <div className={styles.notes}>
               {line && <p className={styles.turn}>{line}</p>}
               {hud.phase === 'run' && !say && (hud.fast || hud.haunts) && <p className={styles.turn}>{hud.fast ? 'Tua nhanh, chờ máy chạy xong' : 'Bạn thành hồn ma: bay chơi, bấm nhảy để hù'}</p>}

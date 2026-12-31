@@ -18,6 +18,7 @@ import { defaultAim, guideReach, traceShot } from '../utils/poolGuide';
 import { CAROM_COLORS, IVORY } from '../utils/poolLook';
 import { fingerLift, pullTravel, tapAim } from '../utils/poolTouch';
 import { describeNotice, describeResult, turnHint } from '../utils/poolText';
+import { pageGap } from '../utils/pageGap';
 import { sfx } from '../utils/sfx';
 import { detectTouch } from '../utils/touch';
 import { isUiFocused } from '../utils/uiFocus';
@@ -279,7 +280,7 @@ export default function PoolScreen({
     const fitPage = () => {
       const top = wrap.getBoundingClientRect().top + window.scrollY;
       const others = wrap.offsetHeight - arena.offsetHeight;
-      const next = Math.max(MIN_ARENA_H, Math.floor(window.innerHeight - top - others - PAGE_GAP));
+      const next = Math.max(MIN_ARENA_H, Math.floor(window.innerHeight - top - others - pageGap(wrap, PAGE_GAP)));
       // An upright table gets wider when the tools move below it, if there is height to spare
       const tools = window.innerHeight > window.innerWidth && next - 62 > (wrap.clientWidth - 96) * TABLE_SHAPE ? 'bottom' : 'side';
       if (arena.dataset.tools !== tools) arena.dataset.tools = tools;

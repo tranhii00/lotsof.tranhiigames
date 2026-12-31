@@ -83,7 +83,7 @@ export default function TunnelScreen({ roomId, tunnel, players, playersList = []
       compactLandscape
       wideStage
     >
-      <div className={styles.page}>
+      <div className={styles.page} data-bleed>
         <div className={styles.hud}>
           {teams?.map((team) => (
             <div key={team} className={`${styles.side} ${styles.team} ${teamMap[meId] === team ? styles.mine : ''}`} style={{ '--color': TEAM_COLORS[team] }} title={people.filter((p) => teamMap[p.id] === team).map((p) => p.name).join(', ')}>

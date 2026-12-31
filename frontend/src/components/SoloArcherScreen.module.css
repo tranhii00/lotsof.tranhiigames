@@ -5,7 +5,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 14px;
-  padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  padding: max(12px, var(--safe-top)) max(14px, var(--safe-right)) max(20px, var(--safe-bottom)) max(14px, var(--safe-left));
 }
 
 .title {
@@ -33,7 +33,7 @@
 /* The list of choices is long on a phone: the button stays in reach */
 .sticky {
   position: sticky;
-  bottom: max(10px, env(safe-area-inset-bottom));
+  bottom: max(10px, var(--safe-bottom));
   display: grid;
 }
 
@@ -216,7 +216,7 @@
   grid-template-rows: auto minmax(0, 1fr);
   align-content: start;
   gap: 8px;
-  padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  padding: max(8px, var(--safe-top)) max(10px, var(--safe-right)) max(10px, var(--safe-bottom)) max(10px, var(--safe-left));
 }
 
 .matchHead {

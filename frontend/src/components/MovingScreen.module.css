@@ -458,7 +458,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 4px 10px;
-  margin-bottom: env(safe-area-inset-bottom);
+  margin-bottom: var(--safe-bottom);
 }
 
 .joyBase {
@@ -877,5 +877,45 @@
   /* No room beside the house for the buttons here: give them a strip of their own, so the truck stays in sight */
   .stage:has(.controls) {
     padding-right: calc(min(86px, 26dvh) + 10px);
+  }
+}
+
+/* In GameShell on a phone held sideways: the house from edge to edge, the scores between its buttons */
+@media (orientation: landscape) and (max-height: 560px) {
+  .hud {
+    top: var(--in-t, 3px);
+    left: calc(var(--in-l, 6px) + var(--chrome-l, 0px));
+    right: calc(var(--in-r, 6px) + var(--chrome-r, 0px));
+    width: fit-content;
+    max-width: none;
+    margin-inline: auto;
+    transform: none;
+  }
+
+  .fillBtn {
+    display: none; /* The page fills the screen by itself, see sideways.js */
+  }
+
+  .scoreRow .chipName {
+    max-width: 64px;
+  }
+
+  .feed {
+    left: calc(var(--in-l, 0px) + 8px);
+  }
+
+  .arena {
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .controls {
+    padding: 0 calc(var(--in-r, 0px) + 6px) calc(var(--in-b, 0px) + 6px) calc(var(--in-l, 0px) + 6px);
+  }
+}
+
+@media (orientation: landscape) and (max-height: 560px) and (max-width: 890px) {
+  .scoreRow .chipName {
+    display: none;
   }
 }

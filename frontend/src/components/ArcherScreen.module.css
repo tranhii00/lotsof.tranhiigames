@@ -217,3 +217,11 @@
   font-weight: 700;
   white-space: nowrap;
 }
+
+/* In GameShell on a phone held sideways the scores share the line of its buttons */
+@media (orientation: landscape) and (max-height: 560px) {
+  .hud {
+    height: 30px;
+    margin: 0 var(--chrome-r, 0px) 0 var(--chrome-l, 0px);
+  }
+}

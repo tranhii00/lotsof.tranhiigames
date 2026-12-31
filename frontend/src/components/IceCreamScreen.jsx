@@ -9,6 +9,7 @@ import { IceScene } from '../canvas/iceScene';
 import { useStillTouch } from '../hooks/useStillTouch';
 import { socket } from '../socket';
 import { IcePredictor } from '../utils/icePredictor';
+import { pageGap } from '../utils/pageGap';
 import { sfx } from '../utils/sfx';
 import { detectHybrid, detectTouch } from '../utils/touch';
 import { isUiFocused } from '../utils/uiFocus';
@@ -200,7 +201,7 @@ export default function IceCreamScreen({
     // The arena gets whatever height the score bar and controls leave free, so nothing scrolls
     const fitPage = () => {
       const top = wrap.getBoundingClientRect().top + window.scrollY;
-      const free = window.innerHeight - top - (wrap.offsetHeight - arena.offsetHeight) - PAGE_GAP;
+      const free = window.innerHeight - top - (wrap.offsetHeight - arena.offsetHeight) - pageGap(wrap, PAGE_GAP);
       const next = Math.max(MIN_ARENA_H, Math.floor(free));
       if (Math.abs(next - arenaH) < 2) return; // Rounding must not make it flip back and forth
       arenaH = next;
@@ -601,6 +602,7 @@ export default function IceCreamScreen({
       <div
         ref={wrapRef}
         className={`${styles.wrap} ${touchUi ? styles.wrapTouch : ''}`}
+        data-side-hud
         style={{ '--ratio': WORLD_W / WORLD_H }}
         data-mode={mode}
         data-solo-rink={solo || undefined} // The note about my room keeps off the rink, see RoomCall.module.css
@@ -692,7 +694,7 @@ export default function IceCreamScreen({
 
         <div ref={stageRef} className={styles.stage}>
           <div ref={arenaRef} className={styles.arena}>
-            <canvas ref={canvasRef} className={styles.canvas} role="img" aria-label="Sân kem băng" />
+            <canvas ref={canvasRef} className={styles.canvas} role="img" aria-label="Sân kem băng" data-glow />
 
             <div className={styles.tagLayer} aria-hidden="true">
               {roster.map((r) => (

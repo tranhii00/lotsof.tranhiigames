@@ -455,3 +455,14 @@ img.face {
     animation: none !important;
   }
 }
+
+/* In GameShell on a phone held sideways the jungle goes from edge to edge; the players stand below its buttons */
+@media (orientation: landscape) and (max-height: 560px) {
+  .table[data-lying] {
+    padding: calc(var(--in-t, 4px) + 1px) var(--in-r, 6px) var(--in-b, 5px) var(--in-l, 6px);
+  }
+
+  .table[data-lying] .panel {
+    margin-top: var(--chrome-h, 0px);
+  }
+}

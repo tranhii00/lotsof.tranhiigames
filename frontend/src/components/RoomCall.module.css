@@ -1,7 +1,7 @@
 .call {
   --x: -50%;
   position: fixed;
-  top: max(6px, env(safe-area-inset-top));
+  top: max(6px, var(--safe-top));
   left: 50%;
   z-index: 700;
   width: max-content;
@@ -73,13 +73,13 @@
 /* Below the bar of the game, whose way back and sound must stay in reach */
 @media (max-width: 760px) {
   .call {
-    top: calc(max(6px, env(safe-area-inset-top)) + 58px);
+    top: calc(max(6px, var(--safe-top)) + 58px);
   }
 }
 
 /* Playing alone: that bar stands in the middle on wide screens as well */
 .solo {
-  top: calc(max(6px, env(safe-area-inset-top)) + 58px);
+  top: calc(max(6px, var(--safe-top)) + 58px);
 }
 
 /* Under the note about my room, if that one is there: RoomCall says how much room it takes */

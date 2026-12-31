@@ -588,3 +588,18 @@
     animation: none !important;
   }
 }
+
+/* In GameShell on a phone held sideways: no frame, and the players stand below its buttons */
+@media (orientation: landscape) and (max-height: 560px) {
+  .table[data-wide] {
+    border: 0;
+    border-radius: 0;
+    padding-block: 5px;
+    background: radial-gradient(ellipse 50% 70% at 50% 45%, #27435a 0%, #111b30 75%, #0d1424 100%);
+    box-shadow: 0 0 0 100px #0d1424;
+  }
+
+  .table[data-wide] :is(.panel_tl, .panel_tr) {
+    margin-top: var(--chrome-h, 0px);
+  }
+}

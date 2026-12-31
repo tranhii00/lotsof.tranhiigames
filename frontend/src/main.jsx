@@ -1,13 +1,7 @@
-import React from 'react'
-import ReactDOM from 'react-dom/client'
-import App from './App.jsx'
-import CrashScreen from './components/CrashScreen.jsx'
 import './index.css'
+import { holdSideways, wantsFrame } from './utils/sideways'
 
-ReactDOM.createRoot(document.getElementById('root')).render(
-  <React.StrictMode>
-    <CrashScreen>
-      <App />
-    </CrashScreen>
-  </React.StrictMode>
-)
+const root = document.getElementById('root')
+
+if (wantsFrame()) holdSideways(root)
+else import('./start.jsx').then(({ start }) => start(root))

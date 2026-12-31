@@ -138,6 +138,7 @@ export default function EnglishWordBuilderScreen({
       onChat={onChat}
       onLeave={onLeave}
       onForfeit={onForfeit}
+      compactLandscape
       headerCenter={
         phase === 'setting' && timerInfo ? (
           <Timer timerInfo={timerInfo} turnDuration={timerInfo.duration} />

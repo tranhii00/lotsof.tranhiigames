@@ -4,7 +4,7 @@
   z-index: 200;
   display: grid;
   place-items: center;
-  padding: max(10px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom));
+  padding: max(10px, var(--safe-top)) 10px max(10px, var(--safe-bottom));
   background: rgba(2, 12, 12, 0.72);
 }
 

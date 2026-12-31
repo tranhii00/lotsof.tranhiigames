@@ -8,7 +8,7 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: max(9px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 9px max(16px, env(safe-area-inset-left));
+  padding: max(9px, var(--safe-top)) max(16px, var(--safe-right)) 9px max(16px, var(--safe-left));
   font-size: 0.84rem;
   font-weight: 700;
   text-align: center;

@@ -3,6 +3,7 @@ import { ARROWS } from '../../shared/archerData.js';
 import { KEY_JUMP, KEY_LEFT, KEY_RIGHT } from '../../shared/archerRules.js';
 import { ARENA_RATIO, ArcherScene } from '../canvas/archerScene';
 import { useStillTouch } from '../hooks/useStillTouch';
+import { pageGap } from '../utils/pageGap';
 import { sfx } from '../utils/sfx';
 import { detectHybrid, detectTouch } from '../utils/touch';
 import { tiltAim } from '../utils/archerAim';
@@ -80,7 +81,7 @@ export default function ArcherStage({ source, syncToken = 0, meId, colors, playi
     let size = '';
     const fit = () => {
       const top = wrap.getBoundingClientRect().top + window.scrollY;
-      const next = Math.max(160, Math.floor(window.innerHeight - top - bottomGap));
+      const next = Math.max(160, Math.floor(window.innerHeight - top - pageGap(wrap, bottomGap)));
       if (Math.abs(next - height) >= 2) {
         height = next;
         wrap.style.height = `${next}px`;
@@ -375,7 +376,7 @@ export default function ArcherStage({ source, syncToken = 0, meId, colors, playi
     <div ref={wrapRef} className={`${styles.wrap} ${touchUi && meId ? styles.touch : ''} ${meId ? '' : styles.watching}`}>
       <div ref={slotRef} className={styles.slot}>
         <div ref={arenaRef} className={styles.arena}>
-          <canvas ref={canvasRef} className={styles.canvas} role="img" aria-label="Sân bắn cung" />
+          <canvas ref={canvasRef} className={styles.canvas} role="img" aria-label="Sân bắn cung" data-glow />
           {children}
         </div>
         <div ref={bandRef} className={styles.band} aria-hidden="true" />

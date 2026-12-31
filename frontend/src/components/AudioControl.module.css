@@ -161,3 +161,45 @@
     width: 28px;
   }
 }
+
+.musicRow {
+  display: none;
+}
+
+/* In a match on a phone held sideways there is room for one button: the switch for the music moves into the panel */
+@media (orientation: landscape) and (max-height: 560px) {
+  :global(html.in-match) .pill {
+    padding: 0;
+    border-radius: var(--r-md);
+    background: rgba(8, 11, 20, 0.62);
+    border-color: rgba(255, 255, 255, 0.18);
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+
+  :global(html.in-match) .compact .playToggle {
+    display: none;
+  }
+
+  :global(html.in-match) .compact .mixerBtn {
+    width: 30px;
+    height: 28px;
+    color: #fff;
+  }
+
+  :global(html.in-match) .compact .mixerBtn::after {
+    inset: -5px -2px -9px;
+  }
+
+  :global(html.in-match) .musicRow {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 38px;
+    padding: 0 12px;
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+    font-size: 0.82rem;
+    font-weight: 700;
+  }
+}

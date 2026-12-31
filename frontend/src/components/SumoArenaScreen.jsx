@@ -492,7 +492,7 @@ export default function SumoArenaScreen({
       canForfeit={!sumo.eliminated?.[socketId]}
       compactLandscape
     >
-      <div ref={wrapRef} className={styles.wrap}>
+      <div ref={wrapRef} className={styles.wrap} data-bleed>
         <div className={styles.hud}>
           <span className={`${styles.roundBadge} tabular-nums`}>
             Round {sumo.round}

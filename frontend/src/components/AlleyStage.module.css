@@ -37,7 +37,7 @@
   display: grid;
   grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
   gap: 8px;
-  padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  padding: max(8px, var(--safe-top)) max(10px, var(--safe-right)) max(10px, var(--safe-bottom)) max(10px, var(--safe-left));
 }
 
 /* In a room it shares the page with the bar on top and the chat; its height is measured */
@@ -690,7 +690,7 @@
   }
 
   .match:not(.inRoom) {
-    padding-top: max(4px, env(safe-area-inset-top));
+    padding-top: max(4px, var(--safe-top));
   }
 
   .head .quiet {
@@ -751,5 +751,17 @@
 
   .overlay > .primary {
     min-height: 36px;
+  }
+}
+
+/* In GameShell on a phone held sideways the coins share the line of its buttons */
+@media (orientation: landscape) and (max-height: 560px) {
+  .inRoom .head {
+    height: 30px;
+    margin: 0 var(--chrome-r, 0px) 0 var(--chrome-l, 0px);
+  }
+
+  .inRoom .touch {
+    --side: clamp(108px, 15cqw, 150px);
   }
 }

@@ -841,7 +841,7 @@ export default function MovingScreen({
       foldingChat
       compactLandscape
     >
-      <div ref={wrapRef} className={styles.wrap}>
+      <div ref={wrapRef} className={styles.wrap} data-bleed>
         <div ref={hudRef} className={styles.hud}>
           <div className={styles.hudInfo}>
             {moving.stages > 1 && (

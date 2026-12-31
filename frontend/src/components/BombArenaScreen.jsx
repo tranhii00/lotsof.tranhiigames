@@ -6,6 +6,7 @@ import { BombScene } from '../canvas/bombScene';
 import { useStillTouch } from '../hooks/useStillTouch';
 import { socket } from '../socket';
 import { BombPredictor } from '../utils/bombPredictor';
+import { pageGap } from '../utils/pageGap';
 import { sfx } from '../utils/sfx';
 import { isUiFocused } from '../utils/uiFocus';
 import GameShell from './GameShell';
@@ -164,7 +165,7 @@ export default function BombArenaScreen({
     // The arena gets whatever height the score bar, items and controls leave free, so nothing scrolls
     const fitPage = () => {
       const top = wrap.getBoundingClientRect().top + window.scrollY;
-      const free = window.innerHeight - top - (wrap.offsetHeight - arena.offsetHeight) - PAGE_GAP;
+      const free = window.innerHeight - top - (wrap.offsetHeight - arena.offsetHeight) - pageGap(wrap, PAGE_GAP);
       const next = Math.max(MIN_ARENA_H, Math.floor(free));
       if (Math.abs(next - arenaH) < 2) return; // Rounding must not make it flip back and forth
       arenaH = next;
@@ -505,6 +506,7 @@ export default function BombArenaScreen({
       <div
         ref={wrapRef}
         className={`${styles.wrap} ${touchUi ? styles.wrapTouch : ''}`}
+        data-side-hud
         style={{ '--ratio': WORLD_W / WORLD_H, '--p-self': colorOf(mePlayer) }}
       >
         <div className={styles.hud}>
@@ -553,7 +555,7 @@ export default function BombArenaScreen({
 
         <div ref={stageRef} className={styles.stage}>
           <div ref={arenaRef} className={styles.arena}>
-            <canvas ref={canvasRef} className={styles.canvas} role="img" aria-label="Sân đặt bom" />
+            <canvas ref={canvasRef} className={styles.canvas} role="img" aria-label="Sân đặt bom" data-glow />
 
             <div className={styles.tagLayer} aria-hidden="true">
               {Object.keys(bomb.initialPlayers).map((id) => (

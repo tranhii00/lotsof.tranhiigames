@@ -181,9 +181,10 @@ export default function OthelloScreen({
       onLeave={onLeave}
       onForfeit={onForfeit}
       canForfeit={!othello.gameEnded}
+      compactLandscape
       headerCenter={<Timer timerInfo={timerInfo} turnDuration={othello.turnDuration} />}
     >
-      <div className={styles.arena}>
+      <div className={styles.arena} data-board-stage>
         {/* Player Turn & Disc Count Strip */}
         <div className={styles.turnBar}>
           <div

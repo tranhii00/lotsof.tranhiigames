@@ -44,9 +44,10 @@ export default function GameScreen({
       onLeave={onLeave}
       onForfeit={onForfeit}
       canForfeit={!caro.gameEnded}
+      compactLandscape
       headerCenter={<Timer timerInfo={timerInfo} turnDuration={caro.turnDuration} />}
     >
-      <div className={styles.arena}>
+      <div className={styles.arena} data-board-stage>
         {/* Player Turn Strip */}
         <div className={styles.turnBar}>
           <div className={`${styles.playerChip} ${caro.turn === 'X' && !caro.gameEnded ? styles.activeX : ''}`}>

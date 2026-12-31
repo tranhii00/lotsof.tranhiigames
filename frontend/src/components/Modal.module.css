@@ -332,7 +332,7 @@
 /* Floating bar when inspecting final board */
 .reviewBar {
   position: fixed;
-  bottom: max(16px, env(safe-area-inset-bottom));
+  bottom: max(16px, var(--safe-bottom));
   left: 50%;
   transform: translateX(-50%);
   z-index: 860;

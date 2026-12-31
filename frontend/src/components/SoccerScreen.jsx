@@ -14,6 +14,7 @@ import { SoccerScene } from '../canvas/soccerScene';
 import { useStillTouch } from '../hooks/useStillTouch';
 import { socket } from '../socket';
 import { SoccerPredictor } from '../utils/soccerPredictor';
+import { pageGap } from '../utils/pageGap';
 import { sfx } from '../utils/sfx';
 import { isUiFocused } from '../utils/uiFocus';
 import GameShell from './GameShell';
@@ -159,7 +160,7 @@ export default function SoccerScreen({
       const fills = getComputedStyle(stage).flexGrow === '1';
       const bar = fills && stage.querySelector('[data-below-pitch]');
       const others = wrap.offsetHeight - (fills ? stage : arena).offsetHeight + (bar ? bar.offsetHeight + 5 : 0);
-      const free = window.innerHeight - top - others - PAGE_GAP;
+      const free = window.innerHeight - top - others - pageGap(wrap, PAGE_GAP);
       const next = Math.max(MIN_ARENA_H, Math.floor(free));
       if (Math.abs(next - arenaH) < 2) return; // Rounding must not make it flip back and forth
       arenaH = next;
@@ -461,7 +462,7 @@ export default function SoccerScreen({
 
         <div ref={stageRef} className={styles.stage}>
           <div ref={arenaRef} className={styles.arena}>
-            <canvas ref={canvasRef} className={styles.canvas} role="img" aria-label="Sân bóng" />
+            <canvas ref={canvasRef} className={styles.canvas} role="img" aria-label="Sân bóng" data-glow />
 
             <div className={styles.tagLayer} aria-hidden="true">
               {soccer.roster.map((r) => (
