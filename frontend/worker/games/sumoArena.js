@@ -337,7 +337,9 @@ export async function eliminateSumoPlayer(ctx, room, removedId, reason = 'forfei
 
   // The last person has won, whatever the computer players are doing; with nobody left it is over too
   const people = Object.keys(room.players).filter((id) => !gs.eliminated[id]);
-  const remaining = people.length > 1 ? [...people, ...Object.keys(gs.bots || {})] : people;
+  // So has a side when the last person of the other one leaves. People who play together against computers go on
+  const emptied = gs.teamMap && !people.some((id) => gs.teamMap[id] === gs.teamMap[removedId]);
+  const remaining = people.length > 1 && !emptied ? [...people, ...Object.keys(gs.bots || {})] : people;
   const sides = gs.teamMap ? [...new Set(remaining.map((id) => gs.teamMap[id]))] : remaining;
   if (sides.length <= 1) {
     await ctx.clearAlarm();

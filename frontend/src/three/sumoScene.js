@@ -253,6 +253,8 @@ export class SumoScene {
     this.showCrown(null);
     for (const actor of this.actors.values()) this._removeActor(actor);
     this.actors.clear();
+    const tileCount = tileStates.length || SUMO_TILES.length;
+    this._setRings(ALL_SUMO_TILES[tileCount - 1].ring); // Before the seats around the arena
 
     players.forEach((p, i) => {
       const root = new Group();
@@ -304,8 +306,6 @@ export class SumoScene {
       marker.visible = false;
     });
 
-    const tileCount = tileStates.length || SUMO_TILES.length;
-    this._setRings(ALL_SUMO_TILES[tileCount - 1].ring);
     this._buildThings(this.map, this.ringCount);
     this.tiles.forEach((t, i) => {
       t.state = i < tileCount ? Number(tileStates[i] ?? TILE_SOLID) : TILE_GONE; // The outermost ring is for many players only
@@ -775,6 +775,7 @@ export class SumoScene {
         actor.root.visible = true;
       } else {
         if (!actor.sitting) return;
+        actor.root.visible = !state?.out; // Gave up or left
         actor.squash = damp(actor.squash, 0, 8, dt);
         actor.root.position.y = -1.1 + Math.sin(this.time * 1.7 + actor.seat.x) * 0.1;
         actor.model.position.y = Math.abs(Math.sin(this.time * 20)) * actor.squash * 0.4;

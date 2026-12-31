@@ -180,6 +180,13 @@ describe('Sumo: those who fell, and the crown', () => {
     expect(crowdGains(rt).b.place).toBe(1);
   });
 
+  it('never leaves the crown over the water', () => {
+    const rt = createSumoRuntime(['a', 'b'], { now: 0, rules: { ...RULES, mode: 'crown', map: 'bumper' } });
+    rt.dropPlan = ALL_SUMO_TILES.filter((t) => t.ring <= 1).map((t) => ({ id: t.id, warnAt: 0, dropAt: 1 }));
+    stepSumoRuntime(rt, 5000, DT);
+    expect(isSupported(rt.crown.x, rt.crown.y, rt.tiles)).toBe(true);
+  });
+
   it('brings people back into a crown round, and ends it in time', () => {
     const rt = createSumoRuntime(['a', 'b'], { now: 0, rules: { ...RULES, mode: 'crown' } });
     rt.players.a.x = 50;
@@ -250,6 +257,26 @@ describe('Sumo: computer players in a room', () => {
     await eliminateSumoPlayer(ctx, room, 'b', 'forfeit');
     expect(room.status).toBe('finished');
     expect(ctx.wins).toEqual(['a']);
+  });
+
+  it('ends for a team when the last person of the other side leaves, but friends go on against computers', async () => {
+    const ctx = mockCtx();
+    const room = roomOf(['a', 'b', 'c', 'd'], { bots: 6, teamMode: 'teams', teamCount: 2 });
+    await initSumoArena(ctx, room);
+    Object.assign(room.gameState.teamMap, { a: 'A', b: 'A', c: 'B', d: 'B', bot1: 'A', bot2: 'B' });
+    await eliminateSumoPlayer(ctx, room, 'c');
+    expect(room.status).toBe('playing');
+    expect(ctx.sumoRuntime && roundView(ctx.sumoRuntime).players.c.out).toBe(true);
+    await eliminateSumoPlayer(ctx, room, 'd');
+    expect(room.status).toBe('finished');
+    expect(ctx.wins).toEqual(['a', 'b']);
+
+    const friends = roomOf(['a', 'b', 'c', 'd'], { bots: 6, teamMode: 'teams', teamCount: 2 });
+    const ctx2 = mockCtx();
+    await initSumoArena(ctx2, friends);
+    Object.assign(friends.gameState.teamMap, { a: 'A', b: 'A', c: 'A', d: 'A', bot1: 'B', bot2: 'B' });
+    await eliminateSumoPlayer(ctx2, friends, 'c');
+    expect(friends.status).toBe('playing');
   });
 
   it('plays the same arena again when the server lost its memory, and another one next round', async () => {

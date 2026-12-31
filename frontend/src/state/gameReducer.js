@@ -113,12 +113,6 @@ export const initialSumoState = () => ({
   items: [],
   crown: null,
   hold: {},
-  rules: null, // { skills, items, map, card, mode }, see shared/sumoRound.js
-  seed: 0,
-  bots: {}, // Computer players of this match, like `players`
-  items: [],
-  crown: null,
-  hold: {},
   roundEndInfo: null,
   syncToken: 0,
 });

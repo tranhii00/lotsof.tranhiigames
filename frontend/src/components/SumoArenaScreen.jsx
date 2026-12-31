@@ -135,6 +135,7 @@ export default function SumoArenaScreen({
   const [touchUi, setTouchUi] = useState(() => Boolean(socketId) && detectTouch());
   const [isHybrid] = useState(() => Boolean(socketId) && detectHybrid());
   const [aliveMap, setAliveMap] = useState({});
+  const [quitMap, setQuitMap] = useState({}); // Who gave up or left during this round
   const [feed, setFeed] = useState([]);
   const [startCue, setStartCue] = useState(null); // 'ready' | 'go' | null
   const [showBoard, setShowBoard] = useState(false);
@@ -225,7 +226,7 @@ export default function SumoArenaScreen({
       const { sim } = predictorRef.current;
       const inp = inputRef.current;
       const now = performance.now();
-      if (!s.rules?.skills || s.rules.mode !== 'last' || !isLive() || link.paused || !sim[socketId] || sim[socketId].alive || s.eliminated?.[socketId] || now < inp.snowAt) return;
+      if (!s.rules?.skills || s.rules.mode !== 'last' || !isLive() || link.paused || !sim[socketId] || sim[socketId].alive || sim[socketId].out || s.eliminated?.[socketId] || now < inp.snowAt) return;
       const foes = Object.values(sim).filter((p) => p.alive && !(s.teamMap && s.teamMap[p.id] === s.teamMap[socketId]));
       const foe = foes[Math.floor(Math.random() * foes.length)];
       const to = spot || (foe && { x: foe.x + foe.vx * 0.5, y: foe.y + foe.vy * 0.5 });
@@ -374,6 +375,7 @@ export default function SumoArenaScreen({
     tilesRef.current = initialTiles;
     bumpFxAtRef.current.clear();
     setAliveMap(Object.fromEntries(ids.map((id) => [id, initialPlayers[id].alive])));
+    setQuitMap(Object.fromEntries(ids.filter((id) => initialPlayers[id].out).map((id) => [id, true])));
     setFeed([]);
 
     const inp = inputRef.current;
@@ -464,6 +466,10 @@ export default function SumoArenaScreen({
         const ids = Object.keys(payload.players);
         const same = ids.every((id) => prev[id] === payload.players[id].alive);
         return same ? prev : Object.fromEntries(ids.map((id) => [id, payload.players[id].alive]));
+      });
+      setQuitMap((prev) => {
+        const gone = Object.keys(payload.players).filter((id) => payload.players[id].out && !prev[id]);
+        return gone.length ? { ...prev, ...Object.fromEntries(gone.map((id) => [id, true])) } : prev;
       });
     };
 
@@ -609,13 +615,14 @@ export default function SumoArenaScreen({
   };
 
   const colorOf = (p, idx = 0) => PLAYER_COLORS[(p?.slotIndex ?? idx) % PLAYER_COLORS.length];
-  const iAmOut = aliveMap[socketId] === false || Boolean(sumo.eliminated?.[socketId]);
+  const iQuit = Boolean(sumo.eliminated?.[socketId] || quitMap[socketId]);
+  const iAmOut = aliveMap[socketId] === false || iQuit;
   const roundEnd = sumo.phase === 'round_end' ? sumo.roundEndInfo : null;
   const { teamMap } = sumo;
   const crowd = sumo.style === 'crowd' || (!teamMap && activePlayers.length > 4); // Too many for one chip each
   const rules = sumo.rules;
   const skills = Boolean(rules?.skills);
-  const canThrow = skills && rules.mode === 'last' && iAmOut && Boolean(aliveMap[socketId] === false) && !sumo.eliminated?.[socketId];
+  const canThrow = skills && rules.mode === 'last' && iAmOut && aliveMap[socketId] === false && !iQuit;
   const card = rules ? sumoCard(rules.card) : null;
   const goal = crownHold(Object.keys(sumo.initialPlayers).length);
   const holder = crown.by ? cast[crown.by] : null;
@@ -652,7 +659,7 @@ export default function SumoArenaScreen({
       onChat={onChat}
       onForfeit={onForfeit}
       onLeave={onLeave}
-      canForfeit={!solo && !sumo.eliminated?.[socketId]}
+      canForfeit={!solo && !iQuit}
       solo={solo}
       compactLandscape
     >
@@ -852,7 +859,7 @@ export default function SumoArenaScreen({
 
             {iAmOut && sumo.phase === 'fighting' && (
               <div className={styles.outPill}>
-                {canThrow ? (touchUi ? 'Rớt rồi! Chạm lên đài để ném tuyết' : 'Rớt rồi! Bấm chuột lên đài để ném tuyết') : skills && rules.mode === 'crown' && !sumo.eliminated?.[socketId] ? 'Sắp trở lại...' : 'Bạn đã rớt đài — đang xem trận'}
+                {canThrow ? (touchUi ? 'Rớt rồi! Chạm lên đài để ném tuyết' : 'Rớt rồi! Bấm chuột lên đài để ném tuyết') : skills && rules.mode === 'crown' && !iQuit ? 'Sắp trở lại...' : iQuit ? 'Bạn đã đầu hàng, đang xem trận' : 'Bạn đã rớt đài — đang xem trận'}
               </div>
             )}
             {children}

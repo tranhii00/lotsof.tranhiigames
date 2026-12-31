@@ -142,7 +142,7 @@ export function createSumoRuntime(
 
 const round2 = (v) => Math.round(v * 100) / 100;
 /** Only sent when they say something, so the old game keeps its small packets. */
-const EXTRAS = ['ch', 'chT', 'dk', 'brT', 'bcT', 'stT', 'heat', 'big', 'spr', 'bub', 'spk', 'safe', 'crown'];
+const EXTRAS = ['ch', 'chT', 'dk', 'brT', 'bcT', 'stT', 'heat', 'big', 'spr', 'bub', 'spk', 'safe', 'crown', 'out'];
 
 export function serializePlayers(players) {
   const out = {};
@@ -182,8 +182,9 @@ function freeTile(rt, now, { far = 1.7, maxRing = 9, keepMs = 4_000 } = {}) {
 }
 
 function crownSpot(rt) {
-  const middle = ALL_SUMO_TILES.filter((t) => solid(rt, t.id) && t.ring <= 3 && !(rt.rules.map === 'bumper' && t.ring > 1));
-  const [t] = middle; // The tiles are in order from the middle outwards
+  const bumpers = rt.rules.map === 'bumper' ? bumpersOf(rt.world.rings, ALL_SUMO_TILES) : [];
+  // The tiles are in order from the middle outwards
+  const t = ALL_SUMO_TILES.find((o) => solid(rt, o.id) && bumpers.every((b) => b.id !== o.id));
   return t ? { x: t.x, y: t.y } : { x: 0, y: 0 };
 }
 
