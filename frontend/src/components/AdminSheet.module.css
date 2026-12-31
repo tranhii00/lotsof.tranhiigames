@@ -1,0 +1,100 @@
+/* The owner's page. The window itself and its rows come from AccountSheet.module.css */
+.wide.wide {
+  max-width: 640px;
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tabs {
+  flex: 1 1 270px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--r-lg);
+  background: var(--surface-inset);
+}
+
+.tabs button {
+  min-height: 44px;
+  padding: 0 4px;
+  border-radius: var(--r-md);
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: var(--text-secondary);
+}
+
+.tabs .tabOn {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.back {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+/* 16px: a smaller field makes an iPhone zoom in */
+.field {
+  width: 100%;
+  min-width: 0;
+  height: 46px;
+  flex-shrink: 0;
+  padding: 0 12px;
+  border-radius: var(--r-md);
+  background: var(--surface-inset);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  font-size: 16px;
+}
+
+.field option {
+  background: var(--bg-elevated);
+  color: var(--text);
+}
+
+.pick {
+  width: 100%;
+  min-height: 52px;
+  text-align: left;
+}
+
+.go {
+  font-size: 1.3rem;
+  color: var(--muted);
+}
+
+.people {
+  overflow-wrap: anywhere;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.when {
+  flex-shrink: 0;
+  max-width: 40%;
+  text-align: right;
+}
+
+.more {
+  flex: none;
+  width: 100%;
+}
+
+.code {
+  user-select: all;
+  -webkit-user-select: all;
+  font-family: var(--font-mono);
+}

@@ -6,7 +6,7 @@ import { useSoloGame } from './hooks/useSoloGame';
 import { useRoomBack } from './hooks/useRoomBack';
 import { RoomContext } from './state/RoomContext';
 import { fetchTicket, livesInLobby, needsName, startAccount, syncIfChanged, takeLoginNote, useAccount, wasSignedIn } from './utils/account';
-import { introduceAgain, inviteFriend, openFriends } from './utils/friends';
+import { introduceAgain, inviteFriend, openFriends, tellDoing } from './utils/friends';
 import { inApp } from './utils/inApp';
 import { startDucking } from './utils/ducking';
 import { markDoorUsed } from './utils/introSeen';
@@ -186,6 +186,12 @@ export default function App() {
   useEffect(() => {
     if (roomId && screen !== 'menu' && connStatus === 'connected' && !room.spectating && toldSolo !== solo.game) tellSolo(solo.game);
   }, [roomId, screen, connStatus, room.spectating, toldSolo, solo.game, tellSolo]);
+
+  // What I am doing, for the owner's page
+  const doing = playingSolo ? `solo:${solo.game}` : GAME_META[screen] ? `${room.spectating ? 'watch:' : ''}${screen}` : screen === 'menu' ? '' : 'room';
+  useEffect(() => {
+    tellDoing(doing);
+  }, [doing]);
 
   // ── Account ────────────────────────────────────────────────────
   useEffect(() => {

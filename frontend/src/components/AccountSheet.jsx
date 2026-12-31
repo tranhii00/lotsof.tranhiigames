@@ -226,7 +226,7 @@ function Mine() {
         </button>
       </div>
       <p className={styles.note}>
-        Chỉ mình bạn xem được trang này. <a href="/quyen-rieng-tu.html" target="_blank" rel="noreferrer">Quyền riêng tư</a>
+        Bạn và người quản lý trang xem được trang này. <a href="/quyen-rieng-tu.html" target="_blank" rel="noreferrer">Quyền riêng tư</a>
       </p>
     </>
   );

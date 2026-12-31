@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 export const inviteUrl = (roomId) => `${window.location.origin}/?room=${roomId}`;
 
+/** Typed where the code of a room goes, it opens the owner's page. No secret: the server decides who may see anything. */
+export const isAdminCode = (code) => code === '00';
+
 /** Accepts a bare code as well as a whole invite link. */
 export function extractRoomCode(raw) {
   const str = String(raw || '').trim();

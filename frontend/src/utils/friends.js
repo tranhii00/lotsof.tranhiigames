@@ -49,9 +49,13 @@ let retry = 0;
 let heardAt = 0;
 let shown = ''; // My name and character as the account has them...
 let brought = ''; // ...and as the hub got them last
+let doing = ''; // What I am doing, see shared/activity.js...
+let toldDoing = ''; // ...and as the hub knows it
+let metAt = 0; // When the hub last said anything
 
 function hear(raw) {
   heardAt = Date.now();
+  metAt = heardAt;
   if (raw === 'pong') return;
   let m;
   try {
@@ -65,6 +69,7 @@ function hear(raw) {
     const { hidden, friends, asks, sent, plans } = m;
     update({ on: true, hidden, friends, asks, sent, plans });
     if (brought !== shown) introduceAgain(shown); // It changed while the connection was being made
+    tellDoing(doing);
   }
   if (m.t === 'invite') {
     const others = state.invites.filter((i) => i.room !== m.room && serverNow() - i.at < INVITE_LIFE_MS);
@@ -89,6 +94,12 @@ function hangUp() {
   if (state.on) update({ on: false, called: {} });
 }
 
+/** gap: a short break in the connection is not a new visit. */
+function hello(ticket) {
+  toldDoing = doing;
+  return { t: 'hi', ticket, client, doing, ...(metAt ? { gap: Date.now() - metAt } : {}) };
+}
+
 async function connect() {
   clearTimeout(retry);
   if (!wanted || ws) return;
@@ -106,7 +117,7 @@ async function connect() {
   const next = new WebSocket(`${wsOrigin()}/ws/friends`);
   ws = next;
   heardAt = Date.now();
-  next.onopen = () => next.send(JSON.stringify({ t: 'hi', ticket, client }));
+  next.onopen = () => next.send(JSON.stringify(hello(ticket)));
   next.onmessage = (e) => ws === next && hear(e.data);
   next.onclose = () => {
     if (ws !== next) return;
@@ -155,11 +166,19 @@ export async function introduceAgain(as) {
   brought = as;
   try {
     const ticket = await fetchTicket(FRIENDS_ROOM, client);
-    if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ t: 'hi', ticket, client }));
+    if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(hello(ticket)));
     else brought = '';
   } catch {
     brought = ''; // Tried again with the next news from the hub
   }
+}
+
+/** Which game I am in. Friends are not told; the owner of the site can see it. */
+export function tellDoing(code) {
+  doing = code;
+  if (!state.on || toldDoing === code || ws?.readyState !== WebSocket.OPEN) return; // The next connection brings it
+  toldDoing = code;
+  ws.send(JSON.stringify({ t: 'at', doing: code }));
 }
 
 // ── What I can do ────────────────────────────────────────────────

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AVATARS, sanitizeAvatar } from '../constants';
-import { extractRoomCode } from '../utils/invite';
+import { extractRoomCode, isAdminCode } from '../utils/invite';
 import { bgm } from '../utils/bgm';
 import { livesInLobby, logout, needsName, useAccount, wasSignedIn } from '../utils/account';
 import { doorUsed, introSeen, markDoorUsed, markIntroSeen, wantsLessMotion } from '../utils/introSeen';
 import { loadProfile, saveProfile } from '../utils/profile';
+import AdminSheet from './AdminSheet';
 import AvatarPicker from './AvatarPicker';
 import DoorAccount from './DoorAccount';
 import IntroStage from './IntroStage';
@@ -22,6 +23,7 @@ export default function FrontDoor({ myName, myAvatar, inviteRoomId, justSignedIn
   const [avatar, setAvatar] = useState(() => sanitizeAvatar(myAvatar));
   const [code, setCode] = useState('');
   const [codeError, setCodeError] = useState('');
+  const [admin, setAdmin] = useState(false);
   const [nameError, setNameError] = useState('');
   const [still] = useState(wantsLessMotion);
   // Somebody with an invite wants to get to their friends, not to watch a film. The others see it on their first visit, and
@@ -131,6 +133,12 @@ export default function FrontDoor({ myName, myAvatar, inviteRoomId, justSignedIn
 
   const join = (raw) => {
     const rid = extractRoomCode(raw);
+    if (isAdminCode(rid)) {
+      forgetError();
+      setCode('');
+      setAdmin(true);
+      return;
+    }
     if (rid.length !== 6) {
       setCodeError('Mã phòng gồm đúng 6 ký tự, ví dụ AB12CD.');
       return;
@@ -304,6 +312,7 @@ export default function FrontDoor({ myName, myAvatar, inviteRoomId, justSignedIn
 
         {!naming && <RecentRooms busy={busy} onJoin={join} />}
       </div>
+      {admin && <AdminSheet onClose={() => setAdmin(false)} />}
     </div>
   );
 }

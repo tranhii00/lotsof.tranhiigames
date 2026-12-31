@@ -2,6 +2,7 @@
 // own storage, so none of it touches the accounts database and its daily quota. People are known here only by their
 // public code, never by the id of their account.
 import { DurableObject } from 'cloudflare:workers';
+import { cleanDoing } from '../shared/activity.js';
 import { GAME_META } from '../shared/protocol.js';
 import {
   FRIENDS_ROOM,
@@ -16,6 +17,7 @@ import {
   isRoomCode,
 } from '../shared/friends.js';
 import { readTicket } from './account/crypto.js';
+import { Visits } from './visits.js';
 
 const STALE_MS = 150_000; // No ping for this long: the connection is dead, whatever it says. Hidden tabs ping once a minute
 const OPENING_MS = 20_000; // So long one person has to open the room of a date before somebody else may
@@ -38,6 +40,7 @@ export class FriendsHub extends DurableObject {
     this.sql('CREATE INDEX IF NOT EXISTS ties_y ON ties (y)');
     this.sql('CREATE TABLE IF NOT EXISTS plans (id TEXT PRIMARY KEY, value TEXT NOT NULL)');
     this.plans = new Map(this.sql('SELECT id, value FROM plans').map((r) => [r.id, JSON.parse(r.value)]));
+    this.visits = new Visits((query, ...values) => this.sql(query, ...values));
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong')); // Answered without waking this object
   }
 
@@ -76,14 +79,18 @@ export class FriendsHub extends DurableObject {
     return this.ctx.getWebSockets().filter((ws) => ws.deserializeAttachment()?.pub === pub);
   }
 
+  /** The last sign of life on this connection. */
+  heardOn(ws) {
+    return Math.max(ws.deserializeAttachment()?.at || 0, this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() || 0);
+  }
+
   /** Everybody with a page open right now. Who hides that is left out where it is shown. */
   onlineNow() {
     const since = Date.now() - STALE_MS;
     const online = new Set();
     for (const ws of this.ctx.getWebSockets()) {
-      const at = ws.deserializeAttachment();
-      const seen = Math.max(at?.at || 0, this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() || 0);
-      if (at?.pub && seen > since) online.add(at.pub);
+      const pub = ws.deserializeAttachment()?.pub;
+      if (pub && this.heardOn(ws) > since) online.add(pub);
     }
     return online;
   }
@@ -161,6 +168,7 @@ export class FriendsHub extends DurableObject {
     }
     const me = ws.deserializeAttachment()?.pub;
     if (!me || this.tooFast(me)) return;
+    if (m.t === 'at') ws.serializeAttachment({ ...ws.deserializeAttachment(), doing: cleanDoing(m.doing) });
     if (m.t === 'look') this.publish(me);
     if (m.t === 'hide') this.hide(me, m.on === true);
     if (isPub(m.pub) && m.pub !== me) {
@@ -179,8 +187,8 @@ export class FriendsHub extends DurableObject {
     }
   }
 
-  /** The first message, and again whenever the name or the character changed. */
-  async hello(ws, { ticket, client }) {
+  /** The first message, and again whenever the name or the character changed. gap: so long ago the page last heard from here. */
+  async hello(ws, { ticket, client, doing, gap }) {
     const who = await readTicket(this.env, ticket, { room: FRIENDS_ROOM, client: String(client || '') });
     if (!isPub(who?.p)) {
       ws.close(4001, 'ticket');
@@ -192,24 +200,34 @@ export class FriendsHub extends DurableObject {
     if (!old || old.name !== name || old.avatar !== avatar) {
       this.sql('INSERT OR REPLACE INTO people (pub, name, avatar, hidden) VALUES (?, ?, ?, ?)', pub, name, avatar, old?.hidden || 0);
     }
-    ws.serializeAttachment({ pub, at: Date.now() });
+    const now = Date.now();
+    const heard = Number.isFinite(gap) && gap >= 0 ? now - gap : 0;
+    this.visits.arrive(pub, now, Math.max(heard, ...this.socketsOf(pub).map((s) => this.heardOn(s))));
+    ws.serializeAttachment({ pub, at: now, doing: cleanDoing(doing) });
     const asked = this.tiesOf(pub).filter((t) => t.state === 'asked' && t.asker === pub); // They see my name on the request
     this.publish(pub, ...this.friendsOf(pub), ...asked.map((t) => t.pub));
   }
 
-  webSocketClose(ws) {
+  async webSocketClose(ws) {
     const pub = ws.deserializeAttachment()?.pub;
+    const heard = this.heardOn(ws);
     ws.serializeAttachment({}); // Must not count any more in what the friends are told now
-    if (pub) this.publish(...this.friendsOf(pub));
+    if (pub) {
+      const now = Date.now();
+      // A phone that lost its network is only given up much later: it left when it was last heard
+      if (!this.onlineNow().has(pub)) this.visits.leave(pub, now - heard > STALE_MS ? heard : now);
+      this.publish(...this.friendsOf(pub));
+    }
     try {
       ws.close(1000, 'closed');
     } catch {
       // Already closed
     }
+    if (pub) await this.setNextAlarm(); // So that this visit is thrown away in time
   }
 
-  webSocketError(ws) {
-    this.webSocketClose(ws);
+  async webSocketError(ws) {
+    await this.webSocketClose(ws);
   }
 
   // ── Friends ────────────────────────────────────────────────────
@@ -325,6 +343,8 @@ export class FriendsHub extends DurableObject {
 
   async setNextAlarm() {
     const ends = [...this.plans.values()].map((p) => p.at + PLAN_KEEP_MS);
+    const purge = this.visits.nextPurge();
+    if (purge) ends.push(purge);
     if (ends.length === 0) await this.ctx.storage.deleteAlarm();
     else await this.ctx.storage.setAlarm(Math.max(Date.now() + 1_000, Math.min(...ends)));
   }
@@ -332,6 +352,7 @@ export class FriendsHub extends DurableObject {
   /** Old dates go away. Reminders are up to the pages: they know the plans and have a clock. */
   async alarm() {
     const now = Date.now();
+    this.visits.purge(now);
     for (const plan of [...this.plans.values()]) {
       if (plan.at + PLAN_KEEP_MS > now) continue;
       this.removePlan(plan.id);
@@ -424,6 +445,28 @@ export class FriendsHub extends DurableObject {
     for (const pub of members) if (pub !== me && plan.say[pub] !== 'no') this.tell(pub, { t: 'invite', from: this.face(me), room, game: plan.game, plan: id });
   }
 
+  // ── Called by the account API, for the owner of the site ───────
+  /** Everybody with a page open, also those who hide it from their friends: [{ pub, name, avatar, doing, came }]. */
+  whoIsHere() {
+    const latest = this.visits.latest();
+    return [...this.onlineNow()].map((pub) => {
+      const doings = this.socketsOf(pub).map((ws) => ws.deserializeAttachment().doing || '');
+      return { ...this.face(pub), doing: doings.find((d) => d && d !== 'room') || doings.find(Boolean) || '', came: latest[pub]?.came || null };
+    });
+  }
+
+  lastVisits() {
+    const here = this.onlineNow();
+    return Object.fromEntries(Object.entries(this.visits.latest()).map(([pub, v]) => [pub, { ...v, here: here.has(pub) }]));
+  }
+
+  /** Newest first: [{ came, gone }]; gone is null while they are still here. */
+  visitsOf(pub) {
+    const here = this.onlineNow().has(pub);
+    const heard = Math.max(0, ...this.socketsOf(pub).map((ws) => this.heardOn(ws)));
+    return this.visits.of(pub).map(({ came, seen, open }) => ({ came, gone: !open ? seen : here ? null : Math.max(seen, heard) }));
+  }
+
   // ── Called by the account API ──────────────────────────────────
   /** Signed out everywhere: the pages have to prove again who they are. */
   async disconnect(pub) {
@@ -431,6 +474,7 @@ export class FriendsHub extends DurableObject {
       ws.serializeAttachment({});
       ws.close(4003, 'signed_out');
     }
+    this.visits.leave(pub, Date.now());
     this.publish(...this.friendsOf(pub));
   }
 
@@ -447,6 +491,7 @@ export class FriendsHub extends DurableObject {
     this.sql('DELETE FROM ties WHERE x = ? OR y = ?', pub, pub);
     this.sql('DELETE FROM people WHERE pub = ?', pub);
     await this.disconnect(pub);
+    this.visits.forget(pub);
     touched.delete(pub);
     this.publish(...touched);
     await this.setNextAlarm();

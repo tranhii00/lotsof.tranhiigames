@@ -400,3 +400,48 @@ it('somebody who sends far too much is not listened to for a while', async () =>
   await huy.say({ t: 'look' });
   expect(huy.log.length).toBe(before + 1);
 });
+
+describe('For the owner of the site', () => {
+  it('sees who is here and what they do, also those who hide it from friends', async () => {
+    const { hub, join } = createHub();
+    const huy = await join('huy');
+    await huy.say({ t: 'hide', on: true });
+    await huy.say({ t: 'at', doing: 'uno' });
+    const tab = await join('huy'); // A second tab, in the lobby
+    expect(hub.whoIsHere()).toEqual([{ pub: PUB.huy, name: 'huy', avatar: 'fox', doing: 'uno', came: START }]);
+    await huy.say({ t: 'at', doing: '<b>' });
+    expect(hub.whoIsHere()[0].doing).toBe('');
+
+    vi.setSystemTime(START + 60_000);
+    huy.drop();
+    expect(hub.visitsOf(PUB.huy)).toEqual([{ came: START, gone: null }]);
+    tab.drop();
+    expect(hub.visitsOf(PUB.huy)).toEqual([{ came: START, gone: START + 60_000 }]);
+    expect(hub.lastVisits()).toEqual({ [PUB.huy]: { came: START, seen: START + 60_000, here: false } });
+  });
+
+  it('lets a phone that lost its network leave when it was last heard', async () => {
+    const { hub, join } = createHub();
+    const huy = await join('huy');
+    huy.pinged = new Date(START + 600_000);
+    vi.setSystemTime(START + 7_200_000);
+    expect(hub.visitsOf(PUB.huy)).toEqual([{ came: START, gone: START + 600_000 }]);
+    huy.drop();
+    expect(hub.visitsOf(PUB.huy)).toEqual([{ came: START, gone: START + 600_000 }]);
+  });
+
+  it('keeps nothing longer than 30 days, and nothing of a deleted account', async () => {
+    const { hub, storage, join } = createHub();
+    const huy = await join('huy');
+    huy.close(1001);
+    await hub.webSocketClose(huy);
+    expect(storage.alarmAt).toBe(START + 30 * 86_400_000);
+    vi.setSystemTime(storage.alarmAt);
+    await hub.alarm();
+    expect([hub.visitsOf(PUB.huy), storage.alarmAt]).toEqual([[], null]);
+
+    await join('minh');
+    await hub.forget(PUB.minh);
+    expect(hub.visitsOf(PUB.minh)).toEqual([]);
+  });
+});

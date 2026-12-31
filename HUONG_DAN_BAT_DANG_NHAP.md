@@ -64,6 +64,19 @@ npx wrangler secret put ACCOUNTS_OFF --name tranhiigame
 npx wrangler secret delete ACCOUNTS_OFF --name tranhiigame
 ```
 
+## Trang quản lý của chủ trang
+
+Gõ mã phòng `00` ở ô mã phòng. Ai cũng gõ được, nhưng máy chủ chỉ đưa dữ liệu cho tài khoản có mã nằm trong `ADMIN_PUBS`.
+
+1. Đăng nhập bằng tài khoản của bạn, gõ `00`, bấm **Chép mã**.
+2. Chạy lệnh này rồi dán mã vào. Nhiều người quản lý thì cách nhau bằng dấu phẩy.
+
+```powershell
+npx wrangler secret put ADMIN_PUBS --name tranhiigame
+```
+
+Lịch sử vào ra giữ 30 ngày, chỉ của người đăng nhập. Ở máy chạy thử thì tài khoản thử tên `quanly` là chủ trang.
+
 ## Lưu ý
 
 - Chỉ đăng nhập được ở `raymondgame.pages.dev`. Địa chỉ `tranhiigame...workers.dev` không có nút này.

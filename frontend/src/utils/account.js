@@ -216,6 +216,8 @@ export async function deleteAccount() {
   window.location.reload();
 }
 
+/** The owner's page. Anybody else gets an error with HTTP 403. */
+export const fetchAdmin = (what, query = {}) => call(`admin/${what}?${new URLSearchParams(query)}`);
 export const fetchProfile = () => call('profile');
 export const fetchVersus = (pubs) => call(`versus?with=${pubs.join(',')}`);
 export const fetchTicket = async (room, client) => (await call('ticket', { room, client })).ticket;

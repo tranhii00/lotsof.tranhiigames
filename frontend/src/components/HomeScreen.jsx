@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { GAME_CATEGORIES, GAME_META, sanitizeAvatar } from '../constants';
 import { useAccount } from '../utils/account';
-import { extractRoomCode } from '../utils/invite';
+import { extractRoomCode, isAdminCode } from '../utils/invite';
 import AccountSheet from './AccountSheet';
+import AdminSheet from './AdminSheet';
 import AudioControl from './AudioControl';
 import Critter from './Critter';
 import { GameCard, SoloSection, summarizeSettings } from './GameLibrary';
@@ -20,6 +21,7 @@ export default function HomeScreen({ myName, myAvatar, settings, pendingAction, 
   const [open, setOpen] = useState(false);
   const [code, setCode] = useState(() => inviteRoomId || ''); // The room of a link that did not let me in: ready to try again
   const [codeError, setCodeError] = useState('');
+  const [admin, setAdmin] = useState(false);
   const busy = Boolean(pendingAction);
   const me = sanitizeAvatar(myAvatar);
   const name = myName || user?.name || me.name;
@@ -36,6 +38,12 @@ export default function HomeScreen({ myName, myAvatar, settings, pendingAction, 
   const join = (raw) => {
     if (busy) return;
     const rid = extractRoomCode(raw);
+    if (isAdminCode(rid)) {
+      forgetError();
+      setCode('');
+      setAdmin(true);
+      return;
+    }
     if (rid.length !== 6) {
       setCodeError('Mã phòng gồm đúng 6 ký tự, ví dụ AB12CD.');
       return;
@@ -157,6 +165,7 @@ export default function HomeScreen({ myName, myAvatar, settings, pendingAction, 
         </div>
       </main>
 
+      {admin && <AdminSheet onClose={() => setAdmin(false)} />}
       {open && status === 'in' && <AccountSheet onClose={() => setOpen(false)} />}
     </div>
   );

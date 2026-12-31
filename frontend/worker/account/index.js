@@ -3,6 +3,7 @@
 import { FRIENDS_ROOM } from '../../shared/friends.js';
 import { AVATARS } from '../../shared/protocol.js';
 import { mergeProgress, progressText } from '../../shared/saves.js';
+import { adminPage, isOwner } from './admin.js';
 import { fromBase64Url, makeTicket, randomCode, sha256, toBase64Url } from './crypto.js';
 import { countWrites, dayOf, isTaken, mayWrite, withDb } from './db.js';
 
@@ -237,7 +238,7 @@ async function sync(env, user, body, now = Date.now()) {
 const PAIRS = `SELECT b AS other, game, a_wins AS wins, b_wins AS losses, draws, last_at FROM pair_stats WHERE a = ?1
   UNION ALL SELECT a, game, b_wins, a_wins, draws, last_at FROM pair_stats WHERE b = ?1`;
 
-async function profileOf(env, user) {
+async function profileOf(env, user, matches = 20) {
   return withDb(env, async (db) => {
     const [games, rivals, recent] = await db.batch([
       db.prepare('SELECT game, played, wins, losses, draws, streak, best_streak AS best FROM player_stats WHERE user_id = ? ORDER BY played DESC').bind(user.id),
@@ -250,9 +251,9 @@ async function profileOf(env, user) {
       db
         .prepare(
           `SELECT m.game, m.mode, p.result, p.ended_at AS at, m.people FROM match_players p JOIN matches m ON m.id = p.match_id
-           WHERE p.user_id = ? ORDER BY p.ended_at DESC LIMIT 20`
+           WHERE p.user_id = ? ORDER BY p.ended_at DESC LIMIT ?`
         )
-        .bind(user.id),
+        .bind(user.id, matches),
     ]);
     return {
       games: games.results,
@@ -339,6 +340,11 @@ async function route(request, env, url) {
 
   if (what === 'GET profile') return json(await profileOf(env, user), 200, headers);
   if (what === 'GET versus') return json(await versus(env, user, url), 200, headers);
+  if (what.startsWith('GET admin/')) {
+    if (!(await isOwner(env, user, isDev(url)))) return json({ error: 'owner' }, 403, headers);
+    const page = await adminPage(env, what.slice('GET admin/'.length), url, profileOf);
+    return page ? json(page, 200, headers) : json({ error: 'unknown' }, 404, headers);
+  }
   if (request.method !== 'POST') return json({ error: 'unknown' }, 404);
   const body = await readBody(request);
   if (!body) return json({ error: 'body' }, 400);
