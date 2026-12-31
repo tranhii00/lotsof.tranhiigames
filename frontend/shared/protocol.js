@@ -91,6 +91,49 @@ export const SUMO_CONFIG = {
   TILE_WARN_MS: 1_400,
   FALL_TIE_GRACE_MS: 400,
   ROUND_PAUSE_MS: 2_600,
+
+  // ── The new rules (settings.play 'new'); the classic game uses nothing below ──
+  NEW_READY_MS: 2_700, // Time to read which arena and which card it is
+  CHARGE_S: 0.8, // Holding the button this long gives the hardest charge
+  CHARGE_TAP_S: 0.14, // Let go before that: an ordinary dash
+  CHARGE_SLOW: 0.42, // Steering while holding
+  CHARGE_SPEED: 0.26, // A full charge flies this much faster ...
+  CHARGE_HIT: 0.75, // ... and hits this much harder
+  HIT_SOFT: 0.62, // Pushes are gentler than in the classic game: the heat makes up for it
+  BRACE_S: 0.5,
+  BRACE_COOLDOWN_S: 2.4,
+  BRACE_REWARD_S: 0.5, // A dash that was held off gives the brace back this soon
+  PARRY_PUSH: 6,
+  STUN_S: 0.6,
+  HEAT_HIT: 11, // Every dash taken makes the next one throw further
+  HEAT_MAX: 150,
+  HEAT_PUSH: 0.006,
+  BIG_RADIUS: 0.98,
+  BIG_MASS: 2.1,
+  BUN_S: 6,
+  BOOTS_S: 8,
+  SAFE_S: 1.3, // After coming back into a round
+  ITEM_FIRST_MS: 3_200,
+  ITEM_FALL_MS: 900,
+  ITEM_UNTIL_MS: 46_000, // The end of a round is for the players alone
+  ITEM_REACH: 0.55,
+  CRACKER_RADIUS: 3.4,
+  CRACKER_PUSH: 9,
+  PATCH_TILES: 7,
+  PATCH_MS: 11_000,
+  WEAR_STEPS: 4,
+  SNOW_COOLDOWN_MS: 2_600,
+  SNOW_FLIGHT_MS: 750,
+  SNOW_RADIUS: 1.25,
+  SNOW_PUSH: 3.4,
+  // Keep the crown
+  CROWN_HOLD_S: 15,
+  CROWN_HOLD_CROWD_S: 10, // From five on, when it changes hands all the time
+  CROWN_LIMIT_MS: 90_000,
+  CROWN_SLOW: 0.84,
+  CROWN_KEEP_S: 0.7, // Nobody can take it back at once
+  RESPAWN_MS: 1_800,
+  MAX_TOTAL: 10, // People and computer players together
 };
 
 // Bomb game units: 1 = one grid cell
@@ -252,6 +295,7 @@ export const GAME_TYPES = {
 
 /** Games for one person. They run on the device itself, so they also work without a network. gameType: the same game with friends. */
 export const SOLO_GAMES = [
+  { id: 'sumo', hash: '#sumo', title: 'Sumo Rớt Đài', gameType: GAME_TYPES.SUMO_ARENA },
   { id: 'moving', hash: '#chuyennha', title: 'Chuyển Nhà Náo Loạn', gameType: GAME_TYPES.MOVING_HOUSE },
   { id: 'alley', hash: '#hem', title: 'Hẻm Lắm Bẫy', gameType: GAME_TYPES.TRAP_ALLEY },
   { id: 'walls', hash: '#chantuong', title: 'Cờ Chặn Tường', gameType: GAME_TYPES.WALL_CHESS },
@@ -321,6 +365,12 @@ export const DEFAULT_SETTINGS = {
     teamMode: 'ffa', // 'ffa' | 'teams' (from four players on)
     teamCount: 2,
     friendlyFire: false, // Teammates can throw each other off
+    play: 'new', // 'new' (charge, brace, snowballs from those who fell) | 'classic' (only the dash, flat ice)
+    mode: 'last', // 'last' (last one on the ice) | 'crown' (keep the crown long enough)
+    map: 'random', // 'random' or an id of shared/sumoMaps.js
+    items: true,
+    events: true, // From the second round on a card changes the round
+    bots: 0, // Computer players join until so many are on the ice: 0 (none) | 4 | 6 | 8
   },
   [GAME_TYPES.BOMB_ARENA]: {
     targetScore: 3,
@@ -527,18 +577,24 @@ export const GAME_META = {
     id: GAME_TYPES.SUMO_ARENA,
     title: 'Sumo Rớt Đài',
     badge: '3D • 2–10 NGƯỜI',
-    tagline: 'Húc nhau trên đài băng trơn trượt, sàn rụng dần — ai trụ cuối thì thắng.',
+    tagline: 'Tụ lực húc văng nhau khỏi đài: 8 đài khác nhau, vật phẩm, biến cố và máy để đấu.',
     accent: 'cyan',
     minPlayers: 2,
     maxPlayers: 10,
     getRules: (s = DEFAULT_SETTINGS.sumo_arena, players = 2) => {
-      const how = 'Bấm HÚC để lao tới hất đối thủ rớt đài — băng rất trơn, ô nào rung đỏ là sắp rụng.';
+      const fresh = s.play !== 'classic';
+      const how = fresh
+        ? 'Chạm HÚC để lao tới, giữ lâu thì húc mạnh hơn. THỦ đúng lúc là người húc bị bật ngược. Vòng dưới chân càng đỏ càng dễ bay.'
+        : 'Bấm HÚC để lao tới hất đối thủ rớt đài — băng rất trơn, ô nào rung đỏ là sắp rụng.';
+      const crown = fresh && s.mode === 'crown';
+      const hold = players < CROWD ? SUMO_CONFIG.CROWN_HOLD_S : SUMO_CONFIG.CROWN_HOLD_CROWD_S;
       if (s.teamMode === 'teams' && players >= 4) {
-        return [how, `Đội còn người trụ lại cuối round ghi +1đ — đạt ${s.targetScore} điểm trước thắng. ${s.friendlyFire ? 'Húc trúng đồng đội là bay thật.' : 'Húc đồng đội chỉ đẩy nhẹ.'}`];
+        return [how, `${crown ? `Đội giữ vương miện đủ ${hold} giây` : 'Đội còn người trụ lại cuối round'} ghi +1đ — đạt ${s.targetScore} điểm trước thắng. ${s.friendlyFire ? 'Húc trúng đồng đội là bay thật.' : 'Húc đồng đội chỉ đẩy nhẹ.'}`];
       }
-      if (players < CROWD || s.crowdScore === -1) return [how, `Người trụ lại cuối mỗi round ghi +1đ — đạt ${s.targetScore} điểm trước thắng.`];
+      const last = crown ? `Ai giữ vương miện đủ ${hold} giây` : 'Người trụ lại cuối mỗi round';
+      if (players < CROWD || s.crowdScore === -1) return [how, `${last} ghi +1đ — đạt ${s.targetScore} điểm trước thắng.`];
       const goal = s.crowdScore ? `đạt ${s.crowdScore} điểm trước thắng` : 'sau 5 round ai nhiều điểm nhất thắng';
-      return [how, `Trụ cuối +5đ, kế đó +3, +2, +1; hất rớt mỗi người +1đ — ${goal}.`];
+      return [how, `${crown ? 'Giữ vương miện lâu nhất' : 'Trụ cuối'} +5đ, kế đó +3, +2, +1; hất rớt mỗi người +1đ — ${goal}.`];
     },
   },
   [GAME_TYPES.BOMB_ARENA]: {
@@ -786,7 +842,7 @@ export function resultDelayMs(gameType, reason) {
     case GAME_TYPES.OTHELLO:
       return reason === 'timeout' || reason === 'forfeit' ? 400 : 950;
     case GAME_TYPES.SUMO_ARENA:
-      return 1_100;
+      return 1_500; // The last one to fly off is shown slowly
     case GAME_TYPES.BOMB_ARENA:
     case GAME_TYPES.ICE_CREAM:
       return 1_500;
@@ -860,6 +916,8 @@ export const EVENTS = {
   TANK_FIRE: 'tank_fire',
   SUMO_INPUT: 'sumo_input',
   SUMO_DASH: 'sumo_dash',
+  SUMO_BRACE: 'sumo_brace',
+  SUMO_THROW: 'sumo_throw',
   BOMB_INPUT: 'bomb_input',
   BOMB_PLACE: 'bomb_place',
   ICE_INPUT: 'ice_input',

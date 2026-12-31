@@ -1500,7 +1500,7 @@ export class GameRoom extends DurableObject {
 
       // The returning page starts with no key held, so the character must not keep its old steering
       const steered = this.tankRuntime?.tanks[clientId] ?? this.sumoRuntime?.players[clientId];
-      if (steered) Object.assign(steered, { mx: 0, my: 0 });
+      if (steered) Object.assign(steered, { mx: 0, my: 0, ...(steered.ch ? { ch: false } : null) });
       const bomber = this.bombRuntime?.players[clientId] ?? this.iceRuntime?.world.players[clientId];
       if (bomber) Object.assign(bomber, { d: 0, d2: 0 });
       const footballer = this.soccerRuntime?.state.players[clientId];

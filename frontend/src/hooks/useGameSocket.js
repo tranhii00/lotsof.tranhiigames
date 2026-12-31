@@ -679,8 +679,10 @@ export function useGameSocket() {
   }, []);
   const sendTankInput = useCallback((mx, my, aim, seq) => sendLive(EVENTS.TANK_INPUT, { mx, my, aim, seq }), [sendLive]);
   const fireTank = useCallback((aim) => sendLive(EVENTS.TANK_FIRE, { aim }), [sendLive]);
-  const sendSumoInput = useCallback((mx, my, seq) => sendLive(EVENTS.SUMO_INPUT, { mx, my, seq }), [sendLive]);
-  const sendSumoDash = useCallback((dx, dy, seq) => sendLive(EVENTS.SUMO_DASH, { dx, dy, seq }), [sendLive]);
+  const sendSumoInput = useCallback((mx, my, seq, ch) => sendLive(EVENTS.SUMO_INPUT, { mx, my, seq, ch }), [sendLive]);
+  const sendSumoDash = useCallback((dx, dy, seq, k) => sendLive(EVENTS.SUMO_DASH, { dx, dy, seq, k }), [sendLive]);
+  const sendSumoBrace = useCallback((seq) => sendLive(EVENTS.SUMO_BRACE, { dx: 0, dy: 0, seq }), [sendLive]);
+  const throwSumoSnow = useCallback((x, y) => sendLive(EVENTS.SUMO_THROW, { x, y }), [sendLive]);
   const sendBombInput = useCallback((d, d2, seq) => sendLive(EVENTS.BOMB_INPUT, { d, d2, seq }), [sendLive]);
   const placeBomb = useCallback((c, r, seq) => sendLive(EVENTS.BOMB_PLACE, { c, r, seq }), [sendLive]);
   const sendIceInput = useCallback((d, d2, seq) => sendLive(EVENTS.ICE_INPUT, { d, d2, seq }), [sendLive]);
@@ -781,6 +783,8 @@ export function useGameSocket() {
       fireTank,
       sendSumoInput,
       sendSumoDash,
+      sendSumoBrace,
+      throwSumoSnow,
       sendBombInput,
       placeBomb,
       sendIceInput,

@@ -107,6 +107,18 @@ export const initialSumoState = () => ({
   initialPlayers: {},
   initialTiles: '',
   fightAt: 0,
+  rules: null, // { skills, items, map, card, mode }, see shared/sumoRound.js
+  seed: 0,
+  bots: {}, // The computer players of this match, like `players`
+  items: [],
+  crown: null,
+  hold: {},
+  rules: null, // { skills, items, map, card, mode }, see shared/sumoRound.js
+  seed: 0,
+  bots: {}, // Computer players of this match, like `players`
+  items: [],
+  crown: null,
+  hold: {},
   roundEndInfo: null,
   syncToken: 0,
 });
@@ -125,6 +137,12 @@ function sumoRoundFromPayload(prev, p) {
     initialPlayers: p.players || {},
     initialTiles: p.tiles || '',
     fightAt: p.fightAt || 0,
+    rules: p.rules || null,
+    seed: p.seed || 0,
+    bots: p.bots || {},
+    items: p.items || [],
+    crown: p.crown || null,
+    hold: p.hold || {},
     roundEndInfo: null,
     syncToken: prev.syncToken + 1,
   };

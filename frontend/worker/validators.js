@@ -4,6 +4,7 @@ import { POOL_MODES } from '../shared/poolRules.js';
 import { ALL_KEYS as ARCHER_KEYS, isPerch } from '../shared/archerRules.js';
 import { ALL_KEYS } from '../shared/soccerRules.js';
 import { ALL_KEYS as TUNNEL_KEYS, SHAPES } from '../shared/tunnelRules.js';
+import { SUMO_MAP_IDS } from '../shared/sumoMaps.js';
 import { clampInput } from '../shared/sumoPhysics.js';
 import { COLS as ALLEY_COLS, LEVELS as ALLEY_LEVELS, ROWS as ALLEY_ROWS } from '../shared/alleyRules.js';
 import { ICE_MODES } from '../shared/iceRules.js';
@@ -104,6 +105,12 @@ export function sanitizeSettings(gameType, incoming = {}) {
     if ([3, 5].includes(incoming.targetScore)) base.targetScore = incoming.targetScore;
     if ([-1, 0, 15, 25].includes(incoming.crowdScore)) base.crowdScore = incoming.crowdScore;
     if (typeof incoming.friendlyFire === 'boolean') base.friendlyFire = incoming.friendlyFire;
+    if (['new', 'classic'].includes(incoming.play)) base.play = incoming.play;
+    if (['last', 'crown'].includes(incoming.mode)) base.mode = incoming.mode;
+    if (incoming.map === 'random' || SUMO_MAP_IDS.includes(incoming.map)) base.map = incoming.map;
+    if (typeof incoming.items === 'boolean') base.items = incoming.items;
+    if (typeof incoming.events === 'boolean') base.events = incoming.events;
+    if ([0, 4, 6, 8].includes(incoming.bots)) base.bots = incoming.bots;
     takeTeams(base, incoming);
   } else if (gameType === GAME_TYPES.ICE_CREAM) {
     if (ICE_MODES.includes(incoming.mode)) base.mode = incoming.mode;
@@ -204,13 +211,19 @@ function isValidSeq(seq) {
 
 export function validateSumoInput(payload) {
   if (!isValidSeq(payload?.seq)) return err('Dữ liệu điều khiển không hợp lệ');
-  return { ok: true, ...clampInput(payload.mx, payload.my), seq: payload.seq };
+  return { ok: true, ...clampInput(payload.mx, payload.my), ch: payload.ch === true, seq: payload.seq };
 }
 
 export function validateSumoDash(payload) {
   if (!isValidSeq(payload?.seq)) return err('Dữ liệu điều khiển không hợp lệ');
   const { mx: dx, my: dy } = clampInput(payload.dx, payload.dy);
-  return { ok: true, dx, dy, seq: payload.seq };
+  return { ok: true, dx, dy, k: Number.isFinite(payload.k) ? Math.max(0, Math.min(1, payload.k)) : 0, seq: payload.seq };
+}
+
+export function validateSumoThrow(payload) {
+  const { x, y } = payload || {};
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return err('Dữ liệu điều khiển không hợp lệ');
+  return { ok: true, x: Math.max(-30, Math.min(30, x)), y: Math.max(-30, Math.min(30, y)) };
 }
 
 export function validateMovingInput(payload) {

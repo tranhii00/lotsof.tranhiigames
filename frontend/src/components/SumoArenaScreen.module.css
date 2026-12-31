@@ -455,6 +455,123 @@
   color: var(--text-secondary);
 }
 
+/* ── Arena card, notes, crown ───────────────────────────────── */
+
+/* In the middle of the ring everybody starts on */
+.cueMap {
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.mapCard {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  max-width: min(64%, 330px);
+  padding: 8px 20px;
+  border-radius: var(--r-lg);
+  background: rgba(8, 11, 20, 0.78);
+  border: 1px solid var(--border-strong);
+  text-shadow: none;
+  animation: feedIn 220ms ease-out;
+}
+
+.mapCard strong {
+  font-size: clamp(1.15rem, 3.6vw, 1.6rem);
+}
+
+.mapCard small,
+.mapCard em {
+  font-size: 0.84rem;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--text-secondary);
+}
+
+.mapCard em {
+  color: var(--amber-soft);
+}
+
+.aiming {
+  cursor: crosshair;
+}
+
+.note {
+  position: absolute;
+  left: 50%;
+  bottom: 15%;
+  transform: translateX(-50%);
+  padding: 6px 16px;
+  border-radius: var(--r-pill);
+  background: rgba(8, 11, 20, 0.8);
+  color: var(--amber-soft);
+  font-size: 0.95rem;
+  font-weight: 900;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: noteIn 200ms cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+
+@keyframes noteIn {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) scale(0.6);
+  }
+}
+
+.tag > .buffs {
+  order: -1;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 0.95rem;
+}
+
+.buffs:empty {
+  display: none;
+}
+
+.crownBar {
+  position: absolute;
+  top: 12px;
+  left: 12px; /* Beside the arena, not over the names at its far side */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: min(170px, 40%);
+  padding: 5px 12px 7px;
+  border-radius: var(--r-md);
+  background: rgba(8, 11, 20, 0.72);
+  font-size: 0.8rem;
+  font-weight: 800;
+  pointer-events: none;
+}
+
+.crownBar span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.crownBar i {
+  width: 100%;
+  height: 5px;
+  border-radius: var(--r-pill);
+  background: var(--amber-soft);
+  transform-origin: left;
+  transition: transform 300ms linear;
+}
+
+.crownBar small {
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+
 /* ── Touch controls ─────────────────────────────────────────── */
 .controls {
   display: flex;
@@ -490,6 +607,48 @@
   border-radius: 50%;
   background: conic-gradient(var(--amber-soft) var(--charge), rgba(148, 163, 184, 0.28) 0);
   touch-action: none;
+  -webkit-touch-callout: none;
+}
+
+.actions {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+/* Above and beside the big button, where the thumb gets without letting go of the phone */
+.braceBtn {
+  --charge: 360deg;
+  width: 82px;
+  height: 82px;
+  padding: 5px;
+  border-radius: 50%;
+  background: conic-gradient(#fde047 var(--charge), rgba(148, 163, 184, 0.28) 0);
+  touch-action: none;
+}
+
+.braceBtn span {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(145deg, #3b82f6, #1d4ed8);
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 900;
+}
+
+.braceBtn:active span {
+  filter: brightness(1.2);
+}
+
+.dashBtn {
+  box-shadow: 0 0 0 calc(var(--power, 0) * 9px) rgba(255, 176, 32, 0.5);
+}
+
+.dashBtn[data-full='true'] {
+  box-shadow: 0 0 0 9px rgba(255, 176, 32, 0.95);
 }
 
 .dashBtn span {
@@ -778,5 +937,66 @@
 
   .dashBtn span {
     font-size: 0.95rem;
+  }
+
+  .actions {
+    gap: 8px;
+  }
+
+  .braceBtn {
+    width: min(68px, 20dvh);
+    height: min(68px, 20dvh);
+  }
+
+  .braceBtn span {
+    font-size: 0.8rem;
+  }
+
+  /* The line of the buttons and scores comes first */
+  .cue,
+  .roundEnd,
+  .crownBar {
+    top: calc(var(--in-t, 4px) + 40px);
+  }
+
+  .cue.cueMap {
+    top: 48%;
+  }
+
+  .crownBar {
+    left: calc(var(--in-l, 0px) + 10px);
+    width: 132px;
+  }
+
+  .feed {
+    top: calc(var(--in-t, 4px) + 40px);
+  }
+
+  .cueGo {
+    font-size: 2.4rem;
+  }
+
+  .mapCard {
+    padding: 5px 14px;
+  }
+
+  .mapCard strong {
+    font-size: 1.05rem;
+  }
+
+  .mapCard small,
+  .mapCard em {
+    font-size: 0.74rem;
+  }
+
+  .note {
+    font-size: 0.82rem;
+  }
+}
+
+/* The smallest phones: no room for both the round and how many are left */
+@media (orientation: landscape) and (max-height: 560px) and (max-width: 640px) {
+  .left {
+    display: none;
   }
 }

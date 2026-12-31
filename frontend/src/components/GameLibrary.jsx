@@ -4,10 +4,12 @@ import { ITEM_IDS, LEVELS as ALLEYS } from '../../shared/alleyRules.js';
 import { LEVELS } from '../../shared/iceLevels.js';
 import { HOUSES } from '../../shared/movingHouses.js';
 import { POOL_MODE_INFO } from '../../shared/poolRules.js';
+import { FLOORS } from '../../shared/sumoTower.js';
 import { useAccount } from '../utils/account';
 import { FOES as ANIMALS, LESSONS, loadScore } from '../utils/jungleSolo';
 import { loadArcher } from '../utils/archerStore';
 import { loadMoving } from '../utils/movingStore';
+import { loadSumo } from '../utils/sumoStore';
 import { loadBest } from '../utils/store2048';
 import { TRACKS, loadLantern } from '../utils/tunnelStore';
 import { FOES, loadWalls } from '../utils/wallStore';
@@ -33,7 +35,7 @@ export function summarizeSettings(gameType, s) {
     case GAME_TYPES.RICOCHET_TANKS:
       return `Đích ${s.targetScore}đ${s.teamMode === '2v2' ? ' • Đội 2v2' : ' • 1 HP • Item'}`;
     case GAME_TYPES.SUMO_ARENA:
-      return `Đích ${s.targetScore}đ • ${s.teamMode === 'teams' ? `${s.teamCount} đội` : 'Sàn rụng dần'}`;
+      return `${s.play === 'classic' ? 'Cổ điển' : s.mode === 'crown' ? 'Giữ vương miện' : 'Trụ cuối'} • ${s.teamMode === 'teams' ? `${s.teamCount} đội` : s.play === 'classic' ? 'Sàn rụng dần' : '8 đài, 6 vật phẩm'}`;
     case GAME_TYPES.BOMB_ARENA:
       return `Đích ${s.targetScore}đ • 5 loại đồ`;
     case GAME_TYPES.ICE_CREAM:
@@ -74,7 +76,9 @@ function soloInfo() {
   const walls = sum(loadWalls().stars);
   const jungle = sum(loadScore().stars);
   const moving = sum(loadMoving().stars);
+  const sumo = sum(loadSumo().stars);
   return {
+    sumo: { cover: GAME_TYPES.SUMO_ARENA, accent: 'cyan', text: 'Leo tháp đấu các võ sĩ máy, hoặc đấu nhanh trên 8 đài.', chip: sumo ? `${sumo}/${FLOORS.length * 3} sao` : `${FLOORS.length} tầng tháp` },
     moving: { cover: GAME_TYPES.MOVING_HOUSE, accent: 'amber', text: 'Khiêng đồ, ném đồ lên xe ba gác trước khi hết giờ.', chip: moving ? `${moving}/${HOUSES.length * 3} sao` : `${HOUSES.length} căn nhà` },
     alley: { cover: GAME_TYPES.TRAP_ALLEY, accent: 'amber', text: 'Đặt bẫy vào hẻm rồi đua với máy, hoặc 2 người chung bàn phím.', chip: `${ALLEYS.length} màn, ${ITEM_IDS.length - 1} món đồ` },
     walls: { cover: GAME_TYPES.WALL_CHESS, accent: 'emerald', text: 'Đấu trí với 8 con thú, cắm rào bẻ đường, giải thế mê cung.', chip: walls ? `${walls}/${FOES.length * 3} sao` : `${FOES.length} đối thủ, từ dễ tới rất khó` },

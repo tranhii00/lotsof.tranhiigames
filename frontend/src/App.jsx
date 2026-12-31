@@ -37,6 +37,8 @@ const loginNote = takeLoginNote(); // Once per page load
 // Three.js only downloads for people who actually open the 3D game
 const loadSumoArena = () => import('./components/SumoArenaScreen');
 const SumoArenaScreen = lazy(loadSumoArena);
+const loadSoloSumo = () => import('./components/SoloSumoScreen');
+const SoloSumoScreen = lazy(loadSoloSumo);
 const loadBombArena = () => import('./components/BombArenaScreen');
 const BombArenaScreen = lazy(loadBombArena);
 const loadIceCream = () => import('./components/IceCreamScreen');
@@ -77,7 +79,7 @@ const loadSoloMoving = () => import('./components/SoloMovingScreen');
 const SoloMovingScreen = lazy(loadSoloMoving);
 
 const soloLoader = createSoloLoader(
-  { kem: loadSoloIce, archers: loadSoloArcher, lantern: loadSoloTunnel, walls: loadSoloWalls, jungle: loadSoloJungle, alley: loadSoloAlley, moving: loadSoloMoving }, // 2048 is part of the page
+  { sumo: loadSoloSumo, kem: loadSoloIce, archers: loadSoloArcher, lantern: loadSoloTunnel, walls: loadSoloWalls, jungle: loadSoloJungle, alley: loadSoloAlley, moving: loadSoloMoving }, // 2048 is part of the page
   {
     isOffline: () => navigator.onLine === false,
     isReachable: () => fetch('/', { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout?.(5000) }).then((r) => r.ok, () => false),
@@ -362,6 +364,12 @@ export default function App() {
       )}
 
       {solo.game === '2048' && <Solo2048Screen onExit={solo.exit} />}
+      {solo.game === 'sumo' && (
+        <Suspense fallback={<div className={styles.loading3d}>Đang tải Sumo Rớt Đài...</div>}>
+          <SoloSumoScreen myName={myName} myAvatar={myAvatar} onExit={solo.exit} />
+        </Suspense>
+      )}
+
       {solo.game === 'kem' && (
         <Suspense fallback={<div className={styles.loading3d}>Đang làm lạnh sân băng...</div>}>
           <SoloIceScreen myName={myName} myAvatar={myAvatar} onExit={solo.exit} />
@@ -618,6 +626,8 @@ export default function App() {
             chatMsgs={chatMsgs}
             onSendInput={actions.sendSumoInput}
             onDash={actions.sendSumoDash}
+            onBrace={actions.sendSumoBrace}
+            onThrow={actions.throwSumoSnow}
             onChat={actions.sendChat}
             onForfeit={actions.forfeitGame}
             onLeave={actions.leaveRoom}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect } from 'react';
+import { SUMO_MAPS } from '../../shared/sumoMaps.js';
 import { CROWD } from '../../shared/protocol.js';
 import { DEFAULT_SETTINGS, GAME_META, GAME_TYPES, sanitizeAvatar, soloGame } from '../constants';
 import { LEVELS as ALLEYS } from '../../shared/alleyRules.js';
@@ -68,8 +69,37 @@ function TeamCount({ gameType, settings, patch, count, alone = 'Mạnh ai nấy 
 function SumoSettings({ settings, patch, count }) {
   const teams = teamCountOf(GAME_TYPES.SUMO_ARENA, settings, count) > 0;
   const many = count >= CROWD && !teams;
+  const fresh = settings.play !== 'classic';
   return (
     <>
+      <SettingGroup
+        label="Luật"
+        value={fresh ? settings.mode : 'classic'}
+        onChange={(v) => patch(v === 'classic' ? { play: 'classic' } : { play: 'new', mode: v })}
+        options={[
+          { label: 'Trụ cuối', value: 'last' },
+          { label: 'Giữ vương miện', value: 'crown' },
+          { label: 'Cổ điển', value: 'classic', title: 'Đài băng phẳng, chỉ có nút HÚC' },
+        ]}
+      />
+      {fresh && (
+        <>
+          <SettingGroup
+            label="Đài"
+            value={settings.map}
+            onChange={(map) => patch({ map })}
+            options={[{ label: '🎲 Đổi mỗi round', value: 'random' }, ...SUMO_MAPS.map((m) => ({ label: `${m.icon} ${m.name}`, value: m.id, title: m.hint }))]}
+          />
+          <SettingGroup label="Vật phẩm" value={settings.items} onChange={(items) => patch({ items })} options={[{ label: 'Có', value: true }, { label: 'Không', value: false }]} />
+          <SettingGroup label="Biến cố từ round 2" value={settings.events} onChange={(events) => patch({ events })} options={[{ label: 'Có', value: true }, { label: 'Không', value: false }]} />
+          <SettingGroup
+            label="Thêm máy"
+            value={settings.bots}
+            onChange={(bots) => patch({ bots })}
+            options={[{ label: 'Không', value: 0 }, ...[4, 6, 8].map((n) => ({ label: `Cho đủ ${n}`, value: n, disabled: n <= count }))]}
+          />
+        </>
+      )}
       <TeamCount gameType={GAME_TYPES.SUMO_ARENA} settings={settings} patch={patch} count={count} alone="Mạnh ai nấy húc" />
       {many && (
         <SettingGroup

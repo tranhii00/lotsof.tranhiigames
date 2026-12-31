@@ -357,6 +357,44 @@ class SoundEngine {
     this._sweep('sawtooth', 150, 38, 0.16, 0.3, 0.55);
   }
 
+  playSumoCharged() {
+    this._sweep('triangle', 520, 1040, 0.09, 0.12);
+  }
+
+  playSumoBrace() {
+    this._sweep('square', 240, 170, 0.07, 0.09);
+    this._noise(700, 250, 0.1, 0.08);
+  }
+
+  playSumoParry() {
+    [1320, 1980].forEach((f, i) => this._sweep('triangle', f, f * 0.9, 0.2, 0.3, i * 0.03));
+    this._noise(5200, 1600, 0.16, 0.09);
+  }
+
+  playSumoPop() {
+    this._sweep('sine', 420, 1500, 0.16, 0.07);
+    this._noise(3800, 1200, 0.1, 0.06, 0.03);
+  }
+
+  playSumoItem() {
+    [620, 830, 1240].forEach((f, i) => this._sweep('triangle', f, f * 1.03, 0.12, 0.11, i * 0.06));
+  }
+
+  playSumoBoom() {
+    this._noise(2600, 90, 0.5, 0.5);
+    this._sweep('sine', 150, 34, 0.42, 0.45);
+  }
+
+  playSumoCrown() {
+    [784, 988, 1175].forEach((f, i) => this._sweep('triangle', f, f, 0.12, 0.16, i * 0.08));
+  }
+
+  playSumoFinal() {
+    this._sweep('sine', 260, 30, 0.5, 0.75);
+    this._noise(1800, 120, 0.34, 0.55);
+    this._sweep('triangle', 1400, 240, 0.13, 0.7, 0.04);
+  }
+
   playIceCrack() {
     this._sweep('square', 1500, 320, 0.03, 0.05);
     this._sweep('square', 1100, 260, 0.025, 0.05, 0.07);

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EVENTS, PLAYER_COLORS, SUMO_CONFIG, TEAM_COLORS, TEAM_ICONS, TEAM_LABELS, sanitizeAvatar } from '../constants';
-import { isSupported } from '../../shared/sumoPhysics.js';
+import { SUMO_ITEMS, sumoCard, sumoMap } from '../../shared/sumoMaps.js';
+import { chargeOf, isSupported } from '../../shared/sumoPhysics.js';
+import { crownHold } from '../../shared/sumoRound.js';
 import { useStillTouch } from '../hooks/useStillTouch';
 import { socket } from '../socket';
 import { SumoScene } from '../three/sumoScene';
@@ -29,6 +31,8 @@ const MOVE_KEYS = {
   ArrowDown: ['y', 1],
 };
 const DASH_KEYS = new Set(['Space', 'ShiftLeft', 'ShiftRight']);
+const BRACE_KEYS = new Set(['KeyE', 'KeyK']);
+const NOTE_MS = 1500;
 
 function detectTouch() {
   return (
@@ -66,6 +70,7 @@ function CrowdBar({ rows, socketId, left, open, onToggle }) {
   );
 }
 
+/** link: where the match comes from. The room's socket, or a game that runs on this device when playing alone. */
 export default function SumoArenaScreen({
   roomId,
   sumo,
@@ -77,9 +82,15 @@ export default function SumoArenaScreen({
   chatMsgs,
   onSendInput,
   onDash,
+  onBrace,
+  onThrow,
   onChat,
   onForfeit,
   onLeave,
+  link = socket,
+  solo = false,
+  onPause = null, // solo: stop the clock
+  children = null, // solo: cards over the arena
 }) {
   const wrapRef = useRef(null);
   const stageRef = useRef(null);
@@ -88,6 +99,9 @@ export default function SumoArenaScreen({
   const joyKnobRef = useRef(null);
   const dashBtnRef = useRef(null);
   const dashBarRef = useRef(null);
+  const braceBtnRef = useRef(null);
+  const hudRef = useRef(null);
+  const buffsRef = useRef(null);
   const tagRefs = useRef(new Map());
 
   const sceneRef = useRef(null);
@@ -98,6 +112,10 @@ export default function SumoArenaScreen({
     keys: [], // Held movement keys, last pressed wins per axis
     joy: null, // { pointerId, x, y }
     seq: 0,
+    holding: false, // The dash button is down and charges
+    sentCh: false,
+    full: false,
+    snowAt: 0, // When the next snowball may fly
     sentMx: 0,
     sentMy: 0,
     sentAt: 0,
@@ -108,7 +126,8 @@ export default function SumoArenaScreen({
 
   // Latest props for the render loop and listeners, which mount only once
   const latest = useRef({});
-  latest.current = { sumo, players, onSendInput, onDash };
+  const cast = useMemo(() => ({ ...players, ...sumo.bots }), [players, sumo.bots]); // People and computer players
+  latest.current = { sumo, players: cast, onSendInput, onDash, onBrace, onThrow, link };
   useStillTouch(wrapRef);
   useStillTouch(stageRef);
 
@@ -119,10 +138,19 @@ export default function SumoArenaScreen({
   const [feed, setFeed] = useState([]);
   const [startCue, setStartCue] = useState(null); // 'ready' | 'go' | null
   const [showBoard, setShowBoard] = useState(false);
+  const [note, setNote] = useState(null); // { id, text }: something that happened to me
+  const [crown, setCrown] = useState({ by: null, hold: {} });
+  const noteTimer = useRef(0);
+  const tell = useCallback((text) => {
+    clearTimeout(noteTimer.current);
+    setNote({ id: performance.now(), text });
+    noteTimer.current = setTimeout(() => setNote(null), NOTE_MS);
+  }, []);
+  useEffect(() => () => clearTimeout(noteTimer.current), []);
 
   const activePlayers = useMemo(
-    () => (playersList.length > 0 ? playersList : Object.values(players || {})),
-    [playersList, players]
+    () => [...(playersList.length > 0 ? playersList : Object.values(players || {})), ...Object.values(sumo.bots || {})],
+    [playersList, players, sumo.bots]
   );
 
   const readMove = useCallback(() => {
@@ -140,8 +168,8 @@ export default function SumoArenaScreen({
 
   const isLive = useCallback(() => {
     const { phase, fightAt } = latest.current.sumo;
-    return phase === 'fighting' && fightAt > 0 && socket.getServerNow() >= fightAt;
-  }, []);
+    return phase === 'fighting' && fightAt > 0 && link.getServerNow() >= fightAt;
+  }, [link]);
 
   // Called from key events (instant response) and every frame (joystick, throttled)
   const syncInput = useCallback(() => {
@@ -150,46 +178,105 @@ export default function SumoArenaScreen({
     const { mx, my } = readMove();
     const rx = Math.round(mx * 100) / 100;
     const ry = Math.round(my * 100) / 100;
-    if (rx === inp.sentMx && ry === inp.sentMy) return;
+    const sameButton = inp.holding === inp.sentCh;
+    if (rx === inp.sentMx && ry === inp.sentMy && sameButton) return;
     const now = performance.now();
-    if (inp.joy && now - inp.sentAt < ANALOG_SEND_MS) return;
+    if (inp.joy && sameButton && now - inp.sentAt < ANALOG_SEND_MS) return;
+    inp.sentCh = inp.holding;
     inp.seq += 1;
     inp.sentMx = rx;
     inp.sentMy = ry;
     inp.sentAt = now;
-    latest.current.onSendInput(rx, ry, inp.seq);
+    latest.current.onSendInput(rx, ry, inp.seq, inp.holding);
   }, [readMove]);
 
-  const tryDash = useCallback(() => {
+  const tryDash = useCallback((k = 0) => {
     const predictor = predictorRef.current;
-    if (!isLive() || !predictor.canDash()) return;
+    if (!isLive() || link.paused || !predictor.canDash()) return;
     const inp = inputRef.current;
     const { mx, my } = readMove();
     const moving = Math.hypot(mx, my) > 0.1;
     const dx = Math.round((moving ? mx : inp.faceX) * 1000) / 1000;
     const dy = Math.round((moving ? my : inp.faceY) * 1000) / 1000;
     const seq = inp.seq + 1;
-    if (!predictor.dash(performance.now(), dx, dy, seq)) return;
+    if (!predictor.dash(performance.now(), dx, dy, seq, k)) return;
     inp.seq = seq;
-    latest.current.onDash(dx, dy, seq);
+    inp.sentCh = false; // The dash itself lets go of the button
+    latest.current.onDash(dx, dy, seq, k);
     sceneRef.current?.dashPuff(socketId);
     sfx.playSumoDash();
-  }, [isLive, readMove, socketId]);
+  }, [isLive, link, readMove, socketId]);
+
+  const tryBrace = useCallback(() => {
+    const inp = inputRef.current;
+    if (!latest.current.sumo.rules?.skills || !isLive() || link.paused) return;
+    if (!predictorRef.current.brace(performance.now(), inp.seq + 1)) return;
+    inp.seq += 1;
+    inp.holding = false;
+    inp.sentCh = false;
+    latest.current.onBrace(inp.seq);
+    sfx.playSumoBrace();
+  }, [isLive, link]);
+
+  /** Out of the round, but on a buoy: at a point of the ice, or a little ahead of somebody who is still in. */
+  const throwAt = useCallback(
+    (spot) => {
+      const { sumo: s } = latest.current;
+      const { sim } = predictorRef.current;
+      const inp = inputRef.current;
+      const now = performance.now();
+      if (!s.rules?.skills || s.rules.mode !== 'last' || !isLive() || link.paused || !sim[socketId] || sim[socketId].alive || s.eliminated?.[socketId] || now < inp.snowAt) return;
+      const foes = Object.values(sim).filter((p) => p.alive && !(s.teamMap && s.teamMap[p.id] === s.teamMap[socketId]));
+      const foe = foes[Math.floor(Math.random() * foes.length)];
+      const to = spot || (foe && { x: foe.x + foe.vx * 0.5, y: foe.y + foe.vy * 0.5 });
+      if (!to) return;
+      inp.snowAt = now + SUMO_CONFIG.SNOW_COOLDOWN_MS + 80;
+      latest.current.onThrow(Math.round(to.x * 100) / 100, Math.round(to.y * 100) / 100);
+    },
+    [isLive, link, socketId]
+  );
+
+  /** The big button: a dash at once in the classic game; otherwise it charges until it is let go. */
+  const pressDash = useCallback(() => {
+    const me = predictorRef.current.sim[socketId];
+    if (me && !me.alive) throwAt(null);
+    else if (!latest.current.sumo.rules?.skills) tryDash();
+    else {
+      inputRef.current.holding = true;
+      syncInput();
+    }
+  }, [socketId, syncInput, throwAt, tryDash]);
+
+  const releaseDash = useCallback(() => {
+    const inp = inputRef.current;
+    if (!inp.holding) return;
+    inp.holding = false;
+    const me = predictorRef.current.sim[socketId];
+    if (me?.alive) tryDash(Math.round(chargeOf(me) * 100) / 100);
+    syncInput();
+  }, [socketId, syncInput, tryDash]);
 
   const showBump = useCallback(
     (bump, gapMs) => {
-      if (bump.power < SUMO_CONFIG.BUMP_EVENT_MIN) return;
-      const key = [bump.a, bump.b].sort().join('|');
+      if (bump.power < SUMO_CONFIG.BUMP_EVENT_MIN && !bump.parry && !bump.pop) return;
+      const key = [bump.a, bump.b || bump.thing].sort().join('|');
       const now = performance.now();
       if (now - (bumpFxAtRef.current.get(key) ?? -1e9) < gapMs) return;
       bumpFxAtRef.current.set(key, now);
       sceneRef.current?.bump(bump.x, bump.y, bump.power, {
         ids: [bump.a, bump.b],
         strong: bump.a === socketId || bump.b === socketId,
+        parry: bump.parry,
+        pop: bump.pop,
+        thing: bump.thing,
       });
-      sfx.playSumoBump(bump.power);
+      if (bump.parry) sfx.playSumoParry();
+      else if (bump.pop) sfx.playSumoPop();
+      else sfx.playSumoBump(bump.power * 1.2);
+      if (bump.parry === socketId) tell('Đỡ đẹp!');
+      else if (bump.parry && (bump.a === socketId || bump.b === socketId)) tell('Bị bật ngược!');
     },
-    [socketId]
+    [socketId, tell]
   );
 
   // ── 3D scene + render loop ─────────────────────────────────────
@@ -208,7 +295,13 @@ export default function SumoArenaScreen({
     }
     sceneRef.current = scene;
 
-    const fit = () => scene.resize(viewport.clientWidth, viewport.clientHeight);
+    // On a phone held sideways the scores lie over the ice: no name may hide behind them
+    let ceiling = 0;
+    const fit = () => {
+      scene.resize(viewport.clientWidth, viewport.clientHeight);
+      const hud = hudRef.current?.getBoundingClientRect();
+      ceiling = hud ? Math.max(0, hud.bottom - viewport.getBoundingClientRect().top) + 2 : 0;
+    };
     fit();
     const observer = new ResizeObserver(fit);
     observer.observe(viewport);
@@ -228,23 +321,38 @@ export default function SumoArenaScreen({
       }
 
       syncInput();
-      if (isLive()) {
-        for (const bump of predictor.step(now, dt, mx, my)) showBump(bump, BUMP_FX_GAP_MS);
+      const halted = Boolean(link.paused);
+      if (isLive() && !halted) {
+        for (const bump of predictor.step(now, dt, mx, my, inp.holding)) showBump(bump, BUMP_FX_GAP_MS);
       }
+      const mine = predictor.sim[socketId];
+      const power = mine?.alive ? chargeOf(mine) : 0;
+      if (power >= 1 && !inp.full) sfx.playSumoCharged();
+      inp.full = power >= 1;
 
       const states = {};
       for (const [id, p] of Object.entries(predictor.sim)) {
         const pos = predictor.getPosition(id);
         states[id] = { ...p, ...pos, grounded: isSupported(pos.x, pos.y, tilesRef.current) };
       }
-      scene.update(dt, states);
+      scene.update(halted ? 0.0001 : dt, states, predictor.world);
 
       for (const [id, el] of tagRefs.current) {
         const pos = scene.getTagPosition(id);
         el.style.opacity = pos ? 1 : 0;
-        if (pos) el.style.transform = `translate(-50%, -100%) translate(${pos.x}px, ${pos.y}px)`;
+        if (pos) el.style.transform = `translate(-50%, -100%) translate(${pos.x}px, ${Math.max(pos.y, ceiling + (id === socketId ? 40 : 22))}px)`;
       }
-      const charge = 1 - (predictor.sim[socketId]?.cdT ?? 0) / SUMO_CONFIG.DASH_COOLDOWN_S;
+      const out = mine && !mine.alive;
+      const charge = out ? 1 - Math.max(0, inp.snowAt - now) / SUMO_CONFIG.SNOW_COOLDOWN_MS : Math.max(0, 1 - (mine?.cdT ?? 0) / SUMO_CONFIG.DASH_COOLDOWN_S);
+      if (dashBtnRef.current) {
+        dashBtnRef.current.style.setProperty('--power', power);
+        dashBtnRef.current.dataset.full = power >= 1;
+      }
+      if (braceBtnRef.current) braceBtnRef.current.style.setProperty('--charge', `${Math.max(0, 1 - (mine?.bcT ?? 0) / SUMO_CONFIG.BRACE_COOLDOWN_S) * 360}deg`);
+      if (buffsRef.current) {
+        const icons = mine?.alive ? `${mine.spr ? SUMO_ITEMS.spring.icon : ''}${mine.bub ? SUMO_ITEMS.bubble.icon : ''}${mine.spk > 0 ? SUMO_ITEMS.boots.icon : ''}` : '';
+        if (buffsRef.current.textContent !== icons) buffsRef.current.textContent = icons;
+      }
       if (dashBarRef.current) dashBarRef.current.style.transform = `scaleX(${charge})`;
       if (dashBtnRef.current) dashBtnRef.current.style.setProperty('--charge', `${charge * 360}deg`);
     };
@@ -256,13 +364,13 @@ export default function SumoArenaScreen({
       sceneRef.current = null;
       scene.dispose();
     };
-  }, [isLive, readMove, showBump, socketId, syncInput]);
+  }, [isLive, link, readMove, showBump, socketId, syncInput]);
 
   // ── New round (or reconnect): rebuild the arena from the server's snapshot ──
   useEffect(() => {
-    const { initialPlayers, initialTiles, fightAt } = sumo;
+    const { initialPlayers, initialTiles, fightAt, rules, seed } = sumo;
     const ids = Object.keys(initialPlayers);
-    predictorRef.current.reset(initialPlayers);
+    predictorRef.current.reset(initialPlayers, { rules, seed, tiles: initialTiles, fightAt });
     tilesRef.current = initialTiles;
     bumpFxAtRef.current.clear();
     setAliveMap(Object.fromEntries(ids.map((id) => [id, initialPlayers[id].alive])));
@@ -272,6 +380,8 @@ export default function SumoArenaScreen({
     const mine = initialPlayers[socketId];
     // The server resets steering every round; after F5 it may also be ahead of our sequence counter
     inp.seq = Math.max(inp.seq, mine?.seq ?? 0);
+    inp.sentCh = Boolean(mine?.ch);
+    inp.snowAt = 0;
     inp.sentMx = mine?.mx ?? 0;
     inp.sentMy = mine?.my ?? 0;
     if (mine) {
@@ -280,7 +390,7 @@ export default function SumoArenaScreen({
       inp.faceY = -mine.y / len;
     }
 
-    const msToFight = fightAt - socket.getServerNow();
+    const msToFight = fightAt - link.getServerNow();
     sceneRef.current?.resetRound(
       ids.map((id) => ({
         id,
@@ -289,23 +399,32 @@ export default function SumoArenaScreen({
         ...initialPlayers[id],
       })),
       initialTiles,
-      { intro: msToFight > 600 }
+      { intro: msToFight > 600, rules }
     );
+    sceneRef.current?.setItems((sumo.items || []).map(([id, kind, x, y, at]) => [id, kind, x, y, (at - link.getServerNow()) / 1000]));
+    sceneRef.current?.showCrown(sumo.crown);
+    setCrown({ by: sumo.crown?.[0] ?? null, hold: sumo.hold || {} });
+    setNote(null);
 
     if (!fightAt || msToFight <= 0) {
       setStartCue(null);
       return undefined;
     }
     setStartCue('ready');
-    const go = setTimeout(() => {
-      setStartCue('go');
-      sfx.playCountdownBeep(true);
-    }, msToFight);
-    const clear = setTimeout(() => setStartCue(null), msToFight + 750);
-    return () => {
-      clearTimeout(go);
-      clearTimeout(clear);
-    };
+    // Asked again and again instead of one long timer: the clock stands still while a solo game is paused
+    let went = 0;
+    const watch = setInterval(() => {
+      const since = link.getServerNow() - fightAt;
+      if (since >= 0 && !went) {
+        went = 1;
+        setStartCue('go');
+        sfx.playCountdownBeep(true);
+      }
+      if (since < 750) return;
+      setStartCue(null);
+      clearInterval(watch);
+    }, 50);
+    return () => clearInterval(watch);
     // syncToken changes exactly when a new authoritative round snapshot arrives
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sumo.syncToken, socketId]);
@@ -324,7 +443,17 @@ export default function SumoArenaScreen({
 
     const onState = (payload) => {
       const now = performance.now();
-      predictorRef.current.onServerState(payload, now, socket.getRttMs());
+      predictorRef.current.onServerState(payload, now, link.getRttMs());
+      if (payload.items) sceneRef.current?.setItems(payload.items.map(([id, kind, x, y, at]) => [id, kind, x, y, (at - payload.t) / 1000]));
+      if (payload.crown) {
+        sceneRef.current?.showCrown(payload.crown);
+        setCrown((prev) => {
+          const by = payload.crown[0];
+          const ids = Object.keys(payload.hold);
+          const same = prev.by === by && ids.every((id) => Math.floor((prev.hold[id] || 0) * 2) === Math.floor(payload.hold[id] * 2));
+          return same ? prev : { by, hold: payload.hold };
+        });
+      }
       tilesRef.current = payload.tiles;
       const cracked = sceneRef.current?.setTiles(payload.tiles) || 0;
       if (cracked > 0 && now - lastCrackAt > 380) {
@@ -338,6 +467,7 @@ export default function SumoArenaScreen({
       });
     };
 
+    const nameOf = (id) => latest.current.players?.[id]?.name || 'Người chơi';
     const onEvent = (evt) => {
       if (evt.type === 'bump') {
         showBump(evt, SERVER_BUMP_IGNORE_MS); // Usually already shown by local prediction
@@ -345,9 +475,24 @@ export default function SumoArenaScreen({
         if (evt.playerId === socketId) return;
         sceneRef.current?.dashPuff(evt.playerId);
         sfx.playSumoDash();
+      } else if (evt.type === 'brace') {
+        if (evt.playerId !== socketId) sfx.playSumoBrace();
+      } else if (evt.type === 'take') {
+        sceneRef.current?.takeItem(evt.kind, evt.x, evt.y);
+        if (evt.kind === 'cracker') sfx.playSumoBoom();
+        else sfx.playSumoItem();
+        if (evt.playerId === socketId) tell(`${SUMO_ITEMS[evt.kind].icon} ${SUMO_ITEMS[evt.kind].text}`);
+      } else if (evt.type === 'snow') {
+        sceneRef.current?.throwSnow(evt.by, evt.x, evt.y);
+        sfx.playSumoDash();
+      } else if (evt.type === 'crown') {
+        sfx.playSumoCrown();
+        if (evt.playerId === socketId) tell('👑 Bạn giữ vương miện, chạy đi!');
       } else if (evt.type === 'fall') {
-        sfx.playSumoFall();
-        const nameOf = (id) => latest.current.players?.[id]?.name || 'Người chơi';
+        if (evt.last) {
+          sceneRef.current?.finish(evt.playerId);
+          sfx.playSumoFinal();
+        } else sfx.playSumoFall();
         const extra = evt.revenge ? ' Trả thù xong!' : evt.streak && latest.current.sumo.style !== 'classic' ? ` ${STREAK_TEXT[evt.streak] || `Hạ liền ${evt.streak} người!`}` : '';
         const text = evt.by
           ? `${nameOf(evt.by)} húc văng ${nameOf(evt.playerId)}!${extra}`
@@ -362,14 +507,14 @@ export default function SumoArenaScreen({
       }
     };
 
-    socket.on(EVENTS.SUMO_STATE, onState);
-    socket.on(EVENTS.SUMO_EVENT, onEvent);
+    link.on(EVENTS.SUMO_STATE, onState);
+    link.on(EVENTS.SUMO_EVENT, onEvent);
     return () => {
-      socket.off(EVENTS.SUMO_STATE, onState);
-      socket.off(EVENTS.SUMO_EVENT, onEvent);
+      link.off(EVENTS.SUMO_STATE, onState);
+      link.off(EVENTS.SUMO_EVENT, onEvent);
       for (const t of timers) clearTimeout(t);
     };
-  }, [showBump, socketId]);
+  }, [link, showBump, socketId, tell]);
 
   // ── Keyboard ───────────────────────────────────────────────────
   useEffect(() => {
@@ -389,16 +534,21 @@ export default function SumoArenaScreen({
         e.preventDefault();
         // Space must dash, not re-click the header button that was used last
         if (document.activeElement?.tagName === 'BUTTON') document.activeElement.blur();
-        if (!e.repeat) tryDash();
+        if (!e.repeat) pressDash();
+      } else if (BRACE_KEYS.has(e.code)) {
+        e.preventDefault();
+        if (!e.repeat) tryBrace();
       }
     };
     const onKeyUp = (e) => {
       release(e.code);
+      if (DASH_KEYS.has(e.code)) releaseDash();
       syncInput();
     };
     const releaseAll = () => {
       inp.keys = [];
       inp.joy = null;
+      inp.holding = false;
       if (joyKnobRef.current) joyKnobRef.current.style.transform = '';
       syncInput(); // Frames stop in a background tab, so tell the server right away
     };
@@ -425,7 +575,7 @@ export default function SumoArenaScreen({
       window.removeEventListener('focusin', onFocusIn);
       window.removeEventListener('touchstart', onFirstTouch);
     };
-  }, [socketId, syncInput, tryDash]);
+  }, [pressDash, releaseDash, socketId, syncInput, tryBrace]);
 
   // ── Virtual joystick (direct DOM updates, no re-render per move) ──
   const moveJoy = (e) => {
@@ -453,12 +603,25 @@ export default function SumoArenaScreen({
     joyKnobRef.current.style.transform = '';
   };
 
+  /** The finger was taken away by the system, not lifted: no dash. */
+  const dropDash = () => {
+    inputRef.current.holding = false;
+  };
+
   const colorOf = (p, idx = 0) => PLAYER_COLORS[(p?.slotIndex ?? idx) % PLAYER_COLORS.length];
   const iAmOut = aliveMap[socketId] === false || Boolean(sumo.eliminated?.[socketId]);
   const roundEnd = sumo.phase === 'round_end' ? sumo.roundEndInfo : null;
   const { teamMap } = sumo;
   const crowd = sumo.style === 'crowd' || (!teamMap && activePlayers.length > 4); // Too many for one chip each
-  const labels = useMemo(() => tellApart(activePlayers), [activePlayers]);
+  const rules = sumo.rules;
+  const skills = Boolean(rules?.skills);
+  const canThrow = skills && rules.mode === 'last' && iAmOut && Boolean(aliveMap[socketId] === false) && !sumo.eliminated?.[socketId];
+  const card = rules ? sumoCard(rules.card) : null;
+  const goal = crownHold(Object.keys(sumo.initialPlayers).length);
+  const holder = crown.by ? cast[crown.by] : null;
+  const sideOf = (id) => (teamMap ? teamMap[id] : id);
+  const heldBy = (side) => Object.entries(crown.hold).reduce((sum, [id, s]) => sum + (sideOf(id) === side ? s : 0), 0);
+  const labels = useMemo(() => tellApart(activePlayers.map((p) => (p.bot ? { ...p, name: p.name.replace(/^Máy /, '') } : p))), [activePlayers]); // Every computer begins with "Máy": over a head there is no room for it
   const isOut = (id) => aliveMap[id] === false || Boolean(sumo.eliminated?.[id]);
   const scoreOf = (id) => sumo.scores?.[id] ?? 0;
   const rows = activePlayers
@@ -472,7 +635,7 @@ export default function SumoArenaScreen({
     : null;
   const gains = roundEnd?.gains
     ? Object.entries(roundEnd.gains)
-        .map(([id, g]) => ({ id, name: players?.[id]?.name || 'Người chơi', ...g }))
+        .map(([id, g]) => ({ id, name: cast[id]?.name || 'Người chơi', ...g }))
         .sort((a, b) => a.place - b.place || b.points - a.points)
         .filter((g, i) => i < 3 || g.id === socketId)
     : null;
@@ -481,7 +644,7 @@ export default function SumoArenaScreen({
     <GameShell
       title="Sumo Rớt Đài"
       roomId={roomId}
-      playersList={activePlayers}
+      playersList={playersList}
       mePlayer={mePlayer}
       oppPlayer={oppPlayer}
       socketId={socketId}
@@ -489,15 +652,21 @@ export default function SumoArenaScreen({
       onChat={onChat}
       onForfeit={onForfeit}
       onLeave={onLeave}
-      canForfeit={!sumo.eliminated?.[socketId]}
+      canForfeit={!solo && !sumo.eliminated?.[socketId]}
+      solo={solo}
       compactLandscape
     >
       <div ref={wrapRef} className={styles.wrap} data-bleed>
-        <div className={styles.hud}>
+        <div ref={hudRef} className={styles.hud}>
           <span className={`${styles.roundBadge} tabular-nums`}>
             Round {sumo.round}
             {sumo.targetScore ? ` • Đích ${sumo.targetScore}đ` : `/${Math.max(SUMO_CONFIG.CROWD_ROUNDS, sumo.round)}`}
           </span>
+          {onPause && sumo.phase === 'fighting' && (
+            <button type="button" className={styles.touchToggle} onClick={onPause} title="Tạm dừng (phím P)">
+              Dừng
+            </button>
+          )}
           {isHybrid && (
             <button
               type="button"
@@ -556,7 +725,15 @@ export default function SumoArenaScreen({
 
         <div ref={stageRef} className={styles.stage}>
           <div className={styles.arena} aria-label="Đấu trường băng 3D">
-            <div ref={viewportRef} className={styles.viewport} />
+            <div
+              ref={viewportRef}
+              className={`${styles.viewport} ${canThrow ? styles.aiming : ''}`}
+              onPointerDown={(e) => {
+                if (!canThrow) return;
+                const rect = e.currentTarget.getBoundingClientRect();
+                throwAt(sceneRef.current?.pick(e.clientX - rect.left, e.clientY - rect.top));
+              }}
+            />
 
             {webglFailed && (
               <div className={styles.fatal} role="alert">
@@ -577,8 +754,9 @@ export default function SumoArenaScreen({
                 >
                   <span>
                     {teamMap ? `${TEAM_ICONS[teamMap[id]]} ` : ''}
-                    {id === socketId && Object.keys(sumo.initialPlayers).length > 4 ? '▼ Bạn' : (Object.keys(sumo.initialPlayers).length > 4 && labels[id]) || players?.[id]?.name || ''}
+                    {id === socketId && Object.keys(sumo.initialPlayers).length > 4 ? '▼ Bạn' : (Object.keys(sumo.initialPlayers).length > 4 && labels[id]) || cast[id]?.name || ''}
                   </span>
+                  {id === socketId && <span ref={buffsRef} className={styles.buffs} />}
                   {id === socketId && (
                     <div className={styles.dashTrack}>
                       <div ref={dashBarRef} className={styles.dashFill} />
@@ -597,8 +775,45 @@ export default function SumoArenaScreen({
             </div>
 
             {startCue && (
-              <div key={startCue} className={`${styles.cue} ${startCue === 'go' ? styles.cueGo : ''}`}>
-                {startCue === 'go' ? 'HÚC!' : 'Sẵn sàng...'}
+              <div key={startCue} className={`${styles.cue} ${startCue === 'go' ? styles.cueGo : styles.cueMap}`}>
+                {startCue === 'go' ? (
+                  rules?.mode === 'crown' ? 'GIÀNH VƯƠNG MIỆN!' : 'HÚC!'
+                ) : skills ? (
+                  <span className={styles.mapCard}>
+                    <strong>
+                      {sumoMap(rules.map).icon} {sumoMap(rules.map).name}
+                    </strong>
+                    <small>{sumoMap(rules.map).hint}</small>
+                    {card && (
+                      <em>
+                        {card.icon} {card.name}: {card.hint}
+                      </em>
+                    )}
+                  </span>
+                ) : (
+                  'Sẵn sàng...'
+                )}
+              </div>
+            )}
+
+            {rules?.mode === 'crown' && !startCue && !roundEnd && (
+              <div className={`${styles.crownBar} tabular-nums`}>
+                <span>
+                  👑 {crown.by === socketId ? 'Bạn' : holder ? labels[crown.by] || holder.name : 'Chưa ai giữ'}
+                  {crown.by ? ` ${Math.floor(heldBy(sideOf(crown.by)))}/${goal}` : ''}
+                </span>
+                <i style={{ transform: `scaleX(${crown.by ? Math.min(1, heldBy(sideOf(crown.by)) / goal) : 0})` }} />
+                {crown.by !== socketId && heldBy(sideOf(socketId)) > 0 && (
+                  <small>
+                    {teamMap ? 'Đội bạn' : 'Bạn'} {Math.floor(heldBy(sideOf(socketId)))}/{goal}
+                  </small>
+                )}
+              </div>
+            )}
+
+            {note && !roundEnd && (
+              <div key={note.id} className={styles.note} role="status">
+                {note.text}
               </div>
             )}
 
@@ -636,8 +851,11 @@ export default function SumoArenaScreen({
             )}
 
             {iAmOut && sumo.phase === 'fighting' && (
-              <div className={styles.outPill}>Bạn đã rớt đài — đang xem trận</div>
+              <div className={styles.outPill}>
+                {canThrow ? (touchUi ? 'Rớt rồi! Chạm lên đài để ném tuyết' : 'Rớt rồi! Bấm chuột lên đài để ném tuyết') : skills && rules.mode === 'crown' && !sumo.eliminated?.[socketId] ? 'Sắp trở lại...' : 'Bạn đã rớt đài — đang xem trận'}
+              </div>
             )}
+            {children}
           </div>
 
           {touchUi && (
@@ -655,18 +873,39 @@ export default function SumoArenaScreen({
               >
                 <div ref={joyKnobRef} className={styles.joyKnob} />
               </div>
-              <button
-                ref={dashBtnRef}
-                type="button"
-                className={styles.dashBtn}
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  tryDash();
-                }}
-                aria-label="Húc"
-              >
-                <span>HÚC</span>
-              </button>
+              <div className={styles.actions}>
+                {skills && !canThrow && (
+                  <button
+                    ref={braceBtnRef}
+                    type="button"
+                    className={styles.braceBtn}
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      tryBrace();
+                    }}
+                    aria-label="Thủ"
+                  >
+                    <span>THỦ</span>
+                  </button>
+                )}
+                <button
+                  ref={dashBtnRef}
+                  type="button"
+                  className={styles.dashBtn}
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    pressDash();
+                  }}
+                  onPointerUp={releaseDash}
+                  onPointerCancel={dropDash}
+                  onLostPointerCapture={dropDash}
+                  onContextMenu={(e) => e.preventDefault()}
+                  aria-label={canThrow ? 'Ném tuyết' : 'Húc'}
+                >
+                  <span>{canThrow ? 'NÉM' : 'HÚC'}</span>
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -677,8 +916,13 @@ export default function SumoArenaScreen({
               <strong>WASD / Mũi tên</strong>: Di chuyển
             </span>
             <span>
-              <strong>Space / Shift</strong>: Húc theo hướng đang chạy
+              <strong>Space</strong>: Húc theo hướng đang chạy{skills ? ', giữ lâu thì mạnh hơn' : ''}
             </span>
+            {skills && (
+              <span>
+                <strong>E / K</strong>: Thủ
+              </span>
+            )}
           </div>
         )}
       </div>
