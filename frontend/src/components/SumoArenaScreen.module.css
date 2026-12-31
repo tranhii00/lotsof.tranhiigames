@@ -176,6 +176,7 @@
   width: min(290px, calc(100% - 16px));
   max-height: calc(100% - 16px);
   overflow-y: auto;
+  touch-action: pan-y;
   margin: 0;
   padding: 8px;
   list-style: none;
@@ -227,6 +228,7 @@
 .stage {
   position: relative;
   width: 100%;
+  touch-action: none;
 }
 
 .arena {

@@ -6,6 +6,7 @@ import { buildField } from '../../shared/iceLevels.js';
 import { WORLD_H, WORLD_W } from '../canvas/bombArt';
 import { drawFruit } from '../canvas/iceArt';
 import { IceScene } from '../canvas/iceScene';
+import { useStillTouch } from '../hooks/useStillTouch';
 import { socket } from '../socket';
 import { IcePredictor } from '../utils/icePredictor';
 import { sfx } from '../utils/sfx';
@@ -104,6 +105,7 @@ export default function IceCreamScreen({
   children = null,
 }) {
   const wrapRef = useRef(null);
+  const stageRef = useRef(null);
   const arenaRef = useRef(null);
   const canvasRef = useRef(null);
   const clockRef = useRef(null);
@@ -125,6 +127,8 @@ export default function IceCreamScreen({
   // Latest props for the render loop and listeners, which mount only once
   const latest = useRef({});
   latest.current = { ice, onSendInput, onUseIce };
+  useStillTouch(wrapRef);
+  useStillTouch(stageRef);
   const endAtRef = useRef(0); // Overtime moves it
 
   const [touchUi, setTouchUi] = useState(() => Boolean(socketId) && detectTouch());
@@ -686,7 +690,7 @@ export default function IceCreamScreen({
           </div>
         </div>
 
-        <div className={styles.stage}>
+        <div ref={stageRef} className={styles.stage}>
           <div ref={arenaRef} className={styles.arena}>
             <canvas ref={canvasRef} className={styles.canvas} role="img" aria-label="Sân kem băng" />
 

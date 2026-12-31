@@ -3,6 +3,7 @@ import { EVENTS, sanitizeAvatar } from '../constants';
 import { goalTexts } from '../../shared/movingGoals.js';
 import { HOUSES } from '../../shared/movingHouses.js';
 import { MOVING, aimThrow, heaveAim, heaveArc, heaveReady, isFragile, pickTarget, throwArc } from '../../shared/movingWorld.js';
+import { useStillTouch } from '../hooks/useStillTouch';
 import { socket } from '../socket';
 import { MovingScene } from '../three/movingScene';
 import { bossBrief, bossVerdict, createBoss } from '../utils/movingBoss';
@@ -75,6 +76,7 @@ export default function MovingScreen({
   children = null,
 }) {
   const wrapRef = useRef(null);
+  const stageRef = useRef(null);
   const arenaRef = useRef(null);
   const viewportRef = useRef(null);
   const clockRef = useRef(null);
@@ -107,6 +109,8 @@ export default function MovingScreen({
   // Latest props for the render loop and listeners, which mount only once
   const latest = useRef({});
   latest.current = { moving, onSendInput, onAct };
+  useStillTouch(wrapRef);
+  useStillTouch(stageRef);
   const endAtRef = useRef(0); // Later once somebody has left
   const bossRef = useRef(null); // (kind) => he may say something about it
 
@@ -909,7 +913,7 @@ export default function MovingScreen({
           )}
         </div>
 
-        <div className={styles.stage}>
+        <div ref={stageRef} className={styles.stage}>
           <div ref={arenaRef} className={styles.arena}>
             <div
               ref={viewportRef}
@@ -920,6 +924,7 @@ export default function MovingScreen({
               onPointerMove={onMouseMove}
               onPointerUp={onMouseUp}
               onPointerCancel={dropAim}
+              onLostPointerCapture={dropAim}
               onContextMenu={(e) => e.preventDefault()}
             />
 

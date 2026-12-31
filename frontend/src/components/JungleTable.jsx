@@ -7,6 +7,7 @@ import { EDGE, JungleStage } from '../canvas/jungleStage';
 import { sanitizeAvatar } from '../constants';
 import { useFitHeight } from '../hooks/useFitHeight';
 import { usePlayback } from '../hooks/usePlayback';
+import { useStillTouch } from '../hooks/useStillTouch';
 import { bgm } from '../utils/bgm';
 import { jungleMusic, playJungle, playVoice, warmUpJungle } from '../utils/jungleAudio';
 import { jungleShout } from '../utils/jungleText';
@@ -97,6 +98,7 @@ export default function JungleTable({
   const [shout, setShout] = useShout();
   const dropped = useRef(false);
   useFitHeight(tableRef);
+  useStillTouch(tableRef);
 
   const live = jungle.packets.at(-1) || null;
   const sides = live?.sides || EMPTY;
@@ -409,7 +411,7 @@ export default function JungleTable({
     grip.current = null;
     const stage = stageRef.current;
     const [px, py] = pointAt(e);
-    if (e.type === 'pointercancel') {
+    if (e.type !== 'pointerup') {
       stage.setDrag(null);
       return;
     }
@@ -457,8 +459,17 @@ export default function JungleTable({
       e.preventDefault();
       document.activeElement?.blur?.();
     };
+    const drop = () => {
+      if (!grip.current) return;
+      grip.current = null;
+      stageRef.current?.setDrag(null);
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('blur', drop);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('blur', drop);
+    };
   }, []);
 
   const toggleAlarm = () => {
@@ -521,6 +532,7 @@ export default function JungleTable({
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
+        onLostPointerCapture={onPointerUp}
         onContextMenu={(e) => e.preventDefault()}
       />
       {!view && <p className={styles.waiting}>Đang bày bàn cờ...</p>}

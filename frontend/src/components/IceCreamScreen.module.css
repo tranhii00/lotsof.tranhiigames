@@ -191,6 +191,7 @@
   flex-direction: column;
   align-items: center;
   gap: 10px;
+  touch-action: none;
 }
 
 .arena {

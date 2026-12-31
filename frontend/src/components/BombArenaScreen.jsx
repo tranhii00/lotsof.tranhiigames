@@ -3,6 +3,7 @@ import { BOMB_CONFIG, EVENTS, PLAYER_COLORS, sanitizeAvatar } from '../constants
 import { DOWN, LEFT, RIGHT, UP } from '../../shared/bombRules.js';
 import { ITEM_INFO, WORLD_H, WORLD_W, drawItemTile } from '../canvas/bombArt';
 import { BombScene } from '../canvas/bombScene';
+import { useStillTouch } from '../hooks/useStillTouch';
 import { socket } from '../socket';
 import { BombPredictor } from '../utils/bombPredictor';
 import { sfx } from '../utils/sfx';
@@ -78,6 +79,7 @@ export default function BombArenaScreen({
   onLeave,
 }) {
   const wrapRef = useRef(null);
+  const stageRef = useRef(null);
   const arenaRef = useRef(null);
   const canvasRef = useRef(null);
   const clockRef = useRef(null);
@@ -99,6 +101,8 @@ export default function BombArenaScreen({
   // Latest props for the render loop and listeners, which mount only once
   const latest = useRef({});
   latest.current = { bomb, players, onSendInput, onPlaceBomb };
+  useStillTouch(wrapRef);
+  useStillTouch(stageRef);
 
   const [touchUi, setTouchUi] = useState(() => Boolean(socketId) && detectTouch());
   const [isHybrid] = useState(() => Boolean(socketId) && detectHybrid());
@@ -175,7 +179,11 @@ export default function BombArenaScreen({
       scene.resize(arena.clientWidth, arena.clientHeight);
     };
     fit();
-    const observer = new ResizeObserver(fit);
+    let fitting = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(fitting);
+      fitting = requestAnimationFrame(fit);
+    });
     observer.observe(arena);
     observer.observe(wrap);
     window.addEventListener('resize', fit);
@@ -248,6 +256,7 @@ export default function BombArenaScreen({
 
     return () => {
       cancelAnimationFrame(raf);
+      cancelAnimationFrame(fitting);
       clearTimeout(cueTimer);
       observer.disconnect();
       window.removeEventListener('resize', fit);
@@ -542,7 +551,7 @@ export default function BombArenaScreen({
           </div>
         </div>
 
-        <div className={styles.stage}>
+        <div ref={stageRef} className={styles.stage}>
           <div ref={arenaRef} className={styles.arena}>
             <canvas ref={canvasRef} className={styles.canvas} role="img" aria-label="Sân đặt bom" />
 

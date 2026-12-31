@@ -11,6 +11,7 @@
   border-radius: 24px;
   background: #071320;
   border: 2px solid #1d4a52;
+  touch-action: none;
   user-select: none;
   -webkit-user-select: none;
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ITEMS, KEY_ITEM, KEY_JUMP, KEY_LEFT, KEY_RIGHT, ROW, ranking } from '../../shared/tunnelRules.js';
 import { sanitizeAvatar } from '../constants';
+import { useStillTouch } from '../hooks/useStillTouch';
 import { TunnelScene } from '../three/tunnelScene';
 import { sfx } from '../utils/sfx';
 import { detectHybrid, detectTouch } from '../utils/touch';
@@ -31,6 +32,7 @@ export default function TunnelStage({ source, meId, people, look = 0, playing = 
   const input = useRef({ codes: new Set(), pads: new Map() });
   const latest = useRef({});
   latest.current = { source, meId, people, look, playing, best, onEvent };
+  useStillTouch(wrapRef);
 
   const [touchUi, setTouchUi] = useState(detectTouch);
   const [isHybrid] = useState(detectHybrid);

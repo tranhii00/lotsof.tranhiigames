@@ -151,6 +151,7 @@
 .many {
   gap: 4px;
   overflow-y: auto;
+  touch-action: pan-y;
   justify-content: safe center;
 }
 

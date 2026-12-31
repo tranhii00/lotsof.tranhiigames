@@ -15,6 +15,7 @@ import {
   traceBounceRay,
 } from '../../shared/tankGeometry.js';
 import { socket } from '../socket';
+import { useStillTouch } from '../hooks/useStillTouch';
 import { sfx } from '../utils/sfx';
 import { detectHybrid, detectTouch } from '../utils/touch';
 import { isUiFocused } from '../utils/uiFocus';
@@ -211,6 +212,8 @@ export default function RicochetTanksScreen({
   const [firePressed, setFirePressed] = useState({ left: false, right: false });
   const [landscapeBox, setLandscapeBox] = useState(null); // { width, height, wingW, gap } | null
   const manualTouchToggleRef = useRef(false);
+  useStillTouch(wrapRef);
+  useStillTouch(stageRef);
 
   // A finger on the screen is the only sure sign that someone needs the gamepad
   useEffect(() => {
@@ -240,12 +243,17 @@ export default function RicochetTanksScreen({
       wrap.style.setProperty('--arena-h', `${next}px`);
     };
     fitPage();
-    const observer = new ResizeObserver(fitPage);
+    let fitting = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(fitting);
+      fitting = requestAnimationFrame(fitPage);
+    });
     observer.observe(wrap);
     observer.observe(arena);
     window.addEventListener('resize', fitPage);
     const timer = setInterval(fitPage, 250); // Things above the arena can change too, like the connection banner
     return () => {
+      cancelAnimationFrame(fitting);
       observer.disconnect();
       window.removeEventListener('resize', fitPage);
       clearInterval(timer);
@@ -306,11 +314,19 @@ export default function RicochetTanksScreen({
     };
 
     computeBox();
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(computeBox) : null;
+    let boxFrame = 0;
+    const ro =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            cancelAnimationFrame(boxFrame);
+            boxFrame = requestAnimationFrame(computeBox);
+          })
+        : null;
     if (ro) ro.observe(el);
     window.addEventListener('resize', computeBox);
     window.addEventListener('orientationchange', computeBox);
     return () => {
+      cancelAnimationFrame(boxFrame);
       if (ro) ro.disconnect();
       window.removeEventListener('resize', computeBox);
       window.removeEventListener('orientationchange', computeBox);
@@ -1784,6 +1800,7 @@ export default function RicochetTanksScreen({
               onPointerDown={handleCanvasPointerDown}
               onPointerUp={handleCanvasPointerUp}
               onPointerCancel={handleCanvasPointerUp}
+              onLostPointerCapture={handleCanvasPointerUp}
               role="img"
               aria-label="Đấu trường Xe Tăng Nảy Đạn"
             />

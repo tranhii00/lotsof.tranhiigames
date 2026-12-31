@@ -8,6 +8,7 @@
   grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
   gap: 8px;
   overflow: hidden;
+  touch-action: none;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;

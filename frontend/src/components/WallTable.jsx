@@ -5,6 +5,7 @@ import {
 import { sanitizeAvatar } from '../constants';
 import { useFitHeight } from '../hooks/useFitHeight';
 import { usePlayback } from '../hooks/usePlayback';
+import { useStillTouch } from '../hooks/useStillTouch';
 import { WallScene } from '../three/wallScene';
 import { detectTouch } from '../utils/touch';
 import { isUiFocused, pressesButton } from '../utils/uiFocus';
@@ -99,6 +100,7 @@ export default function WallTable({
   const [replay, setReplay] = useState(null); // { at, playing }
   const shownEvents = useRef(new Set());
   useFitHeight(tableRef);
+  useStillTouch(tableRef);
   const [size, setSize] = useState({ w: 360, h: 520 });
   // Measured in the next frame and not to the pixel: the layout inside must never answer a measurement with another one
   useLayoutEffect(() => {
@@ -575,7 +577,7 @@ export default function WallTable({
       if (!d || (!d.mouse && d.id !== e.pointerId)) return;
       drag.current = null;
       const s = latest.current;
-      if (!s.myTurn || e.type === 'pointercancel') return;
+      if (!s.myTurn || e.type !== 'pointerup') return;
       if (d.mouse) {
         if (e.button !== 0) return;
         if (s.ghost?.fixed) {
@@ -620,24 +622,28 @@ export default function WallTable({
       wheel.at = t;
       turnGhost();
     };
-    const still = (e) => e.cancelable && e.preventDefault(); // Or the browser takes a quick drag for scrolling
+    const drop = () => {
+      drag.current = null;
+    };
     canvas.addEventListener('pointerdown', down);
     canvas.addEventListener('pointermove', move);
     canvas.addEventListener('pointerup', up);
     canvas.addEventListener('pointercancel', up);
+    canvas.addEventListener('lostpointercapture', up);
     canvas.addEventListener('pointerleave', leave);
     canvas.addEventListener('contextmenu', menu);
     canvas.addEventListener('wheel', wheel, { passive: false });
-    canvas.addEventListener('touchmove', still, { passive: false });
+    window.addEventListener('blur', drop);
     return () => {
       canvas.removeEventListener('pointerdown', down);
       canvas.removeEventListener('pointermove', move);
       canvas.removeEventListener('pointerup', up);
       canvas.removeEventListener('pointercancel', up);
+      canvas.removeEventListener('lostpointercapture', up);
       canvas.removeEventListener('pointerleave', leave);
       canvas.removeEventListener('contextmenu', menu);
       canvas.removeEventListener('wheel', wheel);
-      canvas.removeEventListener('touchmove', still);
+      window.removeEventListener('blur', drop);
     };
   }, [act, aimFence, placeGhost, turnGhost]);
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ARROWS } from '../../shared/archerData.js';
 import { KEY_JUMP, KEY_LEFT, KEY_RIGHT } from '../../shared/archerRules.js';
 import { ARENA_RATIO, ArcherScene } from '../canvas/archerScene';
+import { useStillTouch } from '../hooks/useStillTouch';
 import { sfx } from '../utils/sfx';
 import { detectHybrid, detectTouch } from '../utils/touch';
 import { tiltAim } from '../utils/archerAim';
@@ -34,6 +35,7 @@ export default function ArcherStage({ source, syncToken = 0, meId, colors, playi
   Object.assign(latest.current, { source, colors, playing, onEvent, onSetup });
   // hand: the finger or mouse that draws the bow; keys: what the keyboard holds
   const input = useRef({ hand: null, codes: new Set(), pads: new Map(), aim: null, power: 0, drawing: false, hide: 0, keyPower: 0 });
+  useStillTouch(wrapRef);
 
   const [touchUi, setTouchUi] = useState(detectTouch);
   const [isHybrid] = useState(detectHybrid);
@@ -256,17 +258,14 @@ export default function ArcherStage({ source, syncToken = 0, meId, colors, playi
       else release();
       showBand();
     };
-    const noScroll = (e) => e.preventDefault();
     const noMenu = (e) => e.preventDefault();
     slot.addEventListener('pointerdown', down);
-    slot.addEventListener('touchmove', noScroll, { passive: false });
     slot.addEventListener('contextmenu', noMenu);
     window.addEventListener('pointermove', moved);
     window.addEventListener('pointerup', up);
     window.addEventListener('pointercancel', up);
     return () => {
       slot.removeEventListener('pointerdown', down);
-      slot.removeEventListener('touchmove', noScroll);
       slot.removeEventListener('contextmenu', noMenu);
       window.removeEventListener('pointermove', moved);
       window.removeEventListener('pointerup', up);

@@ -34,14 +34,6 @@
   height: 34px;
 }
 
-/* Small to look at, still easy to hit */
-@media (max-width: 359px) {
-  .compact .playToggle,
-  .compact .mixerBtn {
-    width: 28px;
-  }
-}
-
 .compact .playToggle::after,
 .compact .mixerBtn::after {
   content: '';
@@ -159,5 +151,13 @@
   .compact .mixerBtn {
     width: 32px;
     height: 28px;
+  }
+}
+
+/* Small to look at, still easy to hit */
+@media (max-width: 359px) {
+  .compact .playToggle,
+  .compact .mixerBtn {
+    width: 28px;
   }
 }

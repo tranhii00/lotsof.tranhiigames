@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EVENTS, PLAYER_COLORS, SUMO_CONFIG, TEAM_COLORS, TEAM_ICONS, TEAM_LABELS, sanitizeAvatar } from '../constants';
 import { isSupported } from '../../shared/sumoPhysics.js';
+import { useStillTouch } from '../hooks/useStillTouch';
 import { socket } from '../socket';
 import { SumoScene } from '../three/sumoScene';
 import { tellApart } from '../utils/names';
@@ -81,6 +82,7 @@ export default function SumoArenaScreen({
   onLeave,
 }) {
   const wrapRef = useRef(null);
+  const stageRef = useRef(null);
   const viewportRef = useRef(null);
   const joyBaseRef = useRef(null);
   const joyKnobRef = useRef(null);
@@ -107,6 +109,8 @@ export default function SumoArenaScreen({
   // Latest props for the render loop and listeners, which mount only once
   const latest = useRef({});
   latest.current = { sumo, players, onSendInput, onDash };
+  useStillTouch(wrapRef);
+  useStillTouch(stageRef);
 
   const [webglFailed, setWebglFailed] = useState(false);
   const [touchUi, setTouchUi] = useState(() => Boolean(socketId) && detectTouch());
@@ -394,6 +398,8 @@ export default function SumoArenaScreen({
     };
     const releaseAll = () => {
       inp.keys = [];
+      inp.joy = null;
+      if (joyKnobRef.current) joyKnobRef.current.style.transform = '';
       syncInput(); // Frames stop in a background tab, so tell the server right away
     };
     // Clicking into the chat or the header while holding a key must not leave the player sliding
@@ -548,7 +554,7 @@ export default function SumoArenaScreen({
           </div>}
         </div>
 
-        <div className={styles.stage}>
+        <div ref={stageRef} className={styles.stage}>
           <div className={styles.arena} aria-label="Đấu trường băng 3D">
             <div ref={viewportRef} className={styles.viewport} />
 
@@ -643,6 +649,7 @@ export default function SumoArenaScreen({
                 onPointerMove={onJoyMove}
                 onPointerUp={onJoyUp}
                 onPointerCancel={onJoyUp}
+                onLostPointerCapture={onJoyUp}
                 role="application"
                 aria-label="Cần di chuyển"
               >

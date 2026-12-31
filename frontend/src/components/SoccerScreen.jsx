@@ -11,6 +11,7 @@ import {
 import { TEAMS } from '../../shared/teams.js';
 import { WORLD_H, WORLD_W } from '../canvas/soccerArt';
 import { SoccerScene } from '../canvas/soccerScene';
+import { useStillTouch } from '../hooks/useStillTouch';
 import { socket } from '../socket';
 import { SoccerPredictor } from '../utils/soccerPredictor';
 import { sfx } from '../utils/sfx';
@@ -85,6 +86,8 @@ export default function SoccerScreen({
   // Latest props for the render loop and listeners, which mount only once
   const latest = useRef({});
   latest.current = { soccer, onSendInput };
+  useStillTouch(wrapRef);
+  useStillTouch(stageRef);
 
   const [touchUi, setTouchUi] = useState(() => Boolean(socketId) && detectTouch());
   const [isHybrid] = useState(() => Boolean(socketId) && detectHybrid());
@@ -171,7 +174,11 @@ export default function SoccerScreen({
       scene.resize(arena.clientWidth, arena.clientHeight);
     };
     fit();
-    const observer = new ResizeObserver(fit);
+    let fitting = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(fitting);
+      fitting = requestAnimationFrame(fit);
+    });
     observer.observe(arena);
     observer.observe(wrap);
     window.addEventListener('resize', fit);
@@ -252,6 +259,7 @@ export default function SoccerScreen({
 
     return () => {
       cancelAnimationFrame(raf);
+      cancelAnimationFrame(fitting);
       clearTimeout(cueTimer);
       observer.disconnect();
       window.removeEventListener('resize', fit);

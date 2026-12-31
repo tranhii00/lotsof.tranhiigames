@@ -150,6 +150,7 @@
   display: grid;
   grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
   gap: 8px;
+  touch-action: none;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
@@ -449,6 +450,7 @@
   gap: clamp(5px, 1.8vh, 14px);
   padding: 8px;
   overflow-y: auto;
+  touch-action: pan-y;
   border-radius: var(--r-md);
   background: rgba(20, 12, 38, 0.8);
   animation: show 180ms ease-out;

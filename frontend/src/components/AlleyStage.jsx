@@ -4,6 +4,7 @@ import { MAX_ROUNDS } from '../../shared/alleyMatch.js';
 import { COLS, ITEMS, KEY_JUMP, KEY_LEFT, KEY_RIGHT, ROWS, sizeOf } from '../../shared/alleyRules.js';
 import { paintCard } from '../canvas/alleyArt';
 import { ALLEY_RATIO, AlleyScene } from '../canvas/alleyScene';
+import { useStillTouch } from '../hooks/useStillTouch';
 import { alleyMusic } from '../utils/alleyAudio';
 import { sfx } from '../utils/sfx';
 import { detectHybrid, detectTouch } from '../utils/touch';
@@ -70,6 +71,7 @@ function readHud(source, seats) {
  */
 export default function AlleyStage({ source, seats, people, paused = false, onPause = null, fill = false, before = null, after = null, children }) {
   const rootRef = useRef(null);
+  const wrapRef = useRef(null);
   const slotRef = useRef(null);
   const arenaRef = useRef(null);
   const canvasRef = useRef(null);
@@ -85,6 +87,7 @@ export default function AlleyStage({ source, seats, people, paused = false, onPa
   const [isHybrid] = useState(detectHybrid);
   const latest = useRef({});
   latest.current = { paused, seats, onPause };
+  useStillTouch(wrapRef);
 
   const colors = useMemo(() => Object.fromEntries(people.map((p) => [p.id, p.color])), [people]);
   const nameOf = (id) => people.find((p) => p.id === id)?.name || '';
@@ -405,14 +408,12 @@ export default function AlleyStage({ source, seats, people, paused = false, onPa
     };
     const still = (e) => e.preventDefault();
     slot.addEventListener('pointerdown', down);
-    slot.addEventListener('touchmove', still, { passive: false });
     slot.addEventListener('contextmenu', still);
     window.addEventListener('pointermove', moved);
     window.addEventListener('pointerup', up);
     window.addEventListener('pointercancel', up);
     return () => {
       slot.removeEventListener('pointerdown', down);
-      slot.removeEventListener('touchmove', still);
       slot.removeEventListener('contextmenu', still);
       window.removeEventListener('pointermove', moved);
       window.removeEventListener('pointerup', up);
@@ -589,7 +590,7 @@ export default function AlleyStage({ source, seats, people, paused = false, onPa
         {after}
       </header>
 
-      <div className={`${styles.wrap} ${touchUi && playsHere ? styles.touch : ''}`} data-covered={covered}>
+      <div ref={wrapRef} className={`${styles.wrap} ${touchUi && playsHere ? styles.touch : ''}`} data-covered={covered}>
         <div ref={slotRef} className={styles.slot}>
           <div ref={arenaRef} className={styles.arena}>
             <canvas ref={canvasRef} className={styles.canvas} role="img" aria-label="Con hẻm" />
