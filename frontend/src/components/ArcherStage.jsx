@@ -9,6 +9,7 @@ import { detectHybrid, detectTouch } from '../utils/touch';
 import { tiltAim } from '../utils/archerAim';
 import { isUiFocused, pressesButton } from '../utils/uiFocus';
 import styles from './ArcherStage.module.css';
+import { holdStill } from '../utils/lostTouch';
 
 const PAGE_GAP = 17;
 const DEAD_PX = 9; // A tap is not a shot
@@ -329,6 +330,7 @@ export default function ArcherStage({ source, syncToken = 0, meId, colors, playi
     const press = (e) => input.current.pads.set(e.pointerId, bitOf(e));
     const free = (e) => input.current.pads.delete(e.pointerId);
     return {
+      ref: holdStill,
       onPointerDown: (e) => {
         e.preventDefault();
         e.currentTarget.setPointerCapture(e.pointerId);

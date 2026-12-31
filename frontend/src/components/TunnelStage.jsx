@@ -10,6 +10,7 @@ import { timeText } from '../utils/tunnelStore';
 import { isUiFocused, pressesButton } from '../utils/uiFocus';
 import { tellApart } from '../utils/names';
 import styles from './TunnelStage.module.css';
+import { holdStill } from '../utils/lostTouch';
 
 const KEYS = {
   KeyA: KEY_LEFT, ArrowLeft: KEY_LEFT, KeyD: KEY_RIGHT, ArrowRight: KEY_RIGHT,
@@ -294,6 +295,7 @@ export default function TunnelStage({ source, meId, people, look = 0, playing = 
       sync();
     };
     return {
+      ref: holdStill,
       onPointerDown: (e) => {
         e.preventDefault();
         e.currentTarget.setPointerCapture(e.pointerId);

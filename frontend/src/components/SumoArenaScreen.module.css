@@ -591,6 +591,11 @@
   touch-action: none;
 }
 
+/* On a buoy there is nothing to steer: a stick that does nothing looks broken. A thumb that stays on it counts again in the next round */
+.adrift .joyBase {
+  opacity: 0;
+}
+
 .joyKnob {
   width: 56px;
   height: 56px;

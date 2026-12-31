@@ -19,6 +19,7 @@ import { sfx } from '../utils/sfx';
 import { isUiFocused } from '../utils/uiFocus';
 import GameShell from './GameShell';
 import styles from './SoccerScreen.module.css';
+import { holdStill } from '../utils/lostTouch';
 
 const MIN_ARENA_H = 150;
 const PAGE_GAP = 17; // Free space kept below the last element
@@ -506,7 +507,7 @@ export default function SoccerScreen({
           {touchUi && <p className={styles.rotate}>Xoay ngang điện thoại để sân to hơn</p>}
 
           {touchUi ? (
-            <div className={styles.controls}>
+            <div ref={holdStill} className={styles.controls}>
               <div className={styles.pad} role="application" aria-label="Chạy trái phải" {...hold(runSide)}>
                 <span aria-hidden="true">◀</span>
                 <span aria-hidden="true">▶</span>

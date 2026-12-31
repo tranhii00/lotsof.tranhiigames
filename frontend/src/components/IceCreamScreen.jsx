@@ -15,6 +15,7 @@ import { detectHybrid, detectTouch } from '../utils/touch';
 import { isUiFocused } from '../utils/uiFocus';
 import GameShell from './GameShell';
 import styles from './IceCreamScreen.module.css';
+import { holdStill } from '../utils/lostTouch';
 
 const JOY_DEADZONE = 0.28;
 const JOY_SECOND_AXIS = 0.42; // Tilt needed on the weaker axis before it counts as a second key
@@ -538,7 +539,9 @@ export default function IceCreamScreen({
     moveJoy(e);
   };
   const onJoyMove = (e) => {
-    if (inputRef.current.joy?.pointerId === e.pointerId) moveJoy(e);
+    // No stick held, but a thumb on it: a banner or another button made it let go in between
+    const { joy } = inputRef.current;
+    if (joy ? joy.pointerId === e.pointerId : e.pointerType === 'touch') moveJoy(e);
   };
   const onJoyUp = (e) => {
     if (inputRef.current.joy?.pointerId !== e.pointerId) return;
@@ -748,7 +751,7 @@ export default function IceCreamScreen({
           </div>
 
           {hasControls && (
-            <div className={styles.controls}>
+            <div ref={holdStill} className={styles.controls}>
               <div
                 ref={joyBaseRef}
                 className={styles.joyBase}

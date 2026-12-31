@@ -14,6 +14,7 @@ import { isUiFocused, pressesButton } from '../utils/uiFocus';
 import GameShell from './GameShell';
 import { BossSays, SecretGoals } from './MovingBits';
 import styles from './MovingScreen.module.css';
+import { holdStill } from '../utils/lostTouch';
 
 const ANALOG_SEND_MS = 50;
 const JOY_DEADZONE = 0.16;
@@ -1009,7 +1010,7 @@ export default function MovingScreen({
           </div>
 
           {hasControls && (
-            <div className={styles.controls}>
+            <div ref={holdStill} className={styles.controls}>
               <div
                 ref={joyBaseRef}
                 className={styles.joyBase}

@@ -12,6 +12,7 @@ import { SumoPredictor } from '../utils/sumoPredictor';
 import { isUiFocused } from '../utils/uiFocus';
 import GameShell from './GameShell';
 import styles from './SumoArenaScreen.module.css';
+import { holdStill } from '../utils/lostTouch';
 
 const ANALOG_SEND_MS = 50; // Joystick updates at most 20/s to stay light on the free plan
 const BUMP_FX_GAP_MS = 220;
@@ -607,7 +608,9 @@ export default function SumoArenaScreen({
     moveJoy(e);
   };
   const onJoyMove = (e) => {
-    if (inputRef.current.joy?.pointerId === e.pointerId) moveJoy(e);
+    // No stick held, but a thumb on it: a banner or another button made it let go in between
+    const { joy } = inputRef.current;
+    if (joy ? joy.pointerId === e.pointerId : e.pointerType === 'touch') moveJoy(e);
   };
   const onJoyUp = (e) => {
     if (inputRef.current.joy?.pointerId !== e.pointerId) return;
@@ -628,6 +631,10 @@ export default function SumoArenaScreen({
   const crowd = sumo.style === 'crowd' || (!teamMap && activePlayers.length > 4); // Too many for one chip each
   const rules = sumo.rules;
   const skills = Boolean(rules?.skills);
+  useEffect(() => {
+    if (!iQuit) return;
+    Object.assign(inputRef.current, { joy: null, holding: false }); // The stick is gone from under the thumb: no "up" will follow
+  }, [iQuit]);
   const canThrow = skills && rules.mode === 'last' && iAmOut && aliveMap[socketId] === false && !iQuit;
   const card = rules ? sumoCard(rules.card) : null;
   const goal = crownHold(Object.keys(sumo.initialPlayers).length);
@@ -871,8 +878,8 @@ export default function SumoArenaScreen({
             {children}
           </div>
 
-          {touchUi && (
-            <div className={styles.controls}>
+          {touchUi && !iQuit && (
+            <div ref={holdStill} className={`${styles.controls} ${iAmOut && rules?.mode !== 'crown' ? styles.adrift : ''}`}>
               <div
                 ref={joyBaseRef}
                 className={styles.joyBase}

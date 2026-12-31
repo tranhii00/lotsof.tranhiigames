@@ -22,6 +22,7 @@ import { detectHybrid, detectTouch } from '../utils/touch';
 import { isUiFocused } from '../utils/uiFocus';
 import GameShell from './GameShell';
 import styles from './RicochetTanksScreen.module.css';
+import { holdStill } from '../utils/lostTouch';
 
 const ITEM_META = {
   laser: { label: 'Laser', short: '⚡', color: '#c084fc' },
@@ -1524,6 +1525,8 @@ export default function RicochetTanksScreen({
 
   const onMoveJoyMove = (e) => {
     const jm = inputRef.current.joyMove;
+    // A thumb still on the stick after a banner made it let go: take it up again
+    if (!jm.active && e.pointerType === 'touch') onMoveJoyDown(e);
     if (!jm.active || jm.pointerId !== e.pointerId) return;
     const maxR = jm.maxR || 34;
     const shaped = shapeJoystickVector(e.clientX - jm.ox, e.clientY - jm.oy, maxR);
@@ -1563,6 +1566,7 @@ export default function RicochetTanksScreen({
 
   const onAimJoyMove = (e) => {
     const ja = inputRef.current.joyAim;
+    if (!ja.active && e.pointerType === 'touch') onAimJoyDown(e);
     if (!ja.active || ja.pointerId !== e.pointerId) return;
     const maxR = ja.maxR || 34;
     const dx = e.clientX - ja.ox;
@@ -1758,7 +1762,7 @@ export default function RicochetTanksScreen({
           style={stageInlineStyle}
         >
           {touchUiVisible && (
-            <div data-wing className={`${styles.controlWing} ${styles.wingLeft}`} style={wingInlineStyle}>
+            <div ref={holdStill} data-wing className={`${styles.controlWing} ${styles.wingLeft}`} style={wingInlineStyle}>
               <button
                 type="button"
                 className={`${styles.triggerBtn} ${firePressed.left ? styles.triggerPressed : ''}`}
@@ -1827,7 +1831,7 @@ export default function RicochetTanksScreen({
           </div>
 
           {touchUiVisible && (
-            <div className={`${styles.controlWing} ${styles.wingRight}`} style={wingInlineStyle}>
+            <div ref={holdStill} className={`${styles.controlWing} ${styles.wingRight}`} style={wingInlineStyle}>
               <button
                 type="button"
                 className={`${styles.triggerBtn} ${firePressed.right ? styles.triggerPressed : ''}`}

@@ -11,6 +11,7 @@ import { sfx } from '../utils/sfx';
 import { detectHybrid, detectTouch } from '../utils/touch';
 import { isUiFocused, pressesButton } from '../utils/uiFocus';
 import styles from './AlleyStage.module.css';
+import { holdStill } from '../utils/lostTouch';
 
 const HURRY = 10; // Seconds before the van leaves: the clock turns red
 const emojiOf = (id) => AVATARS.find((a) => a.id === id)?.emoji || '🙂';
@@ -507,6 +508,7 @@ export default function AlleyStage({ source, seats, people, paused = false, onPa
     };
     const free = (e) => pads.current.delete(e.pointerId);
     return {
+      ref: holdStill,
       onPointerDown: (e) => {
         e.preventDefault();
         e.currentTarget.setPointerCapture(e.pointerId);
