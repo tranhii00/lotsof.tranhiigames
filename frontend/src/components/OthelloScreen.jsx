@@ -198,10 +198,10 @@ export default function OthelloScreen({
             </span>
             <div className={styles.pMeta}>
               <span className={styles.pName}>
-                {blackPlayer?.name || 'Đen'}
+                {othello.blackPlayerId === socketId ? 'Bạn' : blackPlayer?.name || 'Đen'}
               </span>
               <span className={styles.pRoleBlack}>
-                {othello.blackPlayerId === socketId ? 'Quân Đen • Bạn' : 'Quân Đen'}
+                Quân Đen
               </span>
             </div>
             <span className={`${styles.discCount} ${styles.countBlack} tabular-nums`}>
@@ -242,10 +242,10 @@ export default function OthelloScreen({
             </span>
             <div className={styles.pMetaRight}>
               <span className={styles.pName}>
-                {whitePlayer?.name || 'Trắng'}
+                {othello.whitePlayerId === socketId ? 'Bạn' : whitePlayer?.name || 'Trắng'}
               </span>
               <span className={styles.pRoleWhite}>
-                {othello.whitePlayerId === socketId ? 'Quân Trắng • Bạn' : 'Quân Trắng'}
+                Quân Trắng
               </span>
             </div>
             <span className={styles.avatar} style={{ background: whiteAv.color }} aria-hidden="true">

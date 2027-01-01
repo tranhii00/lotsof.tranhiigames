@@ -420,7 +420,8 @@ img.face {
 }
 
 .table[data-lying] .tools > button {
-  min-height: 38px;
+  min-width: 42px;
+  min-height: 42px;
   padding: 0 9px;
 }
 
@@ -463,6 +464,12 @@ img.face {
   }
 
   .table[data-lying] .panel {
+    align-self: start;
     margin-top: var(--chrome-h, 0px);
+  }
+
+  /* In a room the buttons on the right stand in two lines (GameShell), alone there is one */
+  .table[data-lying] .panel[data-place='foe'] {
+    margin-top: clamp(var(--chrome-h, 0px), calc((var(--chrome-r, 0px) - 60px) * 99), calc(var(--chrome-h, 0px) * 2 + 4px));
   }
 }

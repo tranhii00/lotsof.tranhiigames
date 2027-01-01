@@ -913,6 +913,19 @@
   }
 }
 
+/* The jungle lies across the screen and leaves no room for four buttons in a row, on any phone */
+@media (orientation: landscape) and (max-height: 560px) {
+  .compactLandscape:has([data-lying]) .topBar {
+    align-items: start;
+  }
+
+  .compactLandscape:has([data-lying]) .rightGroup {
+    justify-self: end;
+    max-width: 90px;
+    flex-wrap: wrap;
+  }
+}
+
 /* A phone held sideways */
 @media (orientation: landscape) and (max-height: 500px) {
   :global(html:not(.in-match)) .topBar {

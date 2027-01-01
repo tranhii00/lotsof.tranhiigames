@@ -63,6 +63,7 @@
   border: 1px solid var(--border-strong);
   border-radius: var(--r-md);
   overflow: hidden;
+  touch-action: manipulation; /* No zoom on two quick taps */
 }
 
 .cell {
@@ -96,31 +97,34 @@
   cursor: pointer;
 }
 
-.playable:hover {
-  background: rgba(34, 211, 238, 0.1);
-}
+/* Only with a mouse: after a tap a phone keeps the hover on the last square */
+@media (hover: hover) {
+  .playable:hover {
+    background: rgba(34, 211, 238, 0.1);
+  }
 
-.playable:hover::after {
-  content: attr(data-ghost);
-}
+  .playable:hover::after {
+    content: attr(data-ghost);
+  }
 
-/* Ghost preview on desktop hover */
-.activeBoard .playable:hover::before {
-  content: '';
-  position: absolute;
-  inset: 18%;
-  border-radius: 50%;
-  border: 1.5px dashed currentColor;
-  opacity: 0.32;
-  pointer-events: none;
-}
+  /* Ghost preview on desktop hover */
+  .activeBoard .playable:hover::before {
+    content: '';
+    position: absolute;
+    inset: 18%;
+    border-radius: 50%;
+    border: 1.5px dashed currentColor;
+    opacity: 0.32;
+    pointer-events: none;
+  }
 
-.ghostX:hover {
-  color: var(--cyan);
-}
+  .ghostX:hover {
+    color: var(--cyan);
+  }
 
-.ghostO:hover {
-  color: var(--rose);
+  .ghostO:hover {
+    color: var(--rose);
+  }
 }
 
 .starDot {
@@ -234,7 +238,7 @@
 }
 
 .confirmCancelBtn {
-  min-height: 38px;
+  min-height: 42px;
   padding: 0 12px;
   border-radius: var(--r-md);
   background: var(--surface-inset);
@@ -245,7 +249,7 @@
 }
 
 .confirmPlaceBtn {
-  min-height: 38px;
+  min-height: 42px;
   padding: 0 14px;
   border-radius: var(--r-md);
   background: var(--cyan);

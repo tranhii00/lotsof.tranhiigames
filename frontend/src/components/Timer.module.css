@@ -72,4 +72,11 @@
   :global(html.in-match) .track {
     height: 4px;
   }
+
+  /* As tall as the running clock, the name card stands right below */
+  :global(html.in-match) .unlimited {
+    padding: 2px 8px;
+    border: 0;
+    font-size: 0.78rem;
+  }
 }

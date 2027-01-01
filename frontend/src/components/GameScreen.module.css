@@ -210,7 +210,8 @@
   }
 
   .confirmToggle {
-    padding: 0 10px;
+    min-height: 40px;
+    padding: 0 12px;
   }
 
   .arena > :nth-child(2) {

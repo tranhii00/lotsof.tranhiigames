@@ -156,7 +156,7 @@
 }
 
 .pills button {
-  min-height: 38px;
+  min-height: 42px;
   padding: 0 12px;
   border-radius: 12px;
   background: var(--surface);

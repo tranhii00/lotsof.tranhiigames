@@ -160,7 +160,7 @@
 
 .turnSub {
   font-family: var(--font-mono);
-  font-size: 0.62rem;
+  font-size: 0.7rem;
   font-weight: 700;
   color: var(--text-secondary);
   line-height: 1.1;
@@ -663,7 +663,7 @@
 }
 
 .confirmCancelBtn {
-  min-height: 36px;
+  min-height: 42px;
   padding: 0 12px;
   border-radius: var(--r-md);
   background: var(--surface-inset);
@@ -674,7 +674,7 @@
 }
 
 .confirmPlaceBtn {
-  min-height: 36px;
+  min-height: 42px;
   padding: 0 14px;
   border-radius: var(--r-md);
   background: var(--green);
@@ -882,7 +882,8 @@
   }
 
   .confirmToggle {
-    padding: 0 10px;
+    min-height: 40px;
+    padding: 0 12px;
   }
 
   .discCount {
@@ -931,5 +932,20 @@
     gap: 6px;
     padding: 8px;
     text-align: center;
+  }
+
+  .confirmActions {
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .confirmPlaceBtn {
+    order: 1;
+    min-height: 44px;
+  }
+
+  .pRoleBlack,
+  .pRoleWhite {
+    font-size: 0.7rem;
   }
 }

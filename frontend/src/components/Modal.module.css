@@ -597,3 +597,38 @@
     font-size: 1.15rem;
   }
 }
+
+/* The boards of Caro and Othello stand in the middle from top to bottom: the bar stays in the column beside them */
+@media (orientation: landscape) and (max-height: 560px) {
+  .reviewBar {
+    right: max(6px, var(--safe-right));
+    bottom: max(6px, calc(var(--safe-bottom) * 0.5));
+    left: auto;
+    transform: none;
+    width: max(130px, calc(50vw - 50vh - max(6px, var(--safe-right)) - 8px));
+    flex-direction: column;
+    align-items: stretch;
+    gap: 7px;
+    padding: 8px;
+  }
+
+  .reviewMeta {
+    justify-content: center;
+  }
+
+  .reviewText {
+    font-size: 0.82rem;
+    white-space: normal;
+  }
+
+  .reviewActions {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .reviewActions button {
+    min-height: 40px;
+    padding: 0 8px;
+  }
+}

@@ -58,8 +58,7 @@ export default function GameScreen({
               {xAv.emoji}
             </span>
             <span className={styles.pName}>
-              {xPlayer?.name || 'Người chơi X'}
-              {caro.xPlayerId === socketId ? ' (Bạn)' : ''}
+              {caro.xPlayerId === socketId ? 'Bạn' : xPlayer?.name || 'Người chơi X'}
             </span>
           </div>
 
@@ -79,8 +78,7 @@ export default function GameScreen({
             }`}
           >
             <span className={styles.pName}>
-              {oPlayer?.name || 'Người chơi O'}
-              {caro.oPlayerId === socketId ? ' (Bạn)' : ''}
+              {caro.oPlayerId === socketId ? 'Bạn' : oPlayer?.name || 'Người chơi O'}
             </span>
             <span className={styles.avatar} style={{ background: oAv.color }} aria-hidden="true">
               {oAv.emoji}

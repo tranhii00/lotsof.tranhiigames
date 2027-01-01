@@ -227,6 +227,27 @@
   display: block;
 }
 
+/* On a phone held sideways the cards are narrow: a small flag in place of the word "bước" */
+@media (orientation: landscape) and (max-height: 560px) {
+  .state {
+    gap: 5px;
+    font-size: 0.72rem;
+  }
+
+  .table[data-wide] .panel {
+    gap: 7px;
+    padding: 0 8px 0 5px;
+  }
+
+  .table[data-wide] .steps i {
+    display: none;
+  }
+
+  .table[data-wide] .steps svg {
+    display: block;
+  }
+}
+
 /* ── What I can do ─────────────────────── */
 .bar {
   grid-area: bar;
@@ -426,6 +447,18 @@
   border: none;
   background: none;
   accent-color: var(--key);
+}
+
+/* In the narrow column of a wide table the slider goes below the buttons */
+.table[data-wide] .replay {
+  flex-wrap: wrap;
+  justify-content: center;
+  padding: 5px 8px;
+  border-radius: 20px;
+}
+
+.table[data-wide] .replay input {
+  flex-basis: 60px;
 }
 
 /* ── Wide ──────────────────────────────── */
