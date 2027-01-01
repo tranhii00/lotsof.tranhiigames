@@ -97,7 +97,7 @@ export function HorseArt({ color, id }) {
 }
 
 /** One horse. When its square changes it hops along `motion.current` (set by the event being shown). */
-export function Horse({ ident, cell, color, number, shield, movable, chosen, motion, cellPx, home, onPick }) {
+export function Horse({ ident, index, cell, color, number, shield, movable, chosen, motion, cellPx, home, onPick }) {
   const ref = useRef(null);
   const [x, y] = cell;
   useLayoutEffect(() => {
@@ -126,7 +126,7 @@ export function Horse({ ident, cell, color, number, shield, movable, chosen, mot
     </span>
   );
   return movable ? (
-    <button ref={ref} type="button" className={styles.horse} data-movable data-chosen={chosen || undefined} style={style} aria-label={`Ngựa số ${number}`} onClick={onPick}>
+    <button ref={ref} type="button" className={styles.horse} data-movable data-i={index} data-chosen={chosen || undefined} style={style} aria-label={`Ngựa số ${number}`} onClick={onPick}>
       {body}
     </button>
   ) : (

@@ -82,7 +82,8 @@
   flex-direction: row-reverse;
 }
 
-.memberOut {
+/* On the children: on low screens the member itself has no box */
+.memberOut > * {
   opacity: 0.42;
   text-decoration: line-through;
 }
@@ -193,6 +194,12 @@
   }
 }
 
+.goalSmall {
+  display: none;
+  font-size: 0.7rem;
+  opacity: 0.75;
+}
+
 .middle {
   grid-column: 2;
   grid-row: 1;
@@ -253,6 +260,14 @@
   font-size: calc(var(--ball-size, 26px) * 0.38);
   font-weight: 900;
   line-height: 1;
+}
+
+/* Numbers that are read, not only seen */
+.tray .ballNum {
+  width: 64%;
+  height: 64%;
+  font-size: calc(var(--ball-size, 26px) * 0.5);
+  letter-spacing: -0.04em;
 }
 
 .ballOff {
@@ -386,7 +401,7 @@
   left: 0;
   right: 0;
   text-align: center;
-  font-size: 0.66rem;
+  font-size: 0.7rem;
   font-weight: 900;
   letter-spacing: 0.02em;
   color: #fff;
@@ -1042,71 +1057,9 @@
     gap: 6px;
   }
 
-  .plate,
-  .hudMany .plate {
-    display: flex;
-    padding: 2px 9px;
-    gap: 8px;
-    border-radius: var(--r-md);
-  }
-
-  .hudPair .plateRight {
-    flex-direction: row-reverse;
-  }
-
-  .hudPair .members {
-    flex: 1;
-    flex-direction: row;
-    align-items: center;
-  }
-
-  .hudPair .plateRight .members {
-    align-items: center;
-    justify-content: flex-start;
-    flex-direction: row-reverse;
-  }
-
-  .hudMany .members {
-    flex: 1;
-  }
-
-  .hudMany .member {
-    flex-direction: row;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .hudMany .plate .score {
-    position: static;
-  }
-
-  .ring {
-    --size: 26px;
-    padding: 2px;
-  }
-
-  .face {
-    font-size: 0.8rem;
-  }
-
-  .name {
-    font-size: 0.74rem;
-  }
-
-  .info {
-    min-height: 0;
-    flex: none;
-    max-width: 55%;
-  }
-
   .balls {
     --ball-size: 15px;
     gap: 2px;
-  }
-
-  .score {
-    font-size: 1.2rem;
-    min-width: 22px;
   }
 
   .middle {
@@ -1218,58 +1171,6 @@
   }
 }
 
-/* Not enough width for four names next to everything else */
-@media (orientation: landscape) and (max-height: 560px) and (max-width: 940px) {
-  .hudMany .back:nth-of-type(n + 2),
-  .hudMany .extra {
-    display: none;
-  }
-
-  .balls {
-    --ball-size: 12px;
-    gap: 1.5px;
-  }
-
-  .balls .ballNum {
-    display: none;
-  }
-}
-
-@media (orientation: landscape) and (max-height: 560px) and (max-width: 640px) {
-  .balls {
-    --ball-size: 10px;
-    gap: 1px;
-  }
-
-  .info {
-    max-width: none;
-  }
-
-  .hudMany .note,
-  .hudMany .back {
-    display: none;
-  }
-
-  .hudMany .backs strong {
-    margin-left: 0;
-  }
-
-  .hudMany .plate {
-    padding: 2px 5px;
-    gap: 5px;
-  }
-
-  .hudMany .member {
-    gap: 4px;
-  }
-}
-
-@media (orientation: landscape) and (max-height: 560px) and (max-width: 800px) {
-  .hudPair .members:has(> :nth-child(2)) .name {
-    display: none;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .toast,
   .card,
@@ -1289,20 +1190,6 @@
     margin: 0 var(--chrome-r, 0px) 0 var(--chrome-l, 0px);
   }
 
-  /* Three or four plates between the buttons: the number of cards says enough, the names need the room */
-  .hudMany .plate {
-    padding-inline: 6px;
-    gap: 5px;
-  }
-
-  .hudMany .back {
-    display: none;
-  }
-
-  .hudMany .backs strong {
-    margin-left: 0;
-  }
-
   .arena {
     background: radial-gradient(ellipse 50% 60% at 50% 45%, #2c4c8c, #16264c 58%, #0c152d);
     box-shadow: none;
@@ -1315,44 +1202,152 @@
   .flash {
     font-size: 0.7rem;
   }
-
-  .score {
-    font-size: 1.05rem;
-  }
 }
 
-/* The narrowest screens: a name stands over the number of its cards */
-@media (orientation: landscape) and (max-height: 560px) and (max-width: 740px) {
-  .hudMany .members {
-    flex: 1;
+/* Low screens, every mode: faces at one end, points at the other, and between them the name over the balls, cards or innings */
+@media (orientation: landscape) and (max-height: 560px) {
+  .hud .plate {
+    display: grid;
+    grid-template: 'f1 f2 name score' auto 'f1 f2 info score' auto / auto auto minmax(0, 1fr) auto;
+    align-content: center;
+    gap: 0;
+    padding: 2px 7px;
+    border-radius: var(--r-md);
   }
 
-  .hudMany .member {
-    flex: 1;
-    flex-direction: row;
-    align-items: center;
-    min-width: 0;
+  .hud .plateRight {
+    grid-template: 'score name f2 f1' auto 'score info f2 f1' auto / auto minmax(0, 1fr) auto auto;
   }
 
-  .hudMany .name {
-    align-self: flex-start;
-    font-size: 11px;
+  .hud :is(.members, .member) {
+    display: contents;
+  }
+
+  .hud .ring {
+    --size: 28px;
+    grid-area: f1;
+    align-self: center;
+    margin-right: 6px;
+    padding: 2px;
+  }
+
+  .hud .member:nth-child(2) .ring {
+    grid-area: f2;
+  }
+
+  .hud .plateRight .ring {
+    margin: 0 0 0 6px;
+  }
+
+  .hud .face {
+    font-size: 0.8rem;
+  }
+
+  .hud .name {
+    grid-area: name;
+    max-width: none;
+    font-size: 11.5px;
     line-height: 15px;
   }
 
-  .hudMany .plate .info {
-    position: absolute;
-    left: 38px;
-    bottom: 2px;
+  .hud .plateRight .name {
+    text-align: right;
+  }
+
+  /* Two people on a side share the line of the name: it says who plays */
+  .hudPair .members:has(> :nth-child(2)) .member:not([data-turn]) .name {
+    display: none;
+  }
+
+  .hud .plate .info {
+    grid-area: info;
     min-height: 0;
   }
 
-  .hudMany .plate .info :is(.note, .backs, strong) {
+  .hud .info:empty {
+    display: none;
+  }
+
+  .hud .info :is(.note, .backs, strong) {
     font-size: 11px;
-    line-height: 13px;
+    line-height: 14px;
+  }
+
+  .hud .plate .score {
+    grid-area: score;
+    position: static;
+    align-self: center;
+    min-width: 0;
+    margin-left: 6px;
+    font-size: 1.05rem;
+  }
+
+  .hud .plateRight .score {
+    margin: 0 6px 0 0;
+  }
+
+  .hudMany .back {
+    display: none;
+  }
+
+  .hudMany .backs strong {
+    margin-left: 0;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 560px) and (max-width: 940px) {
+  .hud .plate {
+    padding-inline: 5px;
+  }
+
+  .hud .balls {
+    --ball-size: 12px;
+    gap: 1px;
+  }
+
+  .hud .ballNum,
+  .best,
+  .hudMany .lead,
+  .modeText {
+    display: none;
+  }
+}
+
+/* No room for the plate in the middle: the goal stands behind the points */
+@media (orientation: landscape) and (max-height: 560px) and (max-width: 740px) {
+  .hudPair {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .hudPair .plateRight {
+    grid-column: 2;
+  }
+
+  .middle {
+    display: none;
+  }
+
+  .goalSmall {
+    display: inline;
+  }
+
+  .hudMany .ring {
+    --size: 24px;
+    margin-right: 4px;
   }
 
   .hudMany .plate .score {
-    position: static;
+    margin-left: 4px;
+  }
+}
+
+/* Nine cards in one column: a second one would take its width from the table */
+@media (orientation: landscape) and (max-height: 360px) {
+  .tray {
+    gap: 2px;
+  }
+
+  .card {
+    padding-block: 1px;
   }
 }

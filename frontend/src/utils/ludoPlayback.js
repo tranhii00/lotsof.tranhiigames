@@ -1,10 +1,11 @@
 import { DOOR, STABLE, slotOf } from '../../shared/ludoRules.js';
 
+/** short: fits under the icon on a phone */
 export const SKILL_INFO = {
-  shield: { icon: '🛡️', name: 'Khiên', about: '1 ngựa không bị đá trong 3 lượt' },
-  double: { icon: '⏩', name: 'Gấp đôi', about: 'Lần đổ này đi gấp đôi số ô' },
-  choose: { icon: '🎯', name: 'Chọn số', about: 'Tự chọn số từ 1 đến 6' },
-  leap: { icon: '🦘', name: 'Nhảy qua', about: 'Lần đổ này được nhảy qua đầu ngựa khác' },
+  shield: { icon: '🛡️', name: 'Khiên', short: 'Khiên', about: '1 ngựa không bị đá trong 3 lượt' },
+  double: { icon: '⏩', name: 'Gấp đôi', short: 'Gấp đôi', about: 'Lần đổ này đi gấp đôi số ô' },
+  choose: { icon: '🎯', name: 'Chọn số', short: 'Chọn số', about: 'Tự chọn số từ 1 đến 6' },
+  leap: { icon: '🦘', name: 'Nhảy qua', short: 'Nhảy', about: 'Lần đổ này được nhảy qua đầu ngựa khác' },
 };
 
 const setAt = (list, i, value) => list.map((v, k) => (k === i ? value : v));

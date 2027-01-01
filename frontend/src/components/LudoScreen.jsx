@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DOOR, HOP_MS, STABLE, cellOf, legalMoves, ludoEventMs, pathOf, riderOf, stableCentre } from '../../shared/ludoRules.js';
 import { useElementSize, useFitHeight } from '../hooks/useFitHeight';
 import { usePlayback } from '../hooks/usePlayback';
+import { useStillTouch } from '../hooks/useStillTouch';
 import { useRoom } from '../state/RoomContext';
 import { SKILL_INFO, applyLudoEvent, ludoHint, ludoShout, moveLabel } from '../utils/ludoPlayback';
 import { sfx } from '../utils/sfx';
@@ -14,6 +15,7 @@ import styles from './LudoScreen.module.css';
 
 const PLACES = ['tr', 'br', 'bl', 'tl']; // Corner of each quarter on screen
 const EMPTY = [];
+const ASK_TEXT = { shield: 'Bật khiên cho ngựa nào?', choose: 'Muốn đổ ra số mấy?' };
 
 export default function LudoScreen({
   roomId,
@@ -41,6 +43,7 @@ export default function LudoScreen({
   const [sent, setSent] = useState(-1); // Number of the position I already answered, so a double tap does nothing
   const talk = useTableTalk(chatMsgs);
   useFitHeight(tableRef);
+  useStillTouch(tableRef);
   const size = useElementSize(tableRef, { w: 360, h: 520 });
 
   // Horses keep their colour and name after their player has left the room
@@ -155,6 +158,20 @@ export default function LudoScreen({
     else if (moves.some((m) => m.i === i || (m.from === STABLE && view.horses[m.id][i] === STABLE))) doAct({ t: 'move', i });
   }, [doAct, moves, shieldable, view]);
 
+  /** Two horses one above the other share their touch areas: the finger means the one it is closest to. */
+  const tapHorse = (e, i) => {
+    let best = i;
+    let least = Infinity;
+    if (e.detail > 0) { // 0: pressed with a key, there is no finger
+      for (const el of boardRef.current.querySelectorAll('[data-movable]')) {
+        const b = el.getBoundingClientRect();
+        const far = Math.hypot(e.clientX - (b.left + b.right) / 2, e.clientY - (b.top + b.bottom) / 2);
+        if (far < least) [least, best] = [far, Number(el.dataset.i)];
+      }
+    }
+    pickHorse(best);
+  };
+
   const useSkill = (skill) => {
     if (asking === skill) setAsking(null);
     else if (skill === 'choose') setAsking('choose');
@@ -248,6 +265,7 @@ export default function LudoScreen({
                     <Horse
                       key={`${id}/${i}`}
                       ident={`${id}/${i}`}
+                      index={i}
                       cell={cellOf(quarterOf(id), pos, i)}
                       color={colorOf(players[id])}
                       number={i + 1}
@@ -256,7 +274,7 @@ export default function LudoScreen({
                       home={pos > DOOR}
                       motion={motion}
                       cellPx={cellPx}
-                      onPick={() => pickHorse(i)}
+                      onPick={(e) => tapHorse(e, i)}
                     />
                   );
                 })
@@ -276,13 +294,13 @@ export default function LudoScreen({
 
             <div className={styles.bar}>
               <span className={styles.hint} data-mine={(myTurn && !waiting) || undefined} role="status">
-                {toast || (busy || waiting ? '' : ludoHint(view, me, nameOf, { tries: view.tries, isTouch: touchUi, riding: Boolean(rider) && rider !== me }))}
+                {toast || (asking ? ASK_TEXT[asking] : busy || waiting ? '' : ludoHint(view, me, nameOf, { tries: view.tries, isTouch: touchUi, riding: Boolean(rider) && rider !== me }))}
               </span>
               <span className={styles.tools}>
                 {me && <QuickEmotes onSend={onChat} />}
                 {canRoll && !view.using && view.skills[me].map((s, i) => (
                   <button key={i} type="button" className={styles.skillBtn} aria-pressed={asking === s} title={SKILL_INFO[s].about} onClick={() => useSkill(s)}>
-                    <i>{SKILL_INFO[s].icon}</i>{SKILL_INFO[s].name}
+                    <i>{SKILL_INFO[s].icon}</i>{size.h < 400 ? SKILL_INFO[s].short : SKILL_INFO[s].name}
                   </button>
                 ))}
                 {canRoll && asking === null && <button type="button" className={styles.rollBtn} onClick={roll}>Đổ xúc xắc</button>}
@@ -294,13 +312,13 @@ export default function LudoScreen({
               </span>
               {asking === 'shield' && (
                 <span className={styles.ask}>
-                  Bật khiên cho ngựa nào?
+                  <em>{ASK_TEXT.shield}</em>
                   {shieldable.map((i) => <button key={i} type="button" className="tabular-nums" onClick={() => pickHorse(i)}>{i + 1}</button>)}
                 </span>
               )}
               {asking === 'choose' && canRoll && (
                 <span className={styles.ask}>
-                  Chọn số:
+                  <em>{ASK_TEXT.choose}</em>
                   {[1, 2, 3, 4, 5, 6].map((n) => (
                     <button key={n} type="button" className="tabular-nums" onClick={() => doAct({ t: 'skill', skill: 'choose', die: n })}>{n}</button>
                   ))}

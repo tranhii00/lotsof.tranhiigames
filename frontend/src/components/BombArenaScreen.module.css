@@ -617,7 +617,7 @@
 
   .stat {
     padding: 1px 7px 1px 2px;
-    font-size: 0.68rem;
+    font-size: 0.72rem;
   }
 
   .itemIcon {
@@ -733,7 +733,8 @@
   }
 
   .tag {
-    font-size: 0.66rem;
+    max-width: 88px;
+    font-size: 0.7rem;
   }
 
   .stats {
@@ -760,5 +761,17 @@
 @media (orientation: landscape) and (max-height: 560px) and (max-width: 740px) {
   .stats {
     top: calc(var(--chrome-h, 0px) * 2 + 2px);
+  }
+}
+
+/* Low phones: three or four people in two columns without names (they stand over the figures), so the list ends above the joystick */
+@media (orientation: landscape) and (max-height: 360px) {
+  .scoreRowMany {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .scoreRowMany .chipName {
+    display: none;
   }
 }

@@ -39,6 +39,7 @@ function Choice({ label, value, options, onChange }) {
 export default function SoloSumoScreen({ myName, myAvatar, onExit }) {
   const [state, dispatch] = useReducer(gameReducer, null, createInitialState);
   const [playing, setPlaying] = useState(null); // { floor } or { quick }
+  const [tab, setTab] = useState('tower'); // 'tower' or 'quick'
   const [result, setResult] = useState(null);
   const [paused, setPaused] = useState(false);
   const [stars, setStars] = useState(() => loadSumo().stars);
@@ -144,7 +145,12 @@ export default function SoloSumoScreen({ myName, myAvatar, onExit }) {
             <p className={card.lead}>Chạm HÚC để lao tới, giữ lâu thì húc mạnh hơn. Bấm THỦ đúng lúc là đối thủ bị bật ngược.</p>
           </div>
 
-          <section className={card.card}>
+          <div className={styles.tabs} role="tablist">
+            <button type="button" role="tab" aria-selected={tab === 'tower'} onClick={() => setTab('tower')}>Leo tháp</button>
+            <button type="button" role="tab" aria-selected={tab === 'quick'} onClick={() => setTab('quick')}>Đấu nhanh</button>
+          </div>
+
+          {tab === 'tower' && <section className={card.card}>
             <h2>Leo tháp</h2>
             <p>Thắng 2 round để lên tầng. Thua {FLOOR_LIVES} round là phải leo lại tầng đó.</p>
             <ol className={styles.floors}>
@@ -168,9 +174,9 @@ export default function SoloSumoScreen({ myName, myAvatar, onExit }) {
                 );
               })}
             </ol>
-          </section>
+          </section>}
 
-          <section className={card.card}>
+          {tab === 'quick' && <section className={card.card}>
             <h2>Đấu nhanh với máy</h2>
             <Choice label="Luật" value={quick.mode} onChange={(mode) => setQuick((q) => ({ ...q, mode }))} options={[{ label: 'Trụ cuối', value: 'last' }, { label: 'Giữ vương miện', value: 'crown' }]} />
             <Choice label="Số máy" value={quick.foes} onChange={(foes) => setQuick((q) => ({ ...q, foes }))} options={[1, 3, 5, 7].map((n) => ({ label: String(n), value: n }))} />
@@ -179,7 +185,7 @@ export default function SoloSumoScreen({ myName, myAvatar, onExit }) {
             <button type="button" className={card.primary} onClick={() => start({ quick })}>
               Vào đấu
             </button>
-          </section>
+          </section>}
         </main>
       </div>
     );

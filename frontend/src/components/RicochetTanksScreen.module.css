@@ -569,7 +569,7 @@
 
   .roundBadge,
   .zoneBadge {
-    font-size: 0.66rem;
+    font-size: 0.7rem;
     padding: 2px 7px;
   }
 
@@ -608,7 +608,7 @@
   }
 
   .hudSub {
-    font-size: 0.64rem;
+    font-size: 0.7rem;
     gap: 3px;
   }
 
@@ -673,12 +673,14 @@
 }
 
 @media (orientation: landscape) and (max-height: 560px) and (max-width: 960px) {
-  .hudMany .hudName {
+  .hudMany .hudName,
+  .hudMany .hudMeta:not(:has(.deadTag, .buffTag, [aria-label])) {
     display: none;
   }
 }
 
-@media (orientation: landscape) and (max-height: 560px) and (max-width: 620px) {
+/* The names need the room more than the goal, which the rules told */
+@media (orientation: landscape) and (max-height: 560px) and (max-width: 740px) {
   .roundGoal {
     display: none;
   }

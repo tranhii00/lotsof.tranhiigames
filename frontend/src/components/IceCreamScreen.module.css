@@ -825,7 +825,18 @@
   }
 
   .tag {
-    font-size: 0.66rem;
+    max-width: 88px;
+    font-size: 0.7rem;
+  }
+
+  .feedItem,
+  .outPill {
+    font-size: 0.7rem;
+  }
+
+  /* The newest one only: the top rows of the rink stay in sight */
+  .feedItem:not(:last-child) {
+    display: none;
   }
 
   .waves {
@@ -846,5 +857,31 @@
     width: min(94px, 28dvh);
     height: min(94px, 28dvh);
     font-size: 1rem;
+  }
+}
+
+/* Low phones: three or four people in two columns without names (they stand over the figures), so the list ends above the joystick */
+@media (orientation: landscape) and (max-height: 360px) {
+  .scoreRowMany {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .scoreRowMany .chipName {
+    display: none;
+  }
+}
+
+/* Small to the eye, big enough for a thumb */
+@media (pointer: coarse) {
+  .touchToggle {
+    position: relative;
+    min-height: 30px;
+  }
+
+  .touchToggle::after {
+    content: '';
+    position: absolute;
+    inset: -7px 0;
   }
 }

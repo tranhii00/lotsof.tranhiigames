@@ -450,7 +450,7 @@
   padding: 0 7px;
   border-radius: 8px;
   background: rgba(8, 11, 20, 0.85);
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   font-weight: 800;
   color: var(--text-secondary);
 }
@@ -706,6 +706,16 @@
   filter: drop-shadow(0 0 10px #ffffff);
 }
 
+/* A hand with little of each card free: the lifted card stays in its place, so its neighbours can still be tapped */
+.handCard[data-chosen][data-tight] {
+  z-index: auto;
+}
+
+.handCard[data-chosen][data-tight] .handInner {
+  transform: translateY(-17px) rotate(var(--turn));
+  filter: drop-shadow(0 0 6px #ffffff) drop-shadow(0 0 3px #ffd84a);
+}
+
 @media (hover: hover) {
   .handCard:hover:not(:disabled) {
     z-index: 20;
@@ -786,7 +796,7 @@
 }
 
 .cancel {
-  min-height: 38px;
+  min-height: 42px;
   padding: 0 16px;
   border-radius: var(--r-md);
   background: var(--surface-2);
@@ -940,6 +950,7 @@
 
 /* ── Phones held sideways ──────────────── */
 .table[data-low] {
+  --note-low: 46px; /* Small news: below the player at the top */
   gap: 2px;
   padding: 5px 8px 4px;
   border-radius: 16px;
@@ -962,9 +973,21 @@
   gap: 12px;
 }
 
+/* Behind the cards, not on the name and the points */
+.table[data-low] .seat_top .unoTag {
+  position: static;
+  flex: none;
+  translate: none;
+}
+
 .table[data-low] .seat_top .fan {
   width: 90px;
   flex: none;
+}
+
+/* One card left: the word takes the room of the others */
+.table[data-low] .seat_top:has(.unoTag) .fan {
+  width: 28px;
 }
 
 .table[data-low] .seat_left,
@@ -986,7 +1009,7 @@
 }
 
 .table[data-low] .buttons button {
-  height: 38px;
+  height: 42px;
 }
 
 .table[data-low] .wheel button {

@@ -2,6 +2,29 @@
   max-width: 720px;
 }
 
+/* Two ways to play: both in reach without scrolling past eighteen floors */
+.tabs {
+  display: flex;
+  gap: 8px;
+}
+
+.tabs button {
+  flex: 1;
+  min-height: 44px;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--text-secondary);
+}
+
+.tabs button[aria-selected='true'] {
+  background: var(--cyan-dim);
+  border-color: var(--cyan-ring);
+  color: var(--text);
+}
+
 .floors {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
@@ -91,7 +114,8 @@
 }
 
 .choice button {
-  min-height: 38px;
+  min-width: 46px;
+  min-height: 42px;
   padding: 0 12px;
   border-radius: var(--r-md);
   background: var(--surface);

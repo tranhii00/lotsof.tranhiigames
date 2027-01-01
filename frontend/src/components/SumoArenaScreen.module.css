@@ -958,6 +958,7 @@
   .braceBtn {
     width: min(68px, 20dvh);
     height: min(68px, 20dvh);
+    opacity: 0.9;
   }
 
   .braceBtn span {
@@ -982,6 +983,17 @@
 
   .feed {
     top: calc(var(--in-t, 4px) + 40px);
+    right: calc(var(--in-r, 6px) + 8px);
+  }
+
+  /* The card of the round stands on the same line */
+  .feed:has(~ .roundEnd) {
+    display: none;
+  }
+
+  /* Three or four people: the names stand over the figures, here there is room for a letter or two */
+  .scoreRow:has(> :nth-child(3)) .chipName {
+    display: none;
   }
 
   .cueGo {
@@ -1010,5 +1022,19 @@
 @media (orientation: landscape) and (max-height: 560px) and (max-width: 640px) {
   .left {
     display: none;
+  }
+}
+
+/* Small to the eye, big enough for a thumb */
+@media (pointer: coarse) {
+  .touchToggle {
+    position: relative;
+    min-height: 30px;
+  }
+
+  .touchToggle::after {
+    content: '';
+    position: absolute;
+    inset: -7px 0;
   }
 }

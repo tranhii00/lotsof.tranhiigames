@@ -90,7 +90,7 @@ export function Seat({ id, view, player, label, me, place, seatRef, said, clock,
 }
 
 /** One card in my hand. It mounts where it comes from (deck, another player) and slides into place. */
-export function HandCard({ id, card, spot, size, playable, jump, chosen, dim, enterFrom, onPlay }) {
+export function HandCard({ id, card, spot, size, playable, jump, chosen, tight, dim, enterFrom, onPlay }) {
   const ref = useRef(null);
   useLayoutEffect(() => {
     const e = enterFrom.current;
@@ -110,6 +110,7 @@ export function HandCard({ id, card, spot, size, playable, jump, chosen, dim, en
       data-playable={playable || undefined}
       data-jump={jump || undefined}
       data-chosen={chosen || undefined}
+      data-tight={tight || undefined}
       data-dim={dim || undefined}
       disabled={!playable && !jump}
       style={{ left: spot.x, top: spot.y, width: size.w, height: size.h, '--turn': `${spot.turn}deg` }}

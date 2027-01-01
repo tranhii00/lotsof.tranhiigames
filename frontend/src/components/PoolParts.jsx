@@ -68,13 +68,13 @@ function SideInfo({ view, side }) {
     const inning = view.innings?.[side.key] || 0;
     return (
       <span className={styles.note}>
-        <span className={styles.extra}>Lượt cơ </span>
+        <span className={styles.lead}>Lượt cơ </span>
         {inning}/{settings.points * INNINGS_PER_POINT}
-        {view.best?.[side.key] > 1 && <span className={styles.extra}> • liền {view.best[side.key]}</span>}
+        {view.best?.[side.key] > 1 && <span className={styles.best}> • liền {view.best[side.key]}</span>}
       </span>
     );
   }
-  return <span className={styles.note}>Tranh bi 9</span>;
+  return null;
 }
 
 /** Player plates with the turn clock around the avatar. */
@@ -110,6 +110,7 @@ export function PoolHud({ view, players, me, ringRef, awayIds }) {
           {showScore && (
             <strong key={view.scores[side.key]} className={`${styles.score} tabular-nums`}>
               {view.scores[side.key]}
+              {pair && <small className={styles.goalSmall}>/{target}</small>}
             </strong>
           )}
         </div>
@@ -117,7 +118,7 @@ export function PoolHud({ view, players, me, ringRef, awayIds }) {
       {pair && (
         <div className={styles.middle}>
           <span className={styles.modeName}>
-            {POOL_MODE_INFO[view.mode].icon} {POOL_MODE_INFO[view.mode].name}
+            {POOL_MODE_INFO[view.mode].icon} <span className={styles.modeText}>{POOL_MODE_INFO[view.mode].name}</span>
           </span>
           <span className={styles.goal}>
             {view.mode === 'carom' ? `Đích ${target}đ` : target > 1 ? `Thắng ${target} ván` : '1 ván'}

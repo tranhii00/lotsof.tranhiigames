@@ -13,6 +13,7 @@ import {
 import { eventMs } from '../../shared/unoText.js';
 import { useElementSize, useFitHeight } from '../hooks/useFitHeight';
 import { usePlayback } from '../hooks/usePlayback';
+import { useStillTouch } from '../hooks/useStillTouch';
 import { useRoom } from '../state/RoomContext';
 import { tellApart } from '../utils/names';
 import { sfx } from '../utils/sfx';
@@ -26,6 +27,9 @@ import { ColorPicker, DiscardPile, HandCard, HandResult, Seat, ShowCards, flyIn 
 import styles from './UnoScreen.module.css';
 
 const EMPTY = [];
+
+/** Less than this of a card in sight and a thumb may hit the one beside it. */
+const THUMB_PX = 40;
 
 /** What a team of three and more can tell each other; two partners simply see their cards. */
 const TEAM_WORDS = ['Cần màu đỏ', 'Cần màu vàng', 'Cần xanh lá', 'Cần xanh dương'];
@@ -66,6 +70,7 @@ export default function UnoScreen({
   const [mayCatch, setMayCatch] = useState(false);
   const talk = useTableTalk(chatMsgs);
   useFitHeight(tableRef);
+  useStillTouch(tableRef);
   const size = useElementSize(tableRef, { w: 360, h: 480 });
 
   const labels = useMemo(() => tellApart(Object.entries(players).map(([id, p]) => ({ id, name: p.name }))), [players]);
@@ -294,6 +299,13 @@ export default function UnoScreen({
     return best;
   }, [hand.length, handW, size, low]);
 
+  // Cards narrower than a thumb: the first tap lifts one, the second plays it. A jump-in is a race and stays one tap.
+  const tight = touchUi && lay.cards.length > 1 && lay.cards[1].x - lay.cards[0].x < THUMB_PX;
+  const tapCard = (id, rect) => {
+    if (tight && chosen !== id && playable.has(id) && playable.size > 1) setChosen(id);
+    else playIt(id, rect);
+  };
+
   // The clock runs on the newest message, not on the one being shown
   const clock = useMemo(() => ({ deadline: live?.deadline || 0, turnMs: live?.turnMs || 20_000 }), [live]);
   const tick = useCallback(() => sfx.playTick(), []);
@@ -395,7 +407,7 @@ export default function UnoScreen({
             <div className={styles.bar} data-both={both || undefined}>
               <Seat {...seatProps(bottom, 'bottom')} />
               <span className={styles.hint} data-mine={myTurn || undefined} role="status">
-                {toast || (busy || (both && view.mayChallenge && !wide) ? '' : unoHint(view, me, nameOf, { playable: playable.size, isTouch: touchUi }))}
+                {toast || (tight && myTurn && chosen !== null ? 'Chạm lần nữa để đánh' : busy || (both && view.mayChallenge && !wide) ? '' : unoHint(view, me, nameOf, { playable: playable.size, isTouch: touchUi }))}
               </span>
               {me && <QuickEmotes onSend={onChat} words={mates.length > 1 && inHand ? TEAM_WORDS : null} />}
               {inHand && running && (
@@ -435,7 +447,8 @@ export default function UnoScreen({
                     chosen={chosen === id || pick?.card === id}
                     dim={myTurn && !playable.has(id)}
                     enterFrom={enterFrom}
-                    onPlay={playIt}
+                    tight={tight}
+                    onPlay={tapCard}
                   />
                 ))}
               </div>
