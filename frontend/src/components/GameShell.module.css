@@ -929,6 +929,8 @@
 /* A phone held sideways */
 @media (orientation: landscape) and (max-height: 500px) {
   :global(html:not(.in-match)) .topBar {
+    position: relative; /* Scrolls away with the page, which is low enough already */
+    top: 0;
     --bar-y: 4px;
     --bar-x: 12px;
   }

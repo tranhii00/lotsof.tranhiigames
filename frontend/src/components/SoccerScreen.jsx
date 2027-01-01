@@ -429,7 +429,7 @@ export default function SoccerScreen({
                   .map((r) => (
                     <span key={r.id} className={`${styles.mate} ${soccer.quit?.[r.id] ? styles.mateOut : ''}`}>
                       <span aria-hidden="true">{sanitizeAvatar({ id: r.avatar }).emoji}</span>
-                      <span className={styles.mateName}>{r.name}</span>
+                      <span className={styles.mateName}>{r.id === socketId ? 'Bạn' : r.name}</span>
                       {soccer.goals[r.id] > 0 && (
                         <span className={`${styles.mateGoals} tabular-nums`}>⚽{soccer.goals[r.id]}</span>
                       )}

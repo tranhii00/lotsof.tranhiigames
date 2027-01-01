@@ -831,7 +831,7 @@
   }
 
   .takeBtn:not([data-on='true']) {
-    opacity: 0.34;
+    opacity: 0.5;
   }
 
   .takeBtn[data-on='true']:active,
@@ -912,5 +912,55 @@
 @media (orientation: landscape) and (max-height: 560px) and (max-width: 890px) {
   .scoreRow .chipName {
     display: none;
+  }
+}
+
+/* Four people on a small phone: the scores must not reach the buttons on the right */
+@media (orientation: landscape) and (max-height: 560px) and (max-width: 740px) {
+  .hud {
+    gap: 4px;
+    padding: 2px 4px;
+  }
+
+  .hudInfo {
+    gap: 3px;
+  }
+
+  .badge,
+  .clock,
+  .count {
+    padding: 2px 5px;
+  }
+
+  .tries {
+    font-size: 0.68rem;
+  }
+
+  .scoreRow {
+    gap: 3px;
+  }
+
+  .chip {
+    gap: 3px;
+    padding: 1px 4px 1px 2px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 560px) and (pointer: coarse) {
+  .touchToggle {
+    padding: 4px 12px;
+  }
+}
+
+/* The finger gets more than the eye sees */
+@media (pointer: coarse) {
+  .touchToggle {
+    position: relative;
+  }
+
+  .touchToggle::after {
+    content: '';
+    position: absolute;
+    inset: -11px 0;
   }
 }

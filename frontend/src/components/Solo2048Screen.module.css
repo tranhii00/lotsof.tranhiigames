@@ -61,7 +61,7 @@
 }
 
 .score dt {
-  font-size: 0.72rem;
+  font-size: max(0.72rem, 11.5px);
   font-weight: 700;
   line-height: 1.3;
   color: var(--muted);

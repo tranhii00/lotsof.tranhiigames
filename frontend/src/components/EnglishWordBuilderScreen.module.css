@@ -565,7 +565,7 @@
   }
 
   .keyboard {
-    grid-template-columns: repeat(auto-fill, minmax(35px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(41px, 1fr));
     gap: 5px;
   }
 
@@ -610,5 +610,50 @@
   .skipBtn {
     min-height: 40px;
     font-size: 0.8rem;
+  }
+}
+
+/* Some phones shrink the page for the keyboard: the two letters, the clock and the answer have to fit */
+@media (orientation: landscape) and (max-height: 260px) {
+  .stageCard {
+    padding: 6px 10px;
+    gap: 5px;
+  }
+
+  .slotRole,
+  .liveChecks {
+    display: none;
+  }
+
+  .letterTile {
+    width: 32px;
+    height: 32px;
+    font-size: 1.05rem;
+  }
+
+  .wordBlankLine {
+    margin-top: 15px;
+  }
+
+  .solvingArea {
+    gap: 5px;
+  }
+
+  .skipPanel {
+    padding: 4px 10px;
+    gap: 3px;
+  }
+
+  /* Why the word was wrong, above the answer: below it the keyboard would hide it */
+  .solvingArea:not(:has(.skipPanel)) .errorText {
+    order: -1;
+    padding: 3px 10px;
+  }
+
+  .skipTitle {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.76rem;
   }
 }

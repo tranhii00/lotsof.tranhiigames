@@ -96,7 +96,7 @@ export default function TunnelScreen({ roomId, tunnel, players, playersList = []
             <div key={p.id} className={`${styles.side} ${p.id === meId ? styles.mine : ''} ${quit?.[p.id] ? styles.out : ''}`} style={{ '--color': p.color }}>
               {crowd && <span className="tabular-nums">{placeOf(p.id)}.</span>}
               <span aria-hidden="true">{sanitizeAvatar({ id: p.avatar }).emoji}</span>
-              <span className={styles.name}>{p.name}</span>
+              <span className={styles.name}>{p.id === meId ? 'Bạn' : p.name}</span>
               <strong className="tabular-nums">{total(p.id)}</strong>
             </div>
           ))}

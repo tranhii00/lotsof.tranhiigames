@@ -208,6 +208,7 @@
 
 .inputWrap {
   flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   background: var(--surface-inset);
@@ -238,6 +239,7 @@
 
 .wordInput {
   flex: 1;
+  min-width: 0;
   border: none !important;
   background: transparent !important;
   box-shadow: none !important;
@@ -246,6 +248,7 @@
   letter-spacing: 1px;
   text-transform: uppercase;
   padding: 12px 12px;
+  outline: none !important; /* .inputWrap shows the focus */
 }
 
 .submitBtn {
@@ -379,6 +382,11 @@
     border-radius: var(--r-lg);
   }
 
+  /* Too much to show scrolls. Without this the word itself was pressed flat */
+  .stageCard > * {
+    flex-shrink: 0;
+  }
+
   .playerCard {
     flex-wrap: wrap;
     gap: 5px 8px;
@@ -442,5 +450,37 @@
   .historyChip {
     font-size: 0.7rem;
     padding: 2px 8px;
+  }
+}
+
+/* Some phones shrink the page for the keyboard: the word, the answer and what was wrong with it have to fit */
+@media (orientation: landscape) and (max-height: 260px) {
+  .stageTop,
+  .promptLine,
+  .historySection {
+    display: none;
+  }
+
+  .stageCard {
+    padding: 6px 10px;
+    gap: 6px;
+  }
+
+  .wordDisplay {
+    padding: 2px 14px;
+    font-size: 1.15rem;
+  }
+
+  .errorBanner {
+    padding: 5px 10px;
+    font-size: 0.8rem;
+  }
+}
+
+/* The card is too narrow for a third thing: its frame and the line above the answer say whose turn it is */
+@media (orientation: landscape) and (max-height: 560px) and (max-width: 740px) {
+  .turnDotMe,
+  .turnDotOpp {
+    display: none;
   }
 }

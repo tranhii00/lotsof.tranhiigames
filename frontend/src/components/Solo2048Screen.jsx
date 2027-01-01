@@ -46,6 +46,7 @@ export default function Solo2048Screen({ onExit }) {
   const [game, setGame] = useState(() => loadGame() || newGame(freshSeed(), 1, loadBest()));
   const [best, setBest] = useState(() => Math.max(loadBest(), game.score));
   const [asking, setAsking] = useState(false); // "Throw this game away?"
+  const screenRef = useRef(null);
   const playRef = useRef(null);
   // Always the latest game, also between two quick swipes that come before React has drawn the first
   const gameRef = useRef(game);
@@ -109,13 +110,20 @@ export default function Solo2048Screen({ onExit }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [apply, push, restart]);
 
-  // Swipes count anywhere below the header, as soon as the finger has clearly gone one way
+  // No pulling the page down to reload it while swiping
   useEffect(() => {
-    const el = playRef.current;
+    document.documentElement.classList.add('in-game');
+    return () => document.documentElement.classList.remove('in-game');
+  }, []);
+
+  // Swipes count anywhere on the screen, also from its edges, as soon as the finger has clearly gone one way
+  useEffect(() => {
+    const el = screenRef.current;
     let start = null;
+    const isControl = (target) => Boolean(target.closest('button, input, a, [role="dialog"]'));
     const down = (e) => {
       // A second finger cancels the swipe; a touch that closes the volume panel is not one
-      const counts = e.isPrimary && e.button === 0 && !e.target.closest('button') && !isUiFocused();
+      const counts = e.isPrimary && e.button === 0 && !isControl(e.target) && !isUiFocused();
       start = counts ? { x: e.clientX, y: e.clientY } : null;
     };
     const track = (e) => {
@@ -131,7 +139,9 @@ export default function Solo2048Screen({ onExit }) {
       start = null;
     };
     // Without this the browser takes a fast swipe for a scroll and swallows the next tap on a button
-    const noScroll = (e) => e.preventDefault();
+    const noScroll = (e) => {
+      if (playRef.current.contains(e.target) || !isControl(e.target)) e.preventDefault();
+    };
     el.addEventListener('touchmove', noScroll, { passive: false });
     el.addEventListener('pointerdown', down);
     window.addEventListener('pointermove', track);
@@ -154,7 +164,7 @@ export default function Solo2048Screen({ onExit }) {
   const newRecord = game.score === best && game.score > game.bestBefore;
 
   return (
-    <div className={styles.screen}>
+    <div className={styles.screen} ref={screenRef}>
       <SoloBar className={styles.header} onExit={onExit} />
 
       <main className={styles.play} ref={playRef}>

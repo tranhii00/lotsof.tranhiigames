@@ -38,6 +38,7 @@ export default function TunnelStage({ source, meId, people, look = 0, playing = 
 
   const [touchUi, setTouchUi] = useState(detectTouch);
   const [isHybrid] = useState(detectHybrid);
+  latest.current.touchUi = touchUi;
   const [failed, setFailed] = useState(false);
   const [hud, setHud] = useState({ place: 0, of: 0, item: 0, watch: null, last: false });
   const [cue, setCue] = useState(null); // { id, text, big }
@@ -181,7 +182,10 @@ export default function TunnelStage({ source, meId, people, look = 0, playing = 
             )
           : null;
       for (const [id, el] of tagRefs.current) {
-        const pos = id === focus?.id || (named && !named.has(id)) ? null : scene.tagOf(id);
+        let pos = id === focus?.id || (named && !named.has(id)) ? null : scene.tagOf(id);
+        // Somebody outside the picture needs no name at its edge, where it would lie below the buttons
+        if (pos && (pos.x < 0 || pos.x > w || pos.y > slot.clientHeight)) pos = null;
+        if (pos && latest.current.touchUi && pos.y > slot.clientHeight - 118 && (pos.x < w * 0.33 || pos.x > w * 0.6)) pos = null;
         el.style.opacity = pos ? Math.min(1, 1.5 - pos.far / 55) : 0;
         if (!pos) continue;
         const half = el.offsetWidth / 2 + 3;

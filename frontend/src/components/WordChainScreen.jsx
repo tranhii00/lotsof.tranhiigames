@@ -148,7 +148,7 @@ export default function WordChainScreen({
               {meAv.emoji}
             </span>
             <div className={styles.pMeta}>
-              <span className={styles.pName}>{mePlayer?.name || 'Bạn'}{socketId ? ' (Bạn)' : ''}</span>
+              <span className={styles.pName}>{socketId ? 'Bạn' : mePlayer?.name || 'Bạn'}</span>
               <div className={styles.hearts} aria-label={`${myHp} trên ${maxHp} máu`}>
                 {renderHearts(myHp, maxHp)}
               </div>
@@ -218,6 +218,8 @@ export default function WordChainScreen({
                 disabled={!isMyTurn || isSubmitting}
                 autoComplete="off"
                 autoCorrect="off"
+                autoCapitalize="none"
+                enterKeyHint="send"
                 spellCheck={false}
                 maxLength={32}
                 aria-label="Nhập từ tiếng Anh nối tiếp"

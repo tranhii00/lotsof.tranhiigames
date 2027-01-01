@@ -578,7 +578,7 @@ export default function AlleyStage({ source, seats, people, paused = false, onPa
               title={p.name}
             >
               <span aria-hidden="true">{emojiOf(p.avatar)}</span>
-              <span className={styles.who}>{p.name}</span>
+              <span className={styles.who}>{!shared && seats.includes(p.id) ? 'Bạn' : p.name}</span>
               <b className="tabular-nums" aria-label={`${hud.coins[p.id] || 0} xu`}>
                 {hud.coins[p.id] || 0}
               </b>
@@ -620,7 +620,7 @@ export default function AlleyStage({ source, seats, people, paused = false, onPa
             <div className={styles.left}>
               {placing ? (
                 <p className={styles.hint}>Vuốt để dời món đồ, chạm để đưa nó tới đó</p>
-              ) : (
+              ) : building ? null : ( // Nothing to steer while the others choose: buttons without an answer look broken
                 <div className={styles.pad} role="application" aria-label="Chạy trái phải" {...pad(side)}>
                   <span aria-hidden="true">◀</span>
                   <span aria-hidden="true">▶</span>
@@ -630,7 +630,7 @@ export default function AlleyStage({ source, seats, people, paused = false, onPa
             <div className={styles.right}>
               {placing ? (
                 placeButtons
-              ) : (
+              ) : building ? null : (
                 <button type="button" className={styles.jump} {...pad(() => KEY_JUMP)}>
                   NHẢY
                 </button>

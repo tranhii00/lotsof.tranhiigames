@@ -154,7 +154,7 @@ export default function SentenceScrambleScreen({
               <span className={styles.avatar} style={{ background: meAv.color }} aria-hidden="true">
                 {meAv.emoji}
               </span>
-              <span className={styles.racerName}>{mePlayer?.name || 'Bạn'}{socketId ? ' (Bạn)' : ''}</span>
+              <span className={styles.racerName}>{socketId ? 'Bạn' : mePlayer?.name || 'Bạn'}</span>
               <span className={`${styles.racerScore} tabular-nums`}>
                 {myScore}/{target}
               </span>

@@ -157,7 +157,7 @@ export default function SoloArcherScreen({ avatar, onExit }) {
             <Choice label="Gió" value={data.custom.wind} onChange={(wind) => setCustom({ wind })} options={[[0, 'Lặng'], [2, 'Thổi qua phải →'], [-2, '← Thổi qua trái']]} />
           </div>
           <p className={styles.note}>Bè Tre và Lưng Rùa luôn nằm trên mặt nước, Mây Trôi luôn ở cao.</p>
-          <div className={`${styles.center} ${styles.sticky}`}>
+          <div className={styles.sticky}>
             <button type="button" className={styles.primary} onClick={() => start('custom')}>
               Đấu thôi
             </button>

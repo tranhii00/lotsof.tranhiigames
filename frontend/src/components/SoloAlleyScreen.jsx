@@ -75,9 +75,11 @@ export default function SoloAlleyScreen({ myName, myAvatar, onExit }) {
           <Choice label="Đích" value={choice.goal} onChange={(goal) => set({ goal })} options={[12, 20, 30].map((n) => [n, `${n} xu`])} />
           <Choice label="Giờ chọn và đặt đồ" value={choice.hurry} onChange={(hurry) => set({ hurry })} options={[[false, 'Thong thả'], [true, `${ALLEY_PACE.normal.pick} giây chọn, ${ALLEY_PACE.normal.place} giây đặt`]]} />
         </div>
-        <button type="button" className={stage.primary} onClick={start}>
-          Vào hẻm
-        </button>
+        <div className={styles.sticky}>
+          <button type="button" className={stage.primary} onClick={start}>
+            Vào hẻm
+          </button>
+        </div>
         <p className={styles.note}>
           {detectTouch() && choice.people === 1 ? 'Giữ ◀ ▶ để chạy, giữ NHẢY lâu thì nhảy cao. Cầm ngang điện thoại thì sân to hơn.' : choice.people === 2 ? 'Người 1: A D chạy, W nhảy. Người 2: phím mũi tên.' : 'A D hoặc ← → để chạy, W, ↑ hoặc Space để nhảy. Giữ lâu thì nhảy cao.'} Áp vào tường rồi bấm nhảy để bật ngược lại.
         </p>

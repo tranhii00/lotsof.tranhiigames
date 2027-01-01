@@ -746,3 +746,11 @@
     margin: 0 var(--chrome-r, 0px) 0 var(--chrome-l, 0px);
   }
 }
+
+@media (orientation: landscape) and (max-height: 560px) and (max-width: 740px) {
+  .skillBtn {
+    gap: 3px;
+    padding: 0 2px;
+    font-size: 0.68rem;
+  }
+}

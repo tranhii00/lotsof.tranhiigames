@@ -115,7 +115,7 @@ export default function ArcherScreen({ roomId, archers, players, playersList = [
                 {g.people.map((r) => (
                   <span key={r.id} className={`${styles.person} ${quit?.[r.id] ? styles.out : ''}`}>
                     <span aria-hidden="true">{sanitizeAvatar({ id: r.avatar }).emoji}</span>
-                    <span className={styles.name}>{r.name}</span>
+                    <span className={styles.name}>{r.id === meId ? 'Bạn' : r.name}</span>
                   </span>
                 ))}
               </span>
@@ -130,7 +130,7 @@ export default function ArcherScreen({ roomId, archers, players, playersList = [
             <strong>{coop ? `Đợt ${setup?.wave ?? 1}` : `Đích ${archers.targetScore}`}</strong>
             {coop && <span className="tabular-nums">{points.toLocaleString('vi-VN')} điểm</span>}
             {setup ? (
-              <span title={ARROWS[setup.special].hint}>
+              <span className={styles.arrow} title={ARROWS[setup.special].hint}>
                 {ARROWS[setup.special].icon} {ARROWS[setup.special].name}
               </span>
             ) : null}

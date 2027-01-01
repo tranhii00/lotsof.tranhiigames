@@ -157,7 +157,7 @@ export default function EnglishWordBuilderScreen({
               <span className={styles.avatar} style={{ background: meAv.color }} aria-hidden="true">
                 {meAv.emoji}
               </span>
-              <span className={styles.pName}>{mePlayer?.name || 'Bạn'}{socketId ? ' (Bạn)' : ''}</span>
+              <span className={styles.pName}>{socketId ? 'Bạn' : mePlayer?.name || 'Bạn'}</span>
               <span className={`${styles.scoreValMe} tabular-nums`}>
                 {myScore}/{targetScore}
               </span>
@@ -356,6 +356,8 @@ export default function EnglishWordBuilderScreen({
                       disabled={hasISkipped || isSubmitting}
                       autoComplete="off"
                       autoCorrect="off"
+                      autoCapitalize="none"
+                      enterKeyHint="send"
                       spellCheck={false}
                       maxLength={32}
                       aria-label="Nhập từ tiếng Anh khớp chữ đầu và cuối"

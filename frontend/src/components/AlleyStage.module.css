@@ -408,7 +408,7 @@
 /* ── Touch: a phone held sideways ──────────────────────────────── */
 @media (orientation: landscape) and (max-height: 560px) {
   .touch {
-    --side: clamp(108px, 18cqw, 164px); /* Each arrow as wide as a thumb */
+    --side: clamp(98px, 14cqw, 150px); /* Each arrow as wide as a thumb, the rest is for the alley */
     grid-template: minmax(0, 1fr) / var(--side) minmax(0, 1fr) var(--side);
     grid-template-areas: 'left slot right';
   }
@@ -419,7 +419,7 @@
   }
 
   .pad {
-    gap: 6px;
+    gap: 4px;
   }
 
   .pad,
@@ -760,8 +760,17 @@
     height: 30px;
     margin: 0 var(--chrome-r, 0px) 0 var(--chrome-l, 0px);
   }
+}
 
-  .inRoom .touch {
-    --side: clamp(108px, 15cqw, 150px);
+/* The line at the top is low on a phone: a finger may also land a little above or below the buttons */
+@media (pointer: coarse) {
+  .head .quiet {
+    position: relative;
+  }
+
+  .head .quiet::after {
+    content: '';
+    position: absolute;
+    inset: -6px 0;
   }
 }

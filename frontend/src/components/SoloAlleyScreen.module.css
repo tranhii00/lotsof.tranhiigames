@@ -64,7 +64,7 @@
 }
 
 .pill {
-  min-height: 38px;
+  min-height: 42px;
   min-width: 44px;
   padding: 0 13px;
   border-radius: var(--r-pill);
@@ -114,4 +114,23 @@
 .note {
   font-size: 0.82rem;
   color: var(--muted);
+}
+
+/* The list of choices is long on a phone: the button stays in reach */
+.sticky {
+  position: sticky;
+  bottom: max(10px, var(--safe-bottom));
+  display: grid;
+}
+
+/* In a grid a sticky thing cannot leave its own row, in a column it can */
+.panel:has(> .sticky) {
+  display: flex;
+  flex-direction: column;
+}
+
+/* It lies over the choices while there are more below */
+.sticky > button {
+  width: 100%;
+  box-shadow: 0 0 0 4px var(--bg-elevated), 0 -10px 18px 2px var(--bg-elevated);
 }

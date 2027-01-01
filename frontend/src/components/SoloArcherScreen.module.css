@@ -194,7 +194,7 @@
 }
 
 .pill {
-  min-height: 34px;
+  min-height: 40px;
   padding: 0 11px;
   border-radius: var(--r-pill);
   background: var(--surface);
@@ -408,4 +408,29 @@
   .matchHead .quiet {
     min-height: 30px;
   }
+}
+
+/* The line at the top is low on a phone: a finger may also land a little above or below the buttons */
+@media (pointer: coarse) {
+  .matchHead .quiet {
+    position: relative;
+  }
+
+  .matchHead .quiet::after {
+    content: '';
+    position: absolute;
+    inset: -6px 0;
+  }
+}
+
+/* In a grid a sticky thing cannot leave its own row, in a column it can */
+.panel:has(> .sticky) {
+  display: flex;
+  flex-direction: column;
+}
+
+/* It lies over the choices while there are more below */
+.sticky > button {
+  width: 100%;
+  box-shadow: 0 0 0 4px var(--bg-elevated), 0 -10px 18px 2px var(--bg-elevated);
 }

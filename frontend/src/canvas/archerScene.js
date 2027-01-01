@@ -409,13 +409,13 @@ export class ArcherScene {
     const w = (boss ? 92 : 58) * k;
     const top = Math.max(...[HEAD, NECK, HIP].map((i) => p.p[i * 2 + 1])) + 0.42 * who.size;
     const swim = p.state === 'swim';
-    const x = Math.max(w / 2 + 6, Math.min(WORLD_W - w / 2 - 6, px(p.p[HIP * 2])));
     let y = Math.max(24 * k, swim ? WATER_Y - 14 : py(top) - 10);
     const h = 7 * k;
     g.font = `800 ${11.5 * k}px system-ui, sans-serif`;
     const name = me ? 'Bạn' : !who.foe && who.name.length > 13 ? `${who.name.slice(0, 12)}…` : who.name;
     // Two heads close together: one plate goes above the other
     const half = Math.max(w, g.measureText(name).width) / 2 + 3;
+    const x = Math.max(half + 3, Math.min(WORLD_W - half - 3, px(p.p[HIP * 2]))); // The whole name stays in the picture
     const tall = (me ? 26 : 22) * k;
     for (let i = 0; i < 4; i++) {
       const other = this.plates.find((o) => Math.abs(o.x - x) < o.half + half && Math.abs(o.y - y) < Math.max(o.tall, tall));

@@ -551,7 +551,8 @@
   }
 
   .optBtn {
-    min-height: 36px;
+    min-width: 40px;
+    min-height: 40px;
     padding: 0 10px;
   }
 

@@ -1,11 +1,15 @@
+.fit {
+  container-type: inline-size;
+}
+
 .shoes {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
-/* Two or four in a row, never three and one */
-@media (min-width: 640px) {
+/* Two or four in a row, never three and one. Measured on the column they stand in, not on the page */
+@container (min-width: 560px) {
   .shoes {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
